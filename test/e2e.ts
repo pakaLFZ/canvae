@@ -981,6 +981,8 @@ try {
   check("the frame's own snapshot becomes the poster until the output changes", kept.startsWith("data:image/png"), kept.slice(0, 30));
   await glp.mouse.move(at.x + 60, at.y + 60);
   await glp.locator("[data-card=gl-0] iframe").waitFor({ timeout: 5_000 });
+  await glp.waitForFunction(() => (document.querySelector("[data-card=gl-0] iframe") as HTMLIFrameElement | null)?.contentDocument?.readyState === "complete", null, { timeout: 10_000 });
+  await glp.waitForTimeout(300);
   await glp.mouse.click(at.x + 60, at.y + 60);
   await glp.waitForTimeout(2500);
   check("a card clicked into keeps its live frame", (await glp.locator("[data-card=gl-0] iframe").count()) === 1 && (await glp.locator("[data-card=gl-0].active").count()) === 1);
