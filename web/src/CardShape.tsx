@@ -17,28 +17,25 @@
  * A card with `fixed` keeps its height; one whose content is cut off says so to the server, for `tabula check`.
  */
 import { ChevronDown, Link2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BaseBoxShapeUtil, HTMLContainer, resizeBox, T, useEditor, useValue, type Editor, type RecordProps, type TLResizeInfo, type TLShape } from "tldraw";
-import { columnAt, columnX, spanOf, spanWidth, toRow, type Grid } from "../../src/core/grid";
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
+import { useValue } from "@tldraw/state-react";
+import type { Grid } from "../../src/core/grid";
 import { embedSource, fillValues } from "../../src/core/refs";
 import { ChartView } from "./Chart";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
 import { MarkdownView, MathText } from "./Markdown";
 import { activeCard, addCard, boardWheel, pointerAt, searching, smartGestures, warmsAll, BASE, board, cardKey, figureNumber, cardStates, citations, fitCard, openPopouts, PREFIX, preview, READ_ONLY, reportOverflow, saveCard, shapeIdOf, values, type Card, type CardOutput, type Citation, type Preview } from "./model";
-import { enterGroup } from "./groups";
+import { useEditor, type CardShape, type Editor } from "./editor";
 import { followLink } from "./navigate";
 import { pushUndo } from "./undo";
 
-export const CARD = "card";
+export { CARD, type CardShape } from "./editor";
 
-declare module "tldraw" {
-  export interface TLGlobalShapePropsMap {
-    [CARD]: { w: number; h: number; page: string; card: string };
-  }
+/** A shape's box on the board, sized as the shape. */
+function HTMLContainer({ className, ...rest }: HTMLAttributes<HTMLDivElement> & { "data-card"?: string }) {
+  return <div className={className ? `shape ${className}` : "shape"} {...rest} />;
 }
-
-export type CardShape = TLShape<typeof CARD>;
 
 export const TITLE_BAR = 26;
 export const COLLAPSED_H = 28;
@@ -51,13 +48,13 @@ const measuring = !READ_ONLY && (!SHOT || SETTLE);
 export const SETTLING = SETTLE;
 
 /** The grid a card on this page snaps to: the board's, unless the page is laid out by threads. */
-function gridFor(page: string): Grid | null {
+export function gridFor(page: string): Grid | null {
   const current = board.get();
   if (!current?.grid || current.pages.find((p) => p.id === page)?.threads?.length) return null;
   return current.grid;
 }
 
-const findCard = (page: string, id: string): Card | undefined => board.get()?.pages.find((p) => p.id === page)?.cards.find((c) => c.id === id);
+export const findCard = (page: string, id: string): Card | undefined => board.get()?.pages.find((p) => p.id === page)?.cards.find((c) => c.id === id);
 
 /** Send the height the card's content needs; the server keeps the page tidy around it. A fixed card only reports what it cuts off. */
 function useFit(card: Card | undefined, measure: () => number | null, chrome: number, deps: unknown[]) {
@@ -298,9 +295,9 @@ const SCREEN_SHARE_KEPT_LIVE = 0.1;
 const SNAPSHOT_DENSITY_MAX = 2;
 const LAST_VIEW_EVERY = 1000;
 
-/** Whether the board is moving under the pointer: a card dragged, resized or rotated, or the camera panning or zooming. Frames are not mounted, put to sleep or copied then, since each of those holds the main thread the drag needs. */
+/** Whether the board is moving under the pointer: a card dragged or resized, or the camera panning or zooming. Frames are not mounted, put to sleep or copied then, since each of those holds the main thread the drag needs. */
 function boardMoving(editor: Editor): boolean {
-  return editor.getCameraState() === "moving" || editor.isInAny("select.translating", "select.resizing", "select.rotating", "select.dragging_handle");
+  return editor.getCameraState() === "moving" || editor.isInAny("select.translating", "select.resizing");
 }
 
 /** Run when the board is still and the browser has a spare moment. */
@@ -785,7 +782,7 @@ function placePaper(card: Card, key: string): void {
   void addCard(card.page, { id: freeId(card.page, key.replace(/^(doi|pb|arxiv|pmid):/, "paper-")), cite: key, rightOf: card.id, w: 420, h: 120 });
 }
 
-/** A text block: its Markdown, or, while tldraw has it in editing (double-click), a box to type in. What was typed is saved when editing ends: Escape, or a click elsewhere. */
+/** A text block: its Markdown, or, while the board has it in editing (double-click), a box to type in. What was typed is saved when editing ends: Escape, or a click elsewhere. */
 function TextView({ shape, card }: { shape: CardShape; card: Card }) {
   const editor = useEditor();
   const editing = useValue("editing", () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
@@ -826,7 +823,7 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
         <textarea
           ref={box}
           autoFocus
-          className="text-edit"
+          className="text-edit nowheel"
           value={shown}
           onChange={(e) => {
             draft.current = e.target.value;
@@ -865,8 +862,8 @@ function ControlView({ shape, card }: { shape: CardShape; card: Card }) {
 }
 
 /**
- * A click that was not the end of a drag: the pointer came up less than 4 px from where it went down. tldraw captures
- * the pointer on the canvas, so the element never gets its own click; the pointer-up is caught on the window instead.
+ * A click that was not the end of a drag: the pointer came up less than 4 px from where it went down. A drag of the card
+ * can start from the same press, so the pointer-up is caught on the window instead of waiting for the element's click.
  */
 function useClick(action: () => void) {
   return {
@@ -921,19 +918,6 @@ function LinkButton({ editor, link, floating }: { editor: Editor; link: string; 
   );
 }
 
-/** Lift a card's shape over its neighbours while its popout is open. */
-function useLifted(element: HTMLElement | null, lifted: boolean) {
-  useEffect(() => {
-    const shape = element?.closest<HTMLElement>(".tl-shape");
-    if (!shape) return;
-    const before = shape.style.zIndex;
-    if (lifted) shape.style.zIndex = "100000";
-    return () => {
-      shape.style.zIndex = before;
-    };
-  }, [element, lifted]);
-}
-
 /** A card with a title bar and a body: script outputs, embeds, papers; collapsed, the body opens as a popout below the title. */
 function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
   const editor = useEditor();
@@ -949,7 +933,6 @@ function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
   const paper = useValue("paper", () => board.get()?.look === "paper", []);
   const chrome = collapsed ? 0 : TITLE_BAR + (paper ? 0 : 3);
   useFit(card, () => content, chrome, [content]);
-  useLifted(container.current, open);
   const [citeTitle, setCiteTitle] = useState<string | null>(null);
   useEffect(() => {
     if (card.cite && !card.title) void citations([card.cite]).then((all) => setCiteTitle(all[card.cite!]?.short ?? null));
@@ -980,7 +963,7 @@ function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
     };
   }, [open]);
   const bodyBox = (
-    <div ref={body} className={collapsed ? "card-body popout pane" : "card-body"} style={collapsed ? { height: card.h } : undefined} onPointerDown={(e) => e.button !== 2 && (e.stopPropagation(), activeCard.set(key))}>
+    <div ref={body} className={collapsed ? "card-body popout pane" : "card-body"} style={collapsed ? { height: card.h } : undefined} onPointerDown={(e) => e.button !== 2 && (e.stopPropagation(), activeCard.set(key))} onClick={(e) => e.stopPropagation()}>
       <Body card={card} width={shape.props.w - (paper ? 0 : 2)} onHeight={setContent} />
     </div>
   );
@@ -1002,7 +985,8 @@ function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
   );
 }
 
-function CardView({ shape }: { shape: CardShape }) {
+/** A card on the board, drawn as its kind: a text block, a control, a button, a section, or a framed card. */
+export function CardView({ shape }: { shape: CardShape }) {
   const { page, card: id } = shape.props;
   const card = useValue("card", () => findCard(page, id), [page, id]);
   if (!card) return null;
@@ -1013,62 +997,8 @@ function CardView({ shape }: { shape: CardShape }) {
   return <FramedView shape={shape} card={card} />;
 }
 
-export class CardShapeUtil extends BaseBoxShapeUtil<CardShape> {
-  static override type = CARD;
-  static override props: RecordProps<CardShape> = { w: T.number, h: T.number, page: T.string, card: T.string };
-
-  override getDefaultProps(): CardShape["props"] {
-    return { w: 400, h: 300, page: "", card: "" };
-  }
-
-  override canEdit(shape: CardShape) {
-    const card = findCard(shape.props.page, shape.props.card);
-    return !READ_ONLY && card?.text !== undefined && !card.source;
-  }
-
-  override onDoubleClick(shape: CardShape) {
-    if (enterGroup(this.editor, shape)) return { id: shape.id, type: CARD as typeof CARD };
-  }
-
-  override canCull() {
-    return !SETTLING;
-  }
-
-  override canBind() {
-    return true;
-  }
-
-  override isAspectRatioLocked() {
-    return false;
-  }
-
-  /** On a grid board a dragged card's left edge follows the column lines and its top the rows (a page laid out by threads places its own cards). */
-  override onTranslate(_initial: CardShape, current: CardShape) {
-    const grid = gridFor(current.props.page);
-    if (!grid) return;
-    return { ...current, x: columnX(grid, columnAt(grid, current.x)), y: toRow(grid, current.y) };
-  }
-
-  override onResize(shape: CardShape, info: TLResizeInfo<CardShape>) {
-    const resized = resizeBox(shape, info);
-    const grid = gridFor(shape.props.page);
-    if (!grid) return resized;
-    const right = resized.x + resized.props.w;
-    const x = columnX(grid, columnAt(grid, resized.x));
-    const w = spanWidth(grid, spanOf(grid, info.handle.includes("left") ? right - x : resized.props.w));
-    const bottom = resized.y + resized.props.h;
-    const y = toRow(grid, resized.y);
-    const h = Math.max(grid.row, toRow(grid, info.handle.includes("top") ? bottom - y : resized.props.h));
-    return { ...resized, x: info.handle.includes("left") ? x : resized.x, y, props: { ...resized.props, w, h } };
-  }
-
-  override component(shape: CardShape) {
-    return <CardView shape={shape} />;
-  }
-
-  override getIndicatorPath(shape: CardShape) {
-    const path = new Path2D();
-    path.roundRect(0, 0, shape.props.w, shape.props.h, 8);
-    return path;
-  }
+/** Whether double-clicking the card opens it for typing: a text block that is not shown from a file. */
+export function canEdit(shape: CardShape): boolean {
+  const card = findCard(shape.props.page, shape.props.card);
+  return !READ_ONLY && card?.text !== undefined && !card.source;
 }

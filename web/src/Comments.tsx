@@ -5,7 +5,8 @@
  */
 import { useState } from "react";
 import { CommentInput } from "./CommentInput";
-import { useEditor, useValue, type Editor } from "tldraw";
+import { useValue } from "@tldraw/state-react";
+import { useEditor, type Editor } from "./editor";
 import { CARD, type CardShape } from "./CardShape";
 import { addComment, comments, openComment, tool } from "./model";
 
@@ -16,7 +17,7 @@ const currentPage = (editor: Editor) => editor.getCurrentPageId().slice("page:".
 
 /** The card under a page point, as a comment region: its whole box, and its id. */
 function cardAt(editor: Editor, point: { x: number; y: number }): { box: Box; card: string } | null {
-  const shape = editor.getShapeAtPoint(point, { hitInside: true, renderingOnly: true });
+  const shape = editor.getShapeAtPoint(point);
   if (!shape || shape.type !== CARD) return null;
   const card = shape as CardShape;
   return { box: [Math.round(card.x), Math.round(card.y), Math.round(card.props.w), Math.round(card.props.h)], card: card.props.card };
@@ -30,9 +31,10 @@ export function CommentLayer() {
     return id ? comments.get().find((c) => c.id === id) ?? null : null;
   }, []);
   const page = useValue("page", () => currentPage(editor), [editor]);
-  useValue("camera", () => editor.getCamera(), [editor]);
   const [start, setStart] = useState<{ x: number; y: number; sx: number; sy: number } | null>(null);
   const [box, setBox] = useState<Box | null>(null);
+  const drawing = active || (!!opened && opened.page === page && !!opened.region);
+  useValue("camera while a box is drawn", () => (drawing ? editor.getCamera() : null), [editor, drawing]);
   const [picked, setPicked] = useState<string | null>(null);
   const toPage = (event: React.PointerEvent) => editor.screenToPage({ x: event.clientX, y: event.clientY });
   const screenBox = ([x, y, w, h]: Box) => {

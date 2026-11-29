@@ -15,7 +15,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { Check, ChevronRight, KanbanSquare, Copy, Lock, LockOpen, MessageSquare, PanelRight, Settings as Cog } from "lucide-react";
 import { CommentInput } from "./CommentInput";
 import { useEffect, useRef, useState } from "react";
-import { useValue, type Editor } from "tldraw";
+import { useValue } from "@tldraw/state-react";
+import type { Editor } from "./editor";
 import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, say, type BoardComment, type CommentStatus, copyPageReference, setSmartGesture, setViewOnly, setWarmAll, setWrapCode, smartGestures, viewOnly, warmsAll, wrapsCode } from "./model";
 
 /** The panel's settings: a button in its head opening a popover of options for the page in view. */

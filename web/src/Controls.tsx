@@ -4,7 +4,7 @@
  * server a moment later, which reruns the cards that depend on it.
  */
 import { useRef } from "react";
-import { useValue } from "tldraw";
+import { useValue } from "@tldraw/state-react";
 import { READ_ONLY, saveVariable, setValue, values, type Variable } from "./model";
 
 const SEND_EVERY_MS = 120;

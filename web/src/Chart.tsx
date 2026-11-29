@@ -5,7 +5,7 @@ import * as Plot from "@observablehq/plot";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useEffect, useRef, useState } from "react";
-import { useValue } from "tldraw";
+import { useValue } from "@tldraw/state-react";
 import { values } from "./model";
 
 type Position = number | { $var: string };

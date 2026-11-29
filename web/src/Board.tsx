@@ -1,0 +1,574 @@
+/**
+ * The canvas, drawn by React Flow (@xyflow/react, MIT): it moves the camera (the wheel and two fingers pan, a pinch or
+ * Ctrl/Cmd+wheel zooms, the Hand tool drags), drags the selected cards and draws the resize handles. Every card and
+ * thread header is a node made from the editor's shapes (editor.ts); what the board decides itself happens here:
+ *
+ * - Selection, as in tldraw: a press on a card selects it (Shift adds or removes it), a drag on empty canvas selects
+ *   every card it crosses, a click on empty canvas clears the selection. groups.ts widens a selection to whole groups.
+ * - A press that an element inside a card takes for itself (it stops the pointer-down: a slider, a text box, a card's
+ *   body, the text of a code card) neither selects nor drags the card.
+ * - A right- or middle-button drag pans the board anywhere on it; a right press that did not move opens the menu.
+ * - A dragged card snaps its edges and centre to the other cards' within 4 screen px, with blue guides, unless Cmd/Ctrl
+ *   is held; on a board with a grid it snaps to the columns and rows instead, and so does a resize.
+ * - A move or resize is written back once it ends, and kept for undo as one step.
+ * - Arrows run from card to card, border to border.
+ *
+ * For speed while the board moves: the viewport becomes a compositor layer (pans and zooms move pixels instead of
+ * painting the cards again), frames ignore the pointer, and a card off the screen is not painted
+ * (`content-visibility: auto`), except while the server measures or photographs the board.
+ */
+import { atom, computed } from "@tldraw/state";
+import { useValue } from "@tldraw/state-react";
+import { NodeResizer, ReactFlow, useReactFlow, useStore, useStoreApi, ViewportPortal, type Node, type NodeChange, type NodeProps } from "@xyflow/react";
+import "@xyflow/react/dist/base.css";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
+import { canEdit, CardView, findCard, gridFor } from "./CardShape";
+import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
+import { enterGroup, groupsOn } from "./groups";
+import { board, cardKey, enteredGroup, groupOfCard, openPopouts, READ_ONLY, saveCard, shapeIdOf, viewOnly } from "./model";
+import { ThreadView } from "./ThreadShape";
+import { wholeItemSelected } from "./threads";
+import { pushUndo, together, type Step } from "./undo";
+
+type ShapeNode = Node<{ shape: Shape }, "card" | "thread">;
+type Line = { x1: number; y1: number; x2: number; y2: number };
+
+const SNAP_PX = 4;
+const CLICK_PX = 4;
+const MIN_SIZE = 24;
+const SNAP_BLUE = "#0a84ff";
+
+const snapLines = atom<Line[]>("snap lines", []);
+const brush = atom<Box | null>("brush", null);
+
+const editable = () => !READ_ONLY && !viewOnly.get() && editor.tool.get() === "select";
+
+// nodes
+
+const kept = new Map<ShapeId, { shape: Shape; selected: boolean; lifted: boolean; draggable: boolean; node: ShapeNode }>();
+
+/** The nodes React Flow draws, one per shape of the page in view; a node whose shape and state did not change keeps its object, so React Flow skips it. */
+const nodes = computed("nodes", () => {
+  const selected = new Set(editor.selected.get());
+  const open = new Set(openPopouts.get());
+  const draggable = editable();
+  const out: ShapeNode[] = [];
+  for (const shape of editor.pageShapes.get()) {
+    const isSelected = selected.has(shape.id);
+    const lifted = shape.type === CARD && open.has(cardKey(shape.props.page, shape.props.card));
+    const before = kept.get(shape.id);
+    if (before && before.shape === shape && before.selected === isSelected && before.lifted === lifted && before.draggable === draggable) {
+      out.push(before.node);
+      continue;
+    }
+    const node: ShapeNode = {
+      id: shape.id,
+      type: shape.type,
+      position: { x: shape.x, y: shape.y },
+      width: shape.props.w,
+      height: shape.props.h,
+      measured: { width: shape.props.w, height: shape.props.h },
+      data: { shape },
+      selected: isSelected,
+      draggable,
+      zIndex: lifted ? 1000 : shape.type === CARD && shape.props.section ? 0 : 1,
+    };
+    kept.set(shape.id, { shape, selected: isSelected, lifted, draggable, node });
+    out.push(node);
+  }
+  return out;
+});
+
+// pressing, selecting, editing
+
+/** Whether the press now under way reached a card's own shell, so the card may be selected and dragged; a press an element inside the card took for itself never does. */
+let pressReachedShell = false;
+
+/** The members of the group a card is in (unless the user has entered it), else the card alone. */
+function unitOf(shape: Shape): ShapeId[] {
+  if (shape.type !== CARD) return [shape.id];
+  const { page, card } = shape.props;
+  const name = groupOfCard(page, card);
+  const entered = enteredGroup.get();
+  if (!name || (entered?.page === page && entered.id === name)) return [shape.id];
+  const ids: ShapeId[] = [];
+  for (const member of groupsOn(page)[name]?.cards ?? []) ids.push(shapeIdOf(page, member));
+  return ids;
+}
+
+function pressShape(event: ReactPointerEvent, shape: Shape): void {
+  pressReachedShell = true;
+  if (event.button !== 0 || editor.tool.get() !== "select") return;
+  const selected = editor.getSelectedShapeIds();
+  if (event.shiftKey) return editor.setSelectedShapes(selected.includes(shape.id) ? selected.filter((id) => id !== shape.id) : [...selected, shape.id]);
+  if (!selected.includes(shape.id)) return editor.select(shape.id);
+  if (selected.length === unitOf(shape).length) return;
+  const from = { x: event.clientX, y: event.clientY };
+  const onUp = (up: PointerEvent) => {
+    removeEventListener("pointerup", onUp, true);
+    if (Math.hypot(up.clientX - from.x, up.clientY - from.y) < CLICK_PX) editor.setSelectedShapes(unitOf(shape));
+  };
+  addEventListener("pointerup", onUp, true);
+}
+
+function doubleClickShape(shape: Shape): void {
+  if (shape.type !== CARD || editor.tool.get() !== "select") return;
+  if (enterGroup(editor, shape)) return;
+  if (editable() && canEdit(shape)) {
+    editor.select(shape.id);
+    editor.setEditingShape(shape.id);
+  }
+}
+
+function Shell({ shape, children }: { shape: Shape; children: ReactNode }) {
+  return (
+    <div className="shape-shell" data-shape-id={shape.id} onPointerDown={(event) => pressShape(event, shape)} onDoubleClick={() => doubleClickShape(shape)}>
+      {children}
+    </div>
+  );
+}
+
+// moving and resizing
+
+let moveStart: Map<ShapeId, Box> | null = null;
+let resizeStart: { id: ShapeId; box: Box } | null = null;
+/** Cmd/Ctrl held: a drag does not snap. */
+let snapOff = false;
+
+const rounded = (box: Box) => ({ x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) });
+
+/** Write back the cards whose box changed since `started`, as one undo step. A card moved as part of a whole item on a threaded page is the layout's to place, so its move is not written. */
+function saveChanged(started: Map<ShapeId, Box>, moved: boolean): void {
+  const steps: Step[] = [];
+  for (const [id, before] of started) {
+    const shape = editor.getShape(id);
+    if (!shape || shape.type !== CARD) continue;
+    const from = rounded(before);
+    const to = rounded(boxOf(shape));
+    if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) continue;
+    if (moved && wholeItemSelected(editor, shape)) continue;
+    const { page, card } = shape.props;
+    const collapsed = !!findCard(page, card)?.collapsed;
+    const send = (box: typeof to) => (collapsed ? { x: box.x, y: box.y, w: box.w } : box);
+    void saveCard(page, card, send(to));
+    steps.push({ undo: () => void saveCard(page, card, { ...send(from), from: "undo" }), redo: () => void saveCard(page, card, { ...send(to), from: "undo" }) });
+  }
+  if (steps.length) pushUndo(together(steps));
+}
+
+function startMove(dragged: ShapeNode[]): void {
+  moveStart = new Map();
+  for (const node of dragged) {
+    const shape = editor.getShape(node.id);
+    if (shape) moveStart.set(shape.id, boxOf(shape));
+  }
+  editor.interaction.set("translating");
+}
+
+function endMove(): void {
+  editor.interaction.set("idle");
+  snapLines.set([]);
+  if (moveStart) saveChanged(moveStart, true);
+  moveStart = null;
+}
+
+/** The best offset (at most `reach`) that lines one of `edges` up with one of `targets`, and where. */
+function nearest(edges: number[], targets: number[], reach: number): { by: number; at: number } | null {
+  let best: { by: number; at: number } | null = null;
+  for (const edge of edges) for (const target of targets) if (Math.abs(target - edge) <= reach && (!best || Math.abs(target - edge) < Math.abs(best.by))) best = { by: target - edge, at: target };
+  return best;
+}
+
+/** Where dragged shapes land: on the grid of a grid board, else lined up with the other cards when one is near. */
+function placeMoves(moves: Map<ShapeId, { x: number; y: number }>): ShapePatch[] {
+  const patches: ShapePatch[] = [];
+  const page = editor.getCurrentPageId().slice("page:".length);
+  const grid = gridFor(page);
+  if (grid || snapOff) {
+    for (const [id, at] of moves) {
+      const card = grid && editor.getShape(id)?.type === CARD;
+      patches.push(card ? { id, x: columnX(grid, columnAt(grid, at.x)), y: toRow(grid, at.y) } : { id, ...at });
+    }
+    snapLines.set([]);
+    return patches;
+  }
+  const moving: Box[] = [];
+  for (const [id, at] of moves) {
+    const shape = editor.getShape(id);
+    if (shape) moving.push(new Box(at.x, at.y, shape.props.w, shape.props.h));
+  }
+  const bounds = Box.union(moving);
+  if (!bounds) return patches;
+  const others: Box[] = [];
+  for (const shape of editor.pageShapes.get()) if (!moves.has(shape.id)) others.push(boxOf(shape));
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const other of others) {
+    xs.push(other.minX, other.midX, other.maxX);
+    ys.push(other.minY, other.midY, other.maxY);
+  }
+  const reach = SNAP_PX / editor.getZoomLevel();
+  const snapX = nearest([bounds.minX, bounds.midX, bounds.maxX], xs, reach);
+  const snapY = nearest([bounds.minY, bounds.midY, bounds.maxY], ys, reach);
+  const dx = snapX?.by ?? 0;
+  const dy = snapY?.by ?? 0;
+  for (const [id, at] of moves) patches.push({ id, x: at.x + dx, y: at.y + dy });
+  const landed = new Box(bounds.x + dx, bounds.y + dy, bounds.w, bounds.h);
+  const lines: Line[] = [];
+  const on = (value: number, ...edges: number[]) => edges.some((edge) => Math.abs(edge - value) < 0.01);
+  if (snapX) {
+    const along = [landed];
+    for (const other of others) if (on(snapX.at, other.minX, other.midX, other.maxX)) along.push(other);
+    lines.push({ x1: snapX.at, x2: snapX.at, y1: Math.min(...along.map((b) => b.minY)), y2: Math.max(...along.map((b) => b.maxY)) });
+  }
+  if (snapY) {
+    const along = [landed];
+    for (const other of others) if (on(snapY.at, other.minY, other.midY, other.maxY)) along.push(other);
+    lines.push({ y1: snapY.at, y2: snapY.at, x1: Math.min(...along.map((b) => b.minX)), x2: Math.max(...along.map((b) => b.maxX)) });
+  }
+  snapLines.set(lines);
+  return patches;
+}
+
+/** A resized card's box: on the columns and rows of a grid board (its width a standard span), else as dragged. */
+function placeResize(id: ShapeId, box: Box): ShapePatch {
+  const shape = editor.getShape(id);
+  const grid = shape?.type === CARD ? gridFor(shape.props.page) : null;
+  if (!grid || !resizeStart) return { id, x: box.x, y: box.y, props: { w: box.w, h: box.h } };
+  const start = resizeStart.box;
+  const left = Math.abs(box.x - start.x) > 0.5;
+  const top = Math.abs(box.y - start.y) > 0.5;
+  const x = columnX(grid, columnAt(grid, box.x));
+  const w = spanWidth(grid, spanOf(grid, left ? box.maxX - x : box.w));
+  const y = toRow(grid, box.y);
+  const h = Math.max(grid.row, toRow(grid, top ? box.maxY - y : box.h));
+  return { id, x: left ? x : box.x, y, props: { w, h } };
+}
+
+function applyChanges(changes: NodeChange<ShapeNode>[]): void {
+  const moves = new Map<ShapeId, { x: number; y: number }>();
+  const sizes = new Map<ShapeId, { w: number; h: number }>();
+  for (const change of changes) {
+    if (change.type === "position" && change.position) moves.set(change.id as ShapeId, change.position);
+    if (change.type === "dimensions" && change.resizing && change.setAttributes && change.dimensions) sizes.set(change.id as ShapeId, { w: change.dimensions.width, h: change.dimensions.height });
+  }
+  if (resizeStart) {
+    const { id } = resizeStart;
+    const shape = editor.getShape(id);
+    if (!shape || (!moves.has(id) && !sizes.has(id))) return;
+    const at = moves.get(id) ?? shape;
+    const size = sizes.get(id) ?? { w: shape.props.w, h: shape.props.h };
+    return editor.updateShape(placeResize(id, new Box(at.x, at.y, size.w, size.h)));
+  }
+  if (moves.size && moveStart) editor.updateShapes(placeMoves(moves));
+}
+
+function Resizer({ shape }: { shape: CardShape }) {
+  const shown = useValue("resizable", () => editable() && editor.selected.get().length === 1 && editor.selected.get()[0] === shape.id, [shape.id]);
+  if (!shown) return null;
+  return (
+    <NodeResizer
+      minWidth={MIN_SIZE}
+      minHeight={MIN_SIZE}
+      color={SNAP_BLUE}
+      onResizeStart={() => {
+        resizeStart = { id: shape.id, box: boxOf(editor.getShape(shape.id) ?? shape) };
+        editor.interaction.set("resizing");
+      }}
+      onResizeEnd={() => {
+        const started = resizeStart;
+        resizeStart = null;
+        editor.interaction.set("idle");
+        if (started) saveChanged(new Map([[started.id, started.box]]), false);
+      }}
+    />
+  );
+}
+
+function CardNode({ data }: NodeProps<ShapeNode>) {
+  const shape = data.shape as CardShape;
+  return (
+    <Shell shape={shape}>
+      <Resizer shape={shape} />
+      <CardView shape={shape} />
+    </Shell>
+  );
+}
+
+function ThreadNode({ data }: NodeProps<ShapeNode>) {
+  const shape = data.shape as ThreadShape;
+  return (
+    <Shell shape={shape}>
+      <ThreadView shape={shape} />
+    </Shell>
+  );
+}
+
+const nodeTypes = { card: CardNode, thread: ThreadNode };
+
+// what is drawn on the page besides the cards
+
+/** Where the line from a box's centre towards `toward` leaves the box. */
+function exit(box: Box, toward: { x: number; y: number }, gap: number): { x: number; y: number } {
+  const dx = toward.x - box.midX;
+  const dy = toward.y - box.midY;
+  const reach = Math.min(dx ? (box.w / 2 + gap) / Math.abs(dx) : Infinity, dy ? (box.h / 2 + gap) / Math.abs(dy) : Infinity);
+  return { x: box.midX + dx * Math.min(1, reach), y: box.midY + dy * Math.min(1, reach) };
+}
+
+function Arrows() {
+  const arrows = useValue(
+    "arrows",
+    () => {
+      const page = editor.getCurrentPageId().slice("page:".length);
+      const drawn: { name: string; from: { x: number; y: number }; to: { x: number; y: number }; label?: string }[] = [];
+      for (const [name, arrow] of Object.entries(board.get()?.pages.find((p) => p.id === page)?.arrows ?? {})) {
+        const a = editor.getShapePageBounds(shapeIdOf(page, arrow.from));
+        const b = editor.getShapePageBounds(shapeIdOf(page, arrow.to));
+        if (a && b) drawn.push({ name, from: exit(a, b.center, 6), to: exit(b, a.center, 6), label: arrow.label });
+      }
+      return drawn;
+    },
+    [],
+  );
+  if (!arrows.length) return null;
+  return (
+    <svg className="board-arrows" aria-hidden="true">
+      <defs>
+        <marker id="board-arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M 0 1 L 9 5 L 0 9" />
+        </marker>
+      </defs>
+      {arrows.map((arrow) => (
+        <g key={arrow.name}>
+          <line x1={arrow.from.x} y1={arrow.from.y} x2={arrow.to.x} y2={arrow.to.y} markerEnd="url(#board-arrow-head)" />
+          {arrow.label ? (
+            <text x={(arrow.from.x + arrow.to.x) / 2} y={(arrow.from.y + arrow.to.y) / 2}>
+              {arrow.label}
+            </text>
+          ) : null}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function SnapGuides() {
+  const lines = useValue(snapLines);
+  if (!lines.length) return null;
+  return (
+    <svg className="snap-guides" aria-hidden="true">
+      {lines.map((line, i) => (
+        <line key={i} {...line} />
+      ))}
+    </svg>
+  );
+}
+
+/** The selecting rectangle, drawn over the canvas. */
+function Brush() {
+  const box = useValue(brush);
+  useValue("camera while selecting", () => (box ? editor.getCamera() : null), [box]);
+  if (!box) return null;
+  const a = editor.pageToViewport({ x: box.minX, y: box.minY });
+  const b = editor.pageToViewport({ x: box.maxX, y: box.maxY });
+  return <div className="brush" style={{ left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y }} />;
+}
+
+/** The board's columns, drawn faintly only while a card is moved or resized on a grid board. */
+function GridGuides() {
+  const grid = useValue("grid", () => board.get()?.grid ?? null, []);
+  const dragging = useValue("dragging", () => editor.interaction.get() !== "idle", []);
+  const camera = useValue("camera", () => (dragging ? editor.getCamera() : null), [dragging]);
+  if (!grid || !camera) return null;
+  const width = editor.getViewportScreenBounds().w;
+  const pitch = grid.column + grid.gutter;
+  const first = Math.floor((-camera.x - grid.margin) / pitch) - 1;
+  const last = Math.ceil((width / camera.z - camera.x - grid.margin) / pitch) + 1;
+  const bands = [];
+  for (let k = first; k <= last; k++) bands.push(<rect key={k} x={(grid.margin + k * pitch + camera.x) * camera.z} y={0} width={grid.column * camera.z} height="100%" />);
+  return (
+    <svg className="grid-guides" aria-hidden="true">
+      {bands}
+    </svg>
+  );
+}
+
+// the canvas's own gestures
+
+/**
+ * The gestures the canvas takes from the window: a press an element inside a card took keeps React Flow from dragging
+ * that card; a press elsewhere ends text editing; the right and middle buttons pan; a drag on empty canvas selects.
+ */
+function canvasGestures(container: HTMLElement): () => void {
+  let pan: { x: number; y: number; moved: boolean } | null = null;
+  let panned = false;
+  const onDownFirst = (event: PointerEvent) => {
+    pressReachedShell = false;
+    snapOff = event.metaKey || event.ctrlKey;
+    const editing = editor.getEditingShapeId();
+    const target = event.target as Element | null;
+    if (editing && !target?.closest?.(`[data-shape-id="${editing}"]`)) editor.setEditingShape(null);
+  };
+  const onMouseDown = (event: MouseEvent) => {
+    if (!pressReachedShell && (event.target as Element | null)?.closest?.(".react-flow__node")) event.stopPropagation();
+  };
+  const onDown = (event: PointerEvent) => {
+    const target = event.target as Element;
+    if (event.button === 1 || event.button === 2) {
+      pan = { x: event.clientX, y: event.clientY, moved: false };
+      panned = false;
+      return;
+    }
+    if (event.button !== 0 || !target.classList?.contains("react-flow__pane") || editor.tool.get() !== "select") return;
+    select(event);
+  };
+  const onMove = (event: PointerEvent) => {
+    editor.pointerScreen.set({ x: event.clientX, y: event.clientY });
+    snapOff = event.metaKey || event.ctrlKey;
+    if (!pan) return;
+    const dx = event.clientX - pan.x;
+    const dy = event.clientY - pan.y;
+    if (!pan.moved && Math.hypot(dx, dy) < CLICK_PX) return;
+    pan = { x: event.clientX, y: event.clientY, moved: true };
+    panned = true;
+    const camera = editor.getCamera();
+    editor.setCamera({ x: camera.x + dx / camera.z, y: camera.y + dy / camera.z, z: camera.z }, { immediate: true });
+  };
+  const onUp = () => (pan = null);
+  const onMenu = (event: MouseEvent) => {
+    if (!panned) return;
+    event.preventDefault();
+    panned = false;
+  };
+  const onKey = (event: KeyboardEvent) => (snapOff = event.metaKey || event.ctrlKey);
+  addEventListener("pointerdown", onDownFirst, true);
+  addEventListener("mousedown", onMouseDown, true);
+  container.addEventListener("pointerdown", onDown);
+  addEventListener("pointermove", onMove, true);
+  addEventListener("pointerup", onUp, true);
+  container.addEventListener("contextmenu", onMenu);
+  addEventListener("keydown", onKey, true);
+  addEventListener("keyup", onKey, true);
+  return () => {
+    removeEventListener("pointerdown", onDownFirst, true);
+    removeEventListener("mousedown", onMouseDown, true);
+    container.removeEventListener("pointerdown", onDown);
+    removeEventListener("pointermove", onMove, true);
+    removeEventListener("pointerup", onUp, true);
+    container.removeEventListener("contextmenu", onMenu);
+    removeEventListener("keydown", onKey, true);
+    removeEventListener("keyup", onKey, true);
+  };
+}
+
+/** A drag on empty canvas: every card the rectangle crosses is selected (a section only once the rectangle reaches past its own box); a click clears the selection. Shift adds to it. */
+function select(down: PointerEvent): void {
+  const from = editor.screenToPage({ x: down.clientX, y: down.clientY });
+  const base = down.shiftKey ? editor.getSelectedShapeIds() : [];
+  let moved = false;
+  const onMove = (event: PointerEvent) => {
+    if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < CLICK_PX) return;
+    moved = true;
+    const to = editor.screenToPage({ x: event.clientX, y: event.clientY });
+    const box = new Box(Math.min(from.x, to.x), Math.min(from.y, to.y), Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+    brush.set(box);
+    const hits = [...base];
+    for (const shape of editor.pageShapes.get()) {
+      if (shape.type !== CARD || hits.includes(shape.id)) continue;
+      const card = boxOf(shape);
+      const crosses = card.minX < box.maxX && card.maxX > box.minX && card.minY < box.maxY && card.maxY > box.minY;
+      const inside = card.minX < box.minX && card.maxX > box.maxX && card.minY < box.minY && card.maxY > box.maxY;
+      if (crosses && !(shape.props.section && inside)) hits.push(shape.id);
+    }
+    editor.setSelectedShapes(hits);
+  };
+  const onUp = () => {
+    removeEventListener("pointermove", onMove, true);
+    removeEventListener("pointerup", onUp, true);
+    brush.set(null);
+    if (!moved && !down.shiftKey) {
+      enteredGroup.set(null);
+      editor.selectNone();
+    }
+  };
+  addEventListener("pointermove", onMove, true);
+  addEventListener("pointerup", onUp, true);
+}
+
+/** Lend React Flow's viewport to the editor once it can move, and keep the editor's camera on every change of it: a wheel, a pinch, a pan, an animation step. */
+function FollowViewport() {
+  const store = useStoreApi<ShapeNode>();
+  const flow = useReactFlow<ShapeNode>();
+  const ready = useStore((state) => !!state.panZoom);
+  useEffect(() => {
+    if (!ready) return;
+    const detach = editor.attachViewport(flow);
+    const stop = store.subscribe((state, before) => {
+      if (state.transform !== before.transform) editor.followViewport(state.transform);
+    });
+    return () => {
+      stop();
+      detach();
+    };
+  }, [ready]);
+  return null;
+}
+
+/** The canvas, with `children` (the comment and text-placing layers) over it. */
+export function Board({ shot, children }: { shot: boolean; children?: ReactNode }) {
+  const container = useRef<HTMLDivElement>(null);
+  const shown = useValue(nodes);
+  const hand = useValue("hand", () => editor.tool.get() === "hand", []);
+  useEffect(() => {
+    const detach = editor.attachContainer(container.current!);
+    const stop = canvasGestures(container.current!);
+    return () => {
+      stop();
+      detach();
+    };
+  }, []);
+  return (
+    <div ref={container} className="canvas board-canvas">
+      {shot ? null : <GridGuides />}
+      <ReactFlow<ShapeNode>
+        className="board-flow"
+        nodes={shown}
+        edges={[]}
+        nodeTypes={nodeTypes}
+        onNodesChange={applyChanges}
+        onNodeDragStart={(_, __, dragged) => startMove(dragged)}
+        onNodeDragStop={endMove}
+        elementsSelectable={false}
+        nodesConnectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        disableKeyboardA11y
+        deleteKeyCode={null}
+        selectionKeyCode={null}
+        multiSelectionKeyCode={null}
+        selectionOnDrag={false}
+        panOnDrag={hand}
+        panOnScroll
+        panOnScrollSpeed={1}
+        zoomOnScroll={false}
+        zoomOnPinch
+        zoomOnDoubleClick={false}
+        minZoom={0.1}
+        maxZoom={8}
+        nodeDragThreshold={CLICK_PX - 1}
+        elevateNodesOnSelect={false}
+        proOptions={{ hideAttribution: true }}
+      >
+        <FollowViewport />
+        <ViewportPortal>
+          <Arrows />
+          <SnapGuides />
+        </ViewportPortal>
+      </ReactFlow>
+      <Brush />
+      {children}
+    </div>
+  );
+}

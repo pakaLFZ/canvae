@@ -1,6 +1,6 @@
 ---
 name: tabula
-description: Build and drive a tabula board: a tldraw mood board of live cards (charts, tables, images, HTML, Markdown text blocks with citations, PDFs, videos, papers, buttons, links, sections, arrows, slider and select controls) on titled pages, built in one call with `tabula apply` and checked with `tabula outline` and `tabula check`, where page variables rerun or move the cards that depend on them, and the user's region comments reach you through `tabula watch`. Use when the user asks for a board, a canvas, a moodboard or a linked workspace of plots, tables and viewers, mentions tabula or board.json, or comments on a board.
+description: Build and drive a tabula board: a mood board of live cards (charts, tables, images, HTML, Markdown text blocks with citations, PDFs, videos, papers, buttons, links, sections, arrows, slider and select controls) on titled pages, built in one call with `tabula apply` and checked with `tabula outline` and `tabula check`, where page variables rerun or move the cards that depend on them, and the user's region comments reach you through `tabula watch`. Use when the user asks for a board, a canvas, a moodboard or a linked workspace of plots, tables and viewers, mentions tabula or board.json, or comments on a board.
 ---
 
 # Building a tabula board

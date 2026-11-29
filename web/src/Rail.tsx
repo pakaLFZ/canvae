@@ -8,7 +8,8 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type D
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState } from "react";
-import { useValue, type Editor } from "tldraw";
+import { useValue } from "@tldraw/state-react";
+import type { Editor } from "./editor";
 import { addPage, board, copyText, deletePage, movePage, READ_ONLY, renameBoard, renamePage, say, TOKEN, copyPageReference, viewOnly } from "./model";
 
 const SLIDE = { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };

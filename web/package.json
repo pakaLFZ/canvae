@@ -7,6 +7,9 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@observablehq/plot": "0.6.17",
+    "@tldraw/state": "5.6.0",
+    "@tldraw/state-react": "5.6.0",
+    "@xyflow/react": "12.12.1",
     "highlight.js": "11.12.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.70.0",
@@ -15,8 +18,7 @@
     "marked-katex-extension": "^5.1.13",
     "minisearch": "^7.2.0",
     "react": "^19.2.1",
-    "react-dom": "^19.2.1",
-    "tldraw": "5.6.0"
+    "react-dom": "^19.2.1"
   },
   "devDependencies": {
     "@types/katex": "^0.16.8",

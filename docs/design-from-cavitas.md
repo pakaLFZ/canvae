@@ -32,7 +32,7 @@ canvas happens to be. Values copied from `~/cavitas/web/src/styles.css` `@theme`
 | `--color-focus` | `#000000` | focus ring |
 | `--color-danger` | `#a12b26` | `--danger` |
 
-Tabula keeps its own board-canvas colour `--canvas: #f6f6f4` (the tldraw ground is tabula's, not the panel's), and its
+Tabula keeps its own board-canvas colour `--canvas: #f6f6f4` (the canvas ground is tabula's, not the panel's), and its
 own `--ok` green for the "answered" state, which cavitas has no equivalent for (cavitas spends colour on chemistry
 only; tabula's Board tab needs one state colour and keeps its existing `--ok`).
 
@@ -85,7 +85,7 @@ What moves and what fades:
   panel is a control surface", and `.panel-pane` carries no `transition` (styles.css line 684). The pane flips its
   `transform` and `visibility` at once. Tabula's panels keep a slide so the canvas never jumps: `transform` and
   `visibility` over `--dur` with `--ease` — the panel's own ease and the section-opening duration, both taken from
-  cavitas. Nothing is laid out again; the tldraw canvas and its camera stay put.
+  cavitas. Nothing is laid out again; the canvas and its camera stay put.
 - **Tab switch.** Cavitas swaps the panel body per keypress, without animating it — `Panel.tsx` says "Nothing is animated: the panel appears and disappears with the keypress". Its `@keyframes tab-in` (opacity 0 → 1 and `translate3d(0, 5px, 0) → none`, `--dur` with `--ease`) is spent on small appearing surfaces (the `Notice`, the save dialog, an export row), never on the tab body. Tabula does the same: the Comments/Board body swaps at once.
 - **Rows appearing / a control on hover.** A control held back until its row is hovered or focused is transparent, not
   removed, and fades in over `--dur-fast` with `--ease` (`settings-rows.css` `.setting-pin`; `controls-on-hover.md`).

@@ -261,7 +261,7 @@ try {
     }, selector);
   const frameZoomHeld = () =>
     page.frameLocator("[data-card=drag] iframe").locator("body").evaluate((body) => (body.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, ctrlKey: true, bubbles: true, cancelable: true })) ? "reached the browser" : "held"));
-  const heldBefore = [await pageZoomHeld(".tl-canvas"), await pageZoomHeld(".rail"), await pageZoomHeld(".side-panel"), await frameZoomHeld()];
+  const heldBefore = [await pageZoomHeld(".board-canvas"), await pageZoomHeld(".rail"), await pageZoomHeld(".side-panel"), await frameZoomHeld()];
   const longCard = (await page.locator("[data-card=long] .card-body").boundingBox())!;
   await page.mouse.click(longCard.x + 20, longCard.y + 20);
   const heldActiveBody = await pageZoomHeld("[data-card=long] .card-body td");

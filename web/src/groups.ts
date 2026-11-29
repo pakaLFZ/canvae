@@ -4,8 +4,7 @@
  * double-click on a member enters the group and selects that member alone; Escape or a click outside leaves it. The
  * groups live in the page's file on the server; this file only reads them and asks the server to change them.
  */
-import type { Editor, TLShapeId } from "tldraw";
-import { CARD, type CardShape } from "./CardShape";
+import { CARD, type CardShape, type Editor, type ShapeId } from "./editor";
 import { board, enteredGroup, groupOfCard, READ_ONLY, replaceGroups, saveGroup, shapeIdOf, type Group } from "./model";
 import { pushUndo } from "./undo";
 
@@ -77,7 +76,7 @@ export function leaveGroup(editor: Editor): boolean {
   const entered = enteredGroup.get();
   if (!entered) return false;
   enteredGroup.set(null);
-  const ids: TLShapeId[] = [];
+  const ids: ShapeId[] = [];
   for (const card of groupsOn(entered.page)[entered.id]?.cards ?? []) ids.push(shapeIdOf(entered.page, card));
   editor.select(...ids);
   return true;
@@ -89,12 +88,12 @@ export function leaveGroup(editor: Editor): boolean {
  */
 export function keepGroupsSelected(editor: Editor): () => void {
   let applying = false;
-  return editor.sideEffects.registerAfterChangeHandler("instance_page_state", (before, after) => {
-    if (applying || before.selectedShapeIds === after.selectedShapeIds) return;
-    const page = after.pageId.slice("page:".length);
+  return editor.onSelectionChange((before, after) => {
+    if (applying) return;
+    const page = editor.getCurrentPageId().slice("page:".length);
     const entered = enteredGroup.get();
-    const selected = new Set<string>(after.selectedShapeIds);
-    const wasSelected = new Set<string>(before.selectedShapeIds);
+    const selected = new Set<string>(after);
+    const wasSelected = new Set<string>(before);
     const next = new Set(selected);
     let inEntered = false;
     for (const [name, group] of Object.entries(groupsOn(page))) {
@@ -116,7 +115,7 @@ export function keepGroupsSelected(editor: Editor): () => void {
     if (next.size === selected.size && [...next].every((id) => selected.has(id))) return;
     applying = true;
     try {
-      editor.setSelectedShapes([...next] as TLShapeId[]);
+      editor.setSelectedShapes([...next] as ShapeId[]);
     } finally {
       applying = false;
     }

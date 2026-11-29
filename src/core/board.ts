@@ -47,7 +47,7 @@ export const SCREEN = { w: 1440, h: 810 };
 
 export type BoardFile = z.infer<typeof boardFile>;
 
-/** An arrow from one card to another on the same page, drawn by tldraw and bound to both cards. */
+/** An arrow from one card to another on the same page, drawn from border to border, so it follows both cards. */
 export const arrow = z.object({ from: id, to: id, label: z.string().optional() }).strict();
 export type Arrow = z.infer<typeof arrow>;
 

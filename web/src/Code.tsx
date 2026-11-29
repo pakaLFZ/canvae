@@ -26,7 +26,7 @@ import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 import "highlight.js/styles/github.css";
 import { useEffect, useMemo } from "react";
-import { useValue } from "tldraw";
+import { useValue } from "@tldraw/state-react";
 import { wrapsCode } from "./model";
 
 const LANGUAGES = { bash, c, cpp, css, fortran, go, ini, javascript, json, julia, latex, markdown, plaintext, python, r, rust, sql, typescript, xml, yaml };

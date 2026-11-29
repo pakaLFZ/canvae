@@ -4,7 +4,8 @@
  * this board is searched.
  */
 import { useEffect, useRef, useState } from "react";
-import { useValue, type Editor } from "tldraw";
+import { useValue } from "@tldraw/state-react";
+import type { Editor } from "./editor";
 import { searchCards, searching, TOKEN, type SearchHit } from "./model";
 import { goTo } from "./navigate";
 

@@ -2,7 +2,7 @@
  * Going places: a link or a button goes to a card or page of this board (the camera moves and the address follows, so
  * Back returns), to another board of the workspace (the browser goes there), or to a web address (a new tab).
  */
-import type { Editor } from "tldraw";
+import type { Editor } from "./editor";
 import { parseLink } from "../../src/core/refs";
 import { board, BASE, cardKey, pageIdOf, PREFIX, problem, shapeIdOf, TOKEN } from "./model";
 

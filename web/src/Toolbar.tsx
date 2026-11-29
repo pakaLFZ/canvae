@@ -7,7 +7,8 @@
  */
 import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eye, Group, Hand, Link2, Maximize, MessageSquare, Minus, MousePointer2, Plus, Rows3, Search, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
 import { useEffect } from "react";
-import { useEditor, useValue, type Editor } from "tldraw";
+import { useValue } from "@tldraw/state-react";
+import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
 import { groupsOn, groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
 import { addArrow, addTextCard, arrangeCards, board, copyText, deleteCard, READ_ONLY, restoreCard, saveGroup, say, searching, stackCards, TOKEN, tool, type Tool } from "./model";
@@ -127,6 +128,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       }
       if (event.key === "Escape") {
         if (leaveGroup(editor)) event.stopPropagation();
+        else editor.selectNone();
         return choose(editor, "select");
       }
       for (const entry of TOOLS) if (event.key.toLowerCase() === entry.key) choose(editor, entry.tool);

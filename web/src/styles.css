@@ -82,8 +82,30 @@ button { font: inherit; color: inherit; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 26%, transparent); background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-.canvas { position: fixed; inset: 0; }
-.canvas .tl-background { background: var(--canvas); }
+.canvas { position: fixed; inset: 0; background: var(--canvas); }
+/* React Flow draws the cards (Board.tsx). Its own stacking stays inside .board-flow: the column guides lie under it, the comment, text and selecting layers over it. */
+.board-flow { position: absolute; inset: 0; z-index: 1; }
+.board-flow.react-flow { background: transparent; }
+.board-canvas .grid-guides { z-index: 0; }
+.board-canvas .comment-layer, .board-canvas .comment-capture, .board-canvas .brush { z-index: 2; }
+.board-flow .react-flow__node { cursor: default; }
+.board-flow .react-flow__node.draggable { cursor: default; }
+.board-flow .react-flow__node.draggable .card-title, .board-flow .react-flow__node.draggable .thread-header { cursor: grab; }
+.shape-shell, .shape { width: 100%; height: 100%; box-sizing: border-box; }
+.shape { position: relative; }
+.board-flow .react-flow__node.selected > .shape-shell { outline: 1.5px solid #0a84ff; outline-offset: 1px; border-radius: var(--radius-card); }
+.board-flow .react-flow__resize-control.handle { width: 8px; height: 8px; border-radius: 2px; background: var(--paper); border: 1.5px solid #0a84ff; }
+.board-flow .react-flow__resize-control.line { border-color: transparent; }
+.brush { position: absolute; pointer-events: none; background: rgb(10 132 255 / 0.06); border: 1px solid rgb(10 132 255 / 0.55); }
+.board-arrows, .snap-guides { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.board-arrows line { stroke: var(--ink-muted); stroke-width: 1.5; }
+.board-arrows marker path { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.board-arrows text { font-size: 12px; fill: var(--ink-muted); text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; stroke-linejoin: round; }
+.snap-guides line { stroke: #0a84ff; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+/* While the camera moves the viewport is its own compositor layer, so a pan or zoom moves pixels instead of painting every card again; it is painted sharp once the camera rests. */
+.board-moving .board-flow .react-flow__viewport { will-change: transform; }
+/* A card off the screen is not painted; the server's measuring and photographing browser (no-cull) paints every card. A collapsed card's popout reaches past its box, so it is always painted. */
+:root:not(.no-cull) .board-flow .card:not(.collapsed), :root:not(.no-cull) .board-flow .text-card { content-visibility: auto; }
 
 /* Panes: the only surfaces over the canvas. One glass recipe, cavitas's `.glass`. */
 .pane {

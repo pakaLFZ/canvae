@@ -7,13 +7,10 @@
  * A thread header dragged sideways reorders the threads the same way. Alt+Left/Right moves the selected item to the
  * previous or next thread, Alt+Up/Down moves it within its thread.
  */
-import type { Editor, TLShapeId, TLShapePartial } from "tldraw";
 import { itemCards, layoutThreads, slotAt, slotOf, threadIndexAt, withItemAt, withThreadAt, type Box, type ThreadLayout } from "../../src/core/layout";
-import { CARD, type CardShape } from "./CardShape";
+import { THREAD, type CardShape, type Editor, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
 import { selectedCards } from "./groups";
 import { board, groupOfCard, moveItem, moveThread, shapeIdOf, threadIdOf, type Page, type Thread } from "./model";
-import { asServer } from "./remote";
-import { THREAD, type ThreadShape } from "./ThreadShape";
 import { pushUndo } from "./undo";
 
 type Drag = { kind: "item"; page: string; item: string; cards: string[] } | { kind: "thread"; page: string; thread: string };
@@ -81,8 +78,8 @@ function previewOf(page: Page, drag: Drag, point: { x: number; y: number }): Pre
   return { threads: next, layout: layoutThreads(next, groups, boxes, origin) };
 }
 
-function slideTargets(page: Page, preview: Preview, drag: Drag): Map<TLShapeId, { x: number; y: number }> {
-  const targets = new Map<TLShapeId, { x: number; y: number }>();
+function slideTargets(page: Page, preview: Preview, drag: Drag): Map<ShapeId, { x: number; y: number }> {
+  const targets = new Map<ShapeId, { x: number; y: number }>();
   const dragged = new Set<string>(drag.kind === "item" ? drag.cards : []);
   for (const card of page.cards) {
     const at = preview.layout.cards[card.id];
@@ -92,8 +89,8 @@ function slideTargets(page: Page, preview: Preview, drag: Drag): Map<TLShapeId, 
   return targets;
 }
 
-function originalTargets(page: Page): Map<TLShapeId, { x: number; y: number }> {
-  const targets = new Map<TLShapeId, { x: number; y: number }>();
+function originalTargets(page: Page): Map<ShapeId, { x: number; y: number }> {
+  const targets = new Map<ShapeId, { x: number; y: number }>();
   for (const card of page.cards) targets.set(shapeIdOf(page.id, card.id), { x: card.x, y: card.y });
   for (const header of page.layout?.threads ?? []) targets.set(threadIdOf(page.id, header.id), { x: header.x, y: header.y });
   return targets;
@@ -109,12 +106,11 @@ function placeItem(page: string, item: string, to: { thread: string; index: numb
 export function startThreadDrag(editor: Editor, reload: () => void): () => void {
   let active: { drag: Drag; preview: Preview | null } | null = null;
   let dropped = false;
-  let targets = new Map<TLShapeId, { x: number; y: number }>();
-  const onEvent = (info: { name: string }) => {
-    if (info.name === "pointer_down") dropped = false;
-    if (info.name === "pointer_up") dropped = true;
-  };
-  editor.on("event", onEvent);
+  let targets = new Map<ShapeId, { x: number; y: number }>();
+  const onDown = () => (dropped = false);
+  const onUp = () => (dropped = true);
+  addEventListener("pointerdown", onDown, true);
+  addEventListener("pointerup", onUp, true);
   const finish = () => {
     const done = active!;
     active = null;
@@ -153,30 +149,31 @@ export function startThreadDrag(editor: Editor, reload: () => void): () => void 
       }
       const page = active ? pageData(active.drag.page) : undefined;
       if (active && page?.threads?.length && page.layout) {
-        active.preview = previewOf(page, active.drag, editor.inputs.getCurrentPagePoint());
+        active.preview = previewOf(page, active.drag, editor.getPointerPagePoint());
         targets = slideTargets(page, active.preview, active.drag);
       }
     } else if (active) finish();
     if (!targets.size) return;
-    const moves: TLShapePartial[] = [];
+    const moves: ShapePatch[] = [];
     for (const [id, target] of targets) {
       const shape = editor.getShape(id);
       if (!shape) continue;
       const dx = target.x - shape.x;
       const dy = target.y - shape.y;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
-        if (dx || dy) moves.push({ id, type: shape.type, x: target.x, y: target.y });
+        if (dx || dy) moves.push({ id, x: target.x, y: target.y });
         if (!active) targets.delete(id);
         continue;
       }
-      moves.push({ id, type: shape.type, x: shape.x + dx * 0.3, y: shape.y + dy * 0.3 });
+      moves.push({ id, x: shape.x + dx * 0.3, y: shape.y + dy * 0.3 });
     }
-    if (moves.length) asServer(editor, () => editor.updateShapes(moves));
+    if (moves.length) editor.updateShapes(moves);
   };
   frame = requestAnimationFrame(tick);
   return () => {
     cancelAnimationFrame(frame);
-    editor.off("event", onEvent);
+    removeEventListener("pointerdown", onDown, true);
+    removeEventListener("pointerup", onUp, true);
   };
 }
 

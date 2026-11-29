@@ -1,8 +1,9 @@
 /**
- * What the browser knows of the board, held in tldraw signals so every card and bar redraws when it changes, and the
+ * What the browser knows of the board, held in signals (@tldraw/state) so every card and bar redraws when it changes, and the
  * calls that change it on the server.
  */
-import { atom, type TLPageId, type TLShapeId } from "tldraw";
+import { atom } from "@tldraw/state";
+import type { PageId, ShapeId } from "./editor";
 import type { Grid } from "../../src/core/grid";
 
 export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string };
@@ -482,7 +483,7 @@ export function setValue(page: string, name: string, value: number | string): vo
   values.set({ ...all, [page]: { ...all[page], [name]: value } });
 }
 
-export const pageIdOf = (page: string) => `page:${page}` as TLPageId;
-export const shapeIdOf = (page: string, card: string) => `shape:${page}__${card}` as TLShapeId;
-export const arrowIdOf = (page: string, arrow: string) => `shape:${page}__arrow__${arrow}` as TLShapeId;
-export const threadIdOf = (page: string, thread: string) => `shape:${page}__thread__${thread}` as TLShapeId;
+export const pageIdOf = (page: string) => `page:${page}` as PageId;
+export const shapeIdOf = (page: string, card: string) => `shape:${page}__${card}` as ShapeId;
+export const arrowIdOf = (page: string, arrow: string) => `shape:${page}__arrow__${arrow}` as ShapeId;
+export const threadIdOf = (page: string, thread: string) => `shape:${page}__thread__${thread}` as ShapeId;
