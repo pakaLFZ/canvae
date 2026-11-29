@@ -68,8 +68,7 @@ async function openInEditor(url: string): Promise<boolean> {
   const message = openExternalRequest(url);
   for (const path of sockets()) {
     const answer = await ask(path, message).catch(() => null);
-    if (answer === null) continue;
-    return /^HTTP\/1\.[01] 200 OK$/.test(answer.split("\r\n", 1)[0] ?? "");
+    if (/^HTTP\/1\.[01] 200 OK$/.test(answer?.split("\r\n", 1)[0] ?? "")) return true;
   }
   return false;
 }
@@ -99,7 +98,7 @@ export async function openOnDevice(base: string, path = ""): Promise<boolean> {
     const url = `http://127.0.0.1:${relay.port}/${path}`;
     if (!(await openInEditor(url))) {
       if (await openHome(base, path)) return true;
-      process.stdout.write(`no VS Code window answered; open ${base}/ in a browser, or forward it: ssh -L ${new URL(base).port}:127.0.0.1:${new URL(base).port} ${hostname()}\n`);
+      printLink(base, path, "no VS Code window is connected to this machine");
       return false;
     }
     process.stdout.write(`asked VS Code to open ${url} (attempt ${attempt}); waiting for the page to load\n`);
@@ -110,7 +109,12 @@ export async function openOnDevice(base: string, path = ""): Promise<boolean> {
     }
   }
   if (await openHome(base, path)) return true;
-  const port = new URL(base).port;
-  process.stdout.write(`VS Code said it opened the board and no browser loaded it. Forward it yourself:\n  ssh -L ${port}:127.0.0.1:${port} ${hostname()}\n  then open http://localhost:${port}/\n`);
+  printLink(base, path, "VS Code said it opened the board and no browser loaded it");
   return false;
+}
+
+/** The board's address on the user's machine, alone on the first line so the terminal makes it a link to click, then the ssh forward it needs. */
+function printLink(base: string, path: string, why: string): void {
+  const port = new URL(base).port;
+  process.stdout.write(`http://localhost:${port}/${path}\n  ${why}; the link above opens the board when your ssh session forwards port ${port} (\`LocalForward ${port} 127.0.0.1:${port}\` in ~/.ssh/config, or ssh -L ${port}:127.0.0.1:${port} ${hostname()})\n`);
 }
