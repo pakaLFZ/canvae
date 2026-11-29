@@ -782,13 +782,26 @@ function placePaper(card: Card, key: string): void {
   void addCard(card.page, { id: freeId(card.page, key.replace(/^(doi|pb|arxiv|pmid):/, "paper-")), cite: key, rightOf: card.id, w: 420, h: 120 });
 }
 
-/** A text block: its Markdown, or, while the board has it in editing (double-click), a box to type in. What was typed is saved when editing ends: Escape, or a click elsewhere. */
+/**
+ * How much the resting camera enlarges the board, at least 1. A text block lays its words out this much larger and scales them back down on a layer of their own, so the browser draws the letters at the screen's pixels: Safari otherwise draws the board's layer at its own size and stretches the picture when zoomed in. While the camera moves the last value is kept, so a zoom does not lay the words out again on every frame.
+ */
+function useRestingZoom(editor: Editor): number {
+  const last = useRef(1);
+  const zoom = useValue("resting zoom", () => (editor.cameraState.get() === "moving" ? last.current : Math.max(1, editor.camera.get().z)), [editor]);
+  last.current = zoom;
+  return zoom;
+}
+
+/** A text block: its Markdown, or, while the board has it in editing (double-click), a box to type in. What was typed is saved when editing ends (Escape, or a click elsewhere), into the source file when the block shows one. */
 function TextView({ shape, card }: { shape: CardShape; card: Card }) {
   const editor = useEditor();
   const editing = useValue("editing", () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
+  const zoom = useRestingZoom(editor);
   const filled = useValue("filled", () => (card?.text ? fillValues(card.text, (ref) => cardStates.get()[ref.includes("/") ? ref : cardKey(card.page, ref)]?.values).text : ""), [card?.text, card?.page]);
   const box = useRef<HTMLTextAreaElement>(null);
-  const words = useRef<HTMLDivElement>(null);
+  const laidOut = useRef<HTMLDivElement>(null);
+  const zoomNow = useRef(zoom);
+  zoomNow.current = zoom;
   const draft = useRef(card.text ?? "");
   const [shown, setShown] = useState(card.text ?? "");
   const [height, setHeight] = useState<number | null>(null);
@@ -803,7 +816,7 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
       });
       return () => cancelAnimationFrame(frame);
     }
-    if (draft.current !== (card.text ?? "") && !card.source) {
+    if (draft.current !== (card.text ?? "")) {
       const text = draft.current;
       const before = card.text ?? "";
       const current = board.get();
@@ -815,8 +828,9 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
     return undefined;
   }, [editing]);
   const measure = () => {
-    if (words.current) setHeight(words.current.offsetHeight);
+    if (laidOut.current) setHeight(laidOut.current.offsetHeight / zoomNow.current);
   };
+  const sharp = zoom > 1 ? { width: shape.props.w, zoom, transform: `scale(${1 / zoom})`, transformOrigin: "0 0", willChange: "transform" } : undefined;
   return (
     <HTMLContainer className={`text-card${editing ? " editing" : ""}${card.code !== undefined ? " code-card" : ""}`} style={{ width: shape.props.w, height: shape.props.h }}>
       {editing ? (
@@ -836,15 +850,17 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
           onPointerDown={(e) => e.stopPropagation()}
         />
       ) : (
-        <div ref={words} className="text-words">
-          {card.code !== undefined ? (
-            <CodeView code={card.text ?? ""} language={card.code} caption={card.title || (card.source ? card.source.split("/").pop()! : card.code)} onRendered={measure} onPress={() => editor.selectNone()} />
-          ) : card.text ? (
-            <MarkdownView text={filled} onFollow={(target) => followLink(editor, target)} onPlace={READ_ONLY ? null : (key) => placePaper(card, key)} onRendered={measure} />
-          ) : (
-            <span className="card-empty">Double-click to write</span>
-          )}
-          {card.link ? <LinkButton editor={editor} link={card.link} floating /> : null}
+        <div ref={laidOut}>
+          <div className="text-words" style={sharp}>
+            {card.code !== undefined ? (
+              <CodeView code={card.text ?? ""} language={card.code} caption={card.title || (card.source ? card.source.split("/").pop()! : card.code)} onRendered={measure} onPress={() => editor.selectNone()} />
+            ) : card.text ? (
+              <MarkdownView text={filled} onFollow={(target) => followLink(editor, target)} onPlace={READ_ONLY ? null : (key) => placePaper(card, key)} onRendered={measure} />
+            ) : (
+              <span className="card-empty">Double-click to write</span>
+            )}
+            {card.link ? <LinkButton editor={editor} link={card.link} floating /> : null}
+          </div>
         </div>
       )}
     </HTMLContainer>
@@ -997,8 +1013,8 @@ export function CardView({ shape }: { shape: CardShape }) {
   return <FramedView shape={shape} card={card} />;
 }
 
-/** Whether double-clicking the card opens it for typing: a text block that is not shown from a file. */
+/** Whether double-clicking the card opens it for typing: a text block, its words kept on the board or in its source file. */
 export function canEdit(shape: CardShape): boolean {
   const card = findCard(shape.props.page, shape.props.card);
-  return !READ_ONLY && card?.text !== undefined && !card.source;
+  return !READ_ONLY && card?.text !== undefined;
 }

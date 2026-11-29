@@ -1148,6 +1148,40 @@ try {
   ft("stop");
   gt("stop");
   }
+
+  tabula("page", "add", "src", "--title", "Source text");
+  writeFileSync(join(dir, "kept.md"), "# Kept in a file\n\nWords that live in kept.md.\n");
+  tabula("text", "add", "kept", "--page", "src", "--file", join(dir, "kept.md"), "--x", "12", "--y", "16", "--w", "456");
+  const sp = await browser.newPage({ viewport: { width: 1133, height: 744 } });
+  sp.on("pageerror", (error) => errors.push(String(error)));
+  await sp.goto(`${base}/?page=src`);
+  await sp.waitForSelector(".markdown h1", { timeout: 15_000 });
+  const keptWords = (await sp.locator(".markdown h1").boundingBox())!;
+  await sp.mouse.dblclick(keptWords.x + 20, keptWords.y + 10);
+  const keptEditing = await sp.waitForFunction(() => document.activeElement?.classList.contains("text-edit"), null, { timeout: 10_000 }).then(() => true, () => false);
+  await sp.keyboard.press("Control+End");
+  await sp.keyboard.type("Typed on the board.");
+  await sp.mouse.click(1000, 650);
+  check("double-clicking a text block shown from a file edits it and saves into the file", keptEditing && (await until(() => readFileSync(join(dir, "kept.md"), "utf8").endsWith("Typed on the board."))), JSON.stringify(readFileSync(join(dir, "kept.md"), "utf8")));
+  await sp.evaluate(() => {
+    const editor = (window as unknown as { __TABULA_EDITOR__: { getCamera(): { x: number; y: number; z: number }; setCamera(c: { x: number; y: number; z: number }, o: { immediate: boolean }): void } }).__TABULA_EDITOR__;
+    const camera = editor.getCamera();
+    editor.setCamera({ x: camera.x, y: camera.y, z: 3 }, { immediate: true });
+  });
+  await sp.waitForFunction(() => (document.querySelector(".text-words") as HTMLElement | null)?.style.zoom === "3", null, { timeout: 5000 }).catch(() => undefined);
+  const laid = await sp.evaluate(() => (document.querySelector(".text-words") as HTMLElement).style.cssText);
+  check("zoomed in, a text block lays its words out at the zoom and scales them back, so they are drawn sharp", laid.includes("zoom: 3") && laid.includes("scale(0.333"), laid);
+  await sp.click(".rail-toggle");
+  const dockWidths = async () => await sp.locator(".dock-page").evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().width)));
+  await sp.waitForTimeout(500);
+  const shutWidths = await dockWidths();
+  await sp.hover(`.dock-page[aria-label="Source text"]`);
+  await sp.waitForTimeout(500);
+  const hoverWidth = Math.round((await sp.locator(`.dock-page[aria-label="Source text"]`).boundingBox())!.width);
+  check("with the rail shut, the pages are round buttons that widen into their names on hover", shutWidths.length > 1 && shutWidths.every((w) => w === shutWidths[0]) && hoverWidth > shutWidths[0]! + 40, `${JSON.stringify(shutWidths)} -> ${hoverWidth}`);
+  await sp.click(".rail-toggle");
+  check("opening the rail takes the round page buttons away", (await sp.locator(".dock-page").count()) === 0);
+  await sp.close();
   check("no page errors", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("the browser run finished", false, (error as Error).message.split("\n").slice(0, 6).join(" | "));

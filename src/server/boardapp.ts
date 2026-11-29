@@ -6,7 +6,7 @@
  * of its content (the browser measures it and sends `fit`); the cards below a card that grows or shrinks move with it;
  * the cards of a column stack sit one under another, `gap` apart; moving a section moves the cards inside it.
  */
-import { unwatchFile, watchFile, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { unwatchFile, watchFile, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import MiniSearch from "minisearch";
@@ -638,6 +638,10 @@ export class BoardApp {
     const { script, from, fit: _fit, ...patch } = body;
     const before = this.store.card(page, id);
     const user = byUser(from);
+    if (before.source && typeof patch.text === "string") {
+      writeFileSync(before.source, patch.text);
+      delete patch.text;
+    }
     if (!this.laidOut(before)) this.snapFields(patch, user);
     const boxChanged = (["x", "y", "w", "h"] as const).some((k) => typeof patch[k] === "number" && patch[k] !== before[k]);
     if (boxChanged) {

@@ -1,7 +1,8 @@
 /**
  * The left rail, as folio's: a pane over the canvas listing the board's pages, shut or open by the panel button in
  * the top-left corner (remembered per browser), and as wide as its inner edge is dragged. A page is chosen by a click,
- * renamed by a double-click, added at the foot. It lists pages only.
+ * renamed by a double-click, added at the foot. It lists pages only. While it is shut, the pages stand under the panel
+ * button as round glass buttons holding their numbers, each widening into a pill with its page's name under the pointer.
  */
 import { Check, House, Copy, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -144,6 +145,31 @@ function PageRow({ editor, id, title, current, renaming, setRenaming }: { editor
   );
 }
 
+/** The pages while the rail is shut: a round button per page, numbered in page order, that slides in after the one above it and widens into its page's name on hover. */
+function PageDock({ editor, pages, current }: { editor: Editor; pages: { id: string; title: string }[]; current: string }) {
+  const buttons = [];
+  for (const [index, page] of pages.entries()) {
+    buttons.push(
+      <button
+        key={page.id}
+        className="dock-page"
+        style={{ animationDelay: `${index * 30}ms` }}
+        aria-label={page.title}
+        aria-current={page.id === current ? "page" : undefined}
+        onClick={() => editor.setCurrentPage(`page:${page.id}` as never)}
+      >
+        <span className="dock-number">{index + 1}</span>
+        <span className="dock-title">{page.title}</span>
+      </button>,
+    );
+  }
+  return (
+    <nav className="page-dock" aria-label="Pages">
+      {buttons}
+    </nav>
+  );
+}
+
 export function Rail({ editor }: { editor: Editor }) {
   const [open, setOpen] = useState(() => stored(OPEN_KEY) !== "shut");
   const [width, setWidth] = useState(() => Math.min(MAX_W, Math.max(MIN_W, Number(stored(WIDTH_KEY)) || 232)));
@@ -253,6 +279,7 @@ export function Rail({ editor }: { editor: Editor }) {
           )}
         </div>
       </aside>
+      {open ? null : <PageDock editor={editor} pages={pages} current={currentPage} />}
       {open ? (
         <div
           className="rail-resizer"
