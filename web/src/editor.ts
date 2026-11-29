@@ -1,13 +1,13 @@
 /**
  * The board's editor: its pages, the cards and thread headers on them as shapes, the selection, the text block being
  * edited, the tool and the camera, held in signals so every card and bar redraws when one changes. React Flow draws the
- * shapes and moves the camera (Board.tsx); this file is the one place that knows where everything is.
+ * shapes (Board.tsx) and camera.ts moves the camera; this file is the one place that knows where everything is.
  *
  * Ids and the camera keep the conventions the app and the end-to-end check were written against: a page id is
  * `page:<id>`, a shape id `shape:<page>__<card>`, and the camera {x, y, z} puts page point p at screen (p + camera) * z.
  * Each page keeps its own camera.
  */
-import { atom, computed, transact } from "@tldraw/state";
+import { atom, computed, react, transact } from "@tldraw/state";
 
 export type PageId = `page:${string}`;
 export type ShapeId = `shape:${string}`;
@@ -57,13 +57,14 @@ export type BoardTool = "select" | "hand";
 /** What React Flow lends the editor to move its viewport, `{x, y, zoom}` being the screen offset and the scale. */
 export interface Viewport {
   setViewport(viewport: { x: number; y: number; zoom: number }, options?: { duration?: number }): unknown;
+  getViewport(): { x: number; y: number; zoom: number };
 }
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 1, 2, 4, 8];
 /** How long (ms) after the camera's last change it counts as still moving. */
-const MOVING_FOR = 150;
+const MOVING_FOR = 64;
 /** The margin (screen px) zoomToBounds leaves around what it fits when given none, tldraw's. */
 const DEFAULT_INSET = 256;
 
@@ -139,6 +140,7 @@ export class Editor {
   private viewport: Viewport | null = null;
   private container: HTMLElement | null = null;
   private movingTimer: ReturnType<typeof setTimeout> | undefined;
+  private flight = 0;
   private readonly selectionHandlers: ((before: ShapeId[], after: ShapeId[]) => void)[] = [];
 
   /** The shapes of the page in view, sections first so every other card draws over them. */
@@ -170,21 +172,38 @@ export class Editor {
     };
   }
 
-  /** React Flow's viewport, once it can move; it takes the camera set before it was ready. */
+  /** React Flow's viewport, kept at the camera only while the camera rests (camera.ts moves the board itself), so React Flow's sums for a drag or a resize start from where the board is. */
   attachViewport(viewport: Viewport): () => void {
     this.viewport = viewport;
-    this.applyCamera(this.camera.get(), 0);
+    this.syncViewport();
+    const stop = react("keep React Flow at the resting camera", () => {
+      if (this.cameraState.get() === "idle") this.syncViewport();
+    });
     return () => {
+      stop();
       this.viewport = null;
     };
+  }
+
+  /** Tell React Flow where the camera is, if it does not know yet: when the camera rests, and before a press. */
+  syncViewport(): void {
+    const viewport = this.viewport;
+    if (!viewport) return;
+    const { x, y, z } = this.camera.get();
+    const known = viewport.getViewport();
+    if (known.x === x * z && known.y === y * z && known.zoom === z) return;
+    viewport.setViewport({ x: x * z, y: y * z, zoom: z }, { duration: 0 });
   }
 
   getContainer(): HTMLElement {
     return this.container ?? document.body;
   }
 
-  /** React Flow's viewport moved (a wheel, a pinch, a pan, an animation step, or a setViewport of ours): `[x, y, zoom]`. */
+  /** React Flow's viewport moved by itself (never by a gesture, which camera.ts takes): `[x, y, zoom]`. The camera's own sync coming back, equal but for rounding, is not a move. */
   followViewport([x, y, zoom]: [number, number, number]): void {
+    const now = this.camera.get();
+    const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+    if (same(now.x * now.z, x) && same(now.y * now.z, y) && same(now.z, zoom)) return;
     this.noteCamera({ x: x / zoom, y: y / zoom, z: zoom });
   }
 
@@ -198,9 +217,25 @@ export class Editor {
     this.movingTimer = setTimeout(() => this.cameraState.set("idle"), MOVING_FOR);
   }
 
+  /** Move the camera at once, or fly it there over `duration` ms: the zoom eases on a log scale and the point at the middle of the screen moves in a straight line. */
   private applyCamera(camera: Camera, duration: number): void {
-    if (!duration || !this.viewport) this.noteCamera(camera);
-    this.viewport?.setViewport({ x: camera.x * camera.z, y: camera.y * camera.z, zoom: camera.z }, { duration });
+    cancelAnimationFrame(this.flight);
+    if (!duration) return this.noteCamera(camera);
+    const from = this.camera.get();
+    const { w, h } = this.screen.get();
+    const middleOf = ({ x, y, z }: Camera) => ({ x: w / 2 / z - x, y: h / 2 / z - y });
+    const start = middleOf(from);
+    const end = middleOf(camera);
+    const started = performance.now();
+    const fly = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const k = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      const z = from.z * (camera.z / from.z) ** k;
+      const middle = { x: start.x + (end.x - start.x) * k, y: start.y + (end.y - start.y) * k };
+      this.noteCamera(t < 1 ? { x: w / 2 / z - middle.x, y: h / 2 / z - middle.y, z } : camera);
+      if (t < 1) this.flight = requestAnimationFrame(fly);
+    };
+    this.flight = requestAnimationFrame(fly);
   }
 
   // pages

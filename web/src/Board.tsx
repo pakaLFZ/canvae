@@ -1,24 +1,24 @@
 /**
- * The canvas, drawn by React Flow (@xyflow/react, MIT): it moves the camera (the wheel and two fingers pan, a pinch or
- * Ctrl/Cmd+wheel zooms, the Hand tool drags), drags the selected cards and draws the resize handles. Every card and
- * thread header is a node made from the editor's shapes (editor.ts); what the board decides itself happens here:
+ * The canvas, drawn by React Flow (@xyflow/react, MIT): it drags the selected cards and draws the resize handles. The
+ * camera is not React Flow's: camera.ts takes the wheel and the pinch as tldraw does and writes the camera onto React
+ * Flow's viewport itself, and React Flow is told where the camera is once it rests. Every card and thread header is a
+ * node made from the editor's shapes (editor.ts); what the board decides itself happens here:
  *
  * - Selection, as in tldraw: a press on a card selects it (Shift adds or removes it), a drag on empty canvas selects
  *   every card it crosses, a click on empty canvas clears the selection. groups.ts widens a selection to whole groups.
  * - A press that an element inside a card takes for itself (it stops the pointer-down: a slider, a text box, a card's
  *   body, the text of a code card) neither selects nor drags the card.
- * - A right- or middle-button drag pans the board anywhere on it; a right press that did not move opens the menu.
+ * - A right- or middle-button drag pans the board anywhere on it, and so does a left-button drag with the Hand tool; a
+ *   right press that did not move opens the menu.
  * - A dragged card snaps its edges and centre to the other cards' within 4 screen px, with blue guides, unless Cmd/Ctrl
  *   is held; on a board with a grid it snaps to the columns and rows instead, and so does a resize.
  * - A move or resize is written back once it ends, and kept for undo as one step.
  * - Arrows run from card to card, border to border.
  *
- * For speed while the board moves (a pan or zoom keeps 60 frames a second): the viewport becomes a compositor layer
- * (pans and zooms move pixels instead of painting the cards again), frames ignore the pointer, a card off the screen
- * is not painted (`content-visibility: auto`) except while the server measures or photographs the board, and nothing
- * on the board is laid out or painted again on each frame: a chart shows a picture of itself (its SVG text would be
- * laid out again at every scale), a live frame stands down behind its picture, glass stops blurring, and the zoom
- * level shows once the camera rests.
+ * For speed while the board moves, as in tldraw: the camera moves once per animation frame, a card off the screen is not
+ * drawn (`visibility: hidden`, except while the server measures or photographs the board), and nothing under the
+ * pointer is hit-tested while the camera moves. A chart shows a picture of itself while the camera moves, since the
+ * browser lays SVG text out again at every scale, and the zoom level shows once the camera rests.
  */
 import { atom, computed } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
@@ -26,6 +26,7 @@ import { NodeResizer, ReactFlow, useReactFlow, useStore, useStoreApi, ViewportPo
 import "@xyflow/react/dist/base.css";
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
+import { cameraGestures, cullCards, placeLayer } from "./camera";
 import { canEdit, CardView, findCard, gridFor } from "./CardShape";
 import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
 import { enterGroup, groupsOn } from "./groups";
@@ -408,6 +409,7 @@ function canvasGestures(container: HTMLElement): () => void {
   let pan: { x: number; y: number; moved: boolean } | null = null;
   let panned = false;
   const onDownFirst = (event: PointerEvent) => {
+    editor.syncViewport();
     pressReachedShell = false;
     snapOff = event.metaKey || event.ctrlKey;
     const editing = editor.getEditingShapeId();
@@ -419,7 +421,7 @@ function canvasGestures(container: HTMLElement): () => void {
   };
   const onDown = (event: PointerEvent) => {
     const target = event.target as Element;
-    if (event.button === 1 || event.button === 2) {
+    if (event.button === 1 || event.button === 2 || (event.button === 0 && editor.tool.get() === "hand")) {
       pan = { x: event.clientX, y: event.clientY, moved: false };
       panned = false;
       return;
@@ -500,13 +502,17 @@ function select(down: PointerEvent): void {
   addEventListener("pointerup", onUp, true);
 }
 
-/** Lend React Flow's viewport to the editor once it can move, and keep the editor's camera on every change of it: a wheel, a pinch, a pan, an animation step. */
+/** Once React Flow is ready: the camera is written onto its viewport (camera.ts), cards off the screen are not drawn, React Flow is told the camera when it rests, and a move React Flow makes by itself reaches the camera. */
 function FollowViewport() {
   const store = useStoreApi<ShapeNode>();
   const flow = useReactFlow<ShapeNode>();
   const ready = useStore((state) => !!state.panZoom);
   useEffect(() => {
-    if (!ready) return;
+    const root = store.getState().domNode;
+    const layer = root?.querySelector<HTMLElement>(".react-flow__viewport");
+    if (!ready || !root || !layer) return;
+    const unplace = placeLayer(layer);
+    const uncull = cullCards(root, keptDrawn);
     const detach = editor.attachViewport(flow);
     const stop = store.subscribe((state, before) => {
       if (state.transform !== before.transform) editor.followViewport(state.transform);
@@ -514,20 +520,29 @@ function FollowViewport() {
     return () => {
       stop();
       detach();
+      uncull();
+      unplace();
     };
   }, [ready]);
   return null;
+}
+
+/** A card drawn even off the screen: one whose popout is open, since the popout reaches past its box. */
+function keptDrawn(id: string): boolean {
+  const shape = editor.getShape(id);
+  return shape?.type === CARD && openPopouts.get().includes(cardKey(shape.props.page, shape.props.card));
 }
 
 /** The canvas, with `children` (the comment and text-placing layers) over it. */
 export function Board({ shot, children }: { shot: boolean; children?: ReactNode }) {
   const container = useRef<HTMLDivElement>(null);
   const shown = useValue(nodes);
-  const hand = useValue("hand", () => editor.tool.get() === "hand", []);
   useEffect(() => {
     const detach = editor.attachContainer(container.current!);
     const stop = canvasGestures(container.current!);
+    const unbind = cameraGestures(container.current!);
     return () => {
+      unbind();
       stop();
       detach();
     };
@@ -552,12 +567,12 @@ export function Board({ shot, children }: { shot: boolean; children?: ReactNode 
         selectionKeyCode={null}
         multiSelectionKeyCode={null}
         selectionOnDrag={false}
-        panOnDrag={hand}
-        panOnScroll
-        panOnScrollSpeed={1}
+        panOnDrag={false}
+        panOnScroll={false}
         zoomOnScroll={false}
-        zoomOnPinch
+        zoomOnPinch={false}
         zoomOnDoubleClick={false}
+        autoPanOnNodeDrag={false}
         minZoom={0.1}
         maxZoom={8}
         nodeDragThreshold={CLICK_PX - 1}
