@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const ASK_MS = 4000;
+const ASK_MS = 2000;
 
 /** What `~/.folio/opener.json` holds on this machine: the return channel's port and the shared secret. */
 export interface OpenerConfig {
@@ -19,6 +19,9 @@ export interface OpenerConfig {
 
 /** Whether this process arrived over SSH, and so is a forward away from the user's browser. */
 export const overSsh = (env: NodeJS.ProcessEnv = process.env): boolean => !!(env.SSH_CONNECTION || env.SSH_TTY);
+
+/** Whether this process runs in a plain ssh terminal, not one inside VS Code: there the user's browser is reached only through the session's opener, and a VS Code window elsewhere is not the user's screen. */
+export const plainSsh = (env: NodeJS.ProcessEnv = process.env): boolean => overSsh(env) && !env.VSCODE_IPC_HOOK_CLI && env.TERM_PROGRAM !== "vscode";
 
 /**
  * The opener settings.

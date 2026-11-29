@@ -103,7 +103,9 @@ The user reads a board at 120% browser zoom (user, 2026-11-26: "at 120% zoom I g
 Boards usually live in a workspace (a folder with `tabula.json`; boards under `boards/`, grouped into project folders).
 One server serves it: the home page at `/`, each board at `/<token>/`. `tabula serve` and `tabula open` in a board's
 folder find the workspace above it; `tabula open` opens that board, and `tabula open` at the workspace root opens
-the home page. `tabula new --title T [--into PROJECT]` makes a board in the running workspace; `tabula project
+the home page. In a plain ssh terminal (no VS Code) `tabula`, `tabula home` and `tabula open` ask `folio opener` on
+the user's machine at once through the session's return channel (`~/.folio/opener.json`), and without that channel
+print the link and the ssh config lines that make it at once; in a VS Code terminal they open through VS Code. `tabula new --title T [--into PROJECT]` makes a board in the running workspace; `tabula project
 create "<name>"`, `tabula board move --into <project> | --out`, `tabula board archive`, `tabula boards`. A page is
 deleted with `tabula page rm <id>` (its folder goes to the board's `.tabula/trash/`). Never delete a board's folder;
 archive it.

@@ -8,7 +8,7 @@ import { readdirSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { hostname } from "node:os";
-import { openThroughSession } from "./sessionopen.js";
+import { openThroughSession, plainSsh, readOpener } from "./sessionopen.js";
 
 const SOCKET_ENV = "VSCODE_IPC_HOOK_CLI";
 const SOCKET_NAME = /^vscode-ipc-.*\.sock$/;
@@ -90,8 +90,18 @@ async function openHome(base: string, path: string): Promise<boolean> {
   return home !== null;
 }
 
-/** Open the board on the user's machine: VS Code first, then the ssh session's opener; true once either opened it. */
+/**
+ * Open the board on the user's machine. In a plain ssh terminal only the session's opener is asked, at once, and
+ * without it the link and the forwards it needs are printed at once. In a VS Code terminal VS Code goes first, then
+ * the opener; true once either opened it.
+ */
 export async function openOnDevice(base: string, path = ""): Promise<boolean> {
+  if (plainSsh()) {
+    if (await openHome(base, path)) return true;
+    printLink(base, path, "this ssh session carries no channel to `folio opener` on your machine");
+    printOpenerSetup(base);
+    return false;
+  }
   for (const [attempt, wait] of [[1, 6000], [2, 4000]] as const) {
     const relay = await post<{ port: number }>(base, "/api/open-port", {});
     if (!relay?.port) break;
@@ -117,4 +127,12 @@ export async function openOnDevice(base: string, path = ""): Promise<boolean> {
 function printLink(base: string, path: string, why: string): void {
   const port = new URL(base).port;
   process.stdout.write(`http://localhost:${port}/${path}\n  ${why}; the link above opens the board when your ssh session forwards port ${port} (\`LocalForward ${port} 127.0.0.1:${port}\` in ~/.ssh/config, or ssh -L ${port}:127.0.0.1:${port} ${hostname()})\n`);
+}
+
+/** The one-time setup on the user's machine that makes every later open pop the browser from a plain ssh terminal. */
+function printOpenerSetup(base: string): void {
+  const port = new URL(base).port;
+  const opener = readOpener();
+  const channel = opener ? `RemoteForward ${opener.port} 127.0.0.1:4329` : "RemoteForward <port from folio opener setup> 127.0.0.1:4329";
+  process.stdout.write(`  to open the browser by itself next time: keep \`folio opener\` running on your machine, and give the ${hostname()} block of its ~/.ssh/config\n    LocalForward ${port} 127.0.0.1:${port}\n    ${channel}\n  then reconnect${opener ? "" : " (run \`folio opener setup <ssh-host>\` there first)"}\n`);
 }
