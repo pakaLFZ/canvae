@@ -13,9 +13,12 @@
  * - A move or resize is written back once it ends, and kept for undo as one step.
  * - Arrows run from card to card, border to border.
  *
- * For speed while the board moves: the viewport becomes a compositor layer (pans and zooms move pixels instead of
- * painting the cards again), frames ignore the pointer, and a card off the screen is not painted
- * (`content-visibility: auto`), except while the server measures or photographs the board.
+ * For speed while the board moves (a pan or zoom keeps 60 frames a second): the viewport becomes a compositor layer
+ * (pans and zooms move pixels instead of painting the cards again), frames ignore the pointer, a card off the screen
+ * is not painted (`content-visibility: auto`) except while the server measures or photographs the board, and nothing
+ * on the board is laid out or painted again on each frame: a chart shows a picture of itself (its SVG text would be
+ * laid out again at every scale), a live frame stands down behind its picture, glass stops blurring, and the zoom
+ * level shows once the camera rests.
  */
 import { atom, computed } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";

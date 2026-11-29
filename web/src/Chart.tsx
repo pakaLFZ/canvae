@@ -247,6 +247,10 @@ function buildPlot(spec: ChartSpec, width: number, height: number, at: (p: Posit
   });
 }
 
+/** How many times the screen's pixel density the picture shown while the board moves is drawn at, so it stays sharp while a zoom enlarges it, and the cap on that density. */
+const STILL_DENSITY = 2;
+const STILL_DENSITY_MAX = 4;
+
 export function ChartView({ spec, page }: { spec: ChartSpec; page: string }) {
   const held = useValue("chart values", () => values.get()[page] ?? {}, [page]);
   const frame = useRef<HTMLDivElement>(null);
@@ -276,7 +280,40 @@ export function ChartView({ spec, page }: { spec: ChartSpec; page: string }) {
       message.textContent = `chart: ${(error as Error).message}`;
       drawn = message;
     }
-    el.replaceChildren(drawn);
+    if (!(drawn instanceof SVGSVGElement)) return el.replaceChildren(drawn);
+    const still = document.createElement("img");
+    const width = drawn.width.baseVal.value;
+    const height = drawn.height.baseVal.value;
+    still.className = "chart-still";
+    still.alt = "";
+    still.draggable = false;
+    still.width = width;
+    still.height = height;
+    el.replaceChildren(drawn, still);
+    const vector = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(drawn)], { type: "image/svg+xml" }));
+    let bitmap: string | null = null;
+    let gone = false;
+    const drawing = new Image();
+    drawing.src = vector;
+    void drawing.decode().then(() => {
+      const pen = document.createElement("canvas").getContext("2d");
+      if (gone || !pen) return;
+      const density = Math.min(STILL_DENSITY_MAX, devicePixelRatio * STILL_DENSITY);
+      pen.canvas.width = Math.ceil(width * density);
+      pen.canvas.height = Math.ceil(height * density);
+      pen.drawImage(drawing, 0, 0, pen.canvas.width, pen.canvas.height);
+      pen.canvas.toBlob((png) => {
+        if (gone || !png) return;
+        bitmap = URL.createObjectURL(png);
+        still.src = bitmap;
+        void still.decode().catch(() => undefined);
+      });
+    });
+    return () => {
+      gone = true;
+      URL.revokeObjectURL(vector);
+      if (bitmap) URL.revokeObjectURL(bitmap);
+    };
   }, [spec, size, held]);
 
   const font = spec.font ?? FONT_SIZE;

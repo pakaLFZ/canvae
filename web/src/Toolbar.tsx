@@ -6,7 +6,7 @@
  * column, arrange them in columns, connect two of them, or copy a card's link.
  */
 import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eye, Group, Hand, Link2, Maximize, MessageSquare, Minus, MousePointer2, Plus, Rows3, Search, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useValue } from "@tldraw/state-react";
 import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
@@ -247,7 +247,9 @@ function SelectionBar({ editor }: { editor: Editor }) {
 
 /** Zoom out, the zoom level (press for 100%), zoom in, and fit every card on the page. Pinch and Cmd/Ctrl +/- do the same. */
 function Zoom({ editor }: { editor: Editor }) {
-  const zoom = useValue("zoom", () => editor.getZoomLevel(), [editor]);
+  const zoom = useValue("zoom at rest", () => (editor.getCameraState() === "moving" ? null : editor.getZoomLevel()), [editor]);
+  const shown = useRef(1);
+  if (zoom !== null) shown.current = zoom;
   const move = { animation: { duration: ZOOM_MS } };
   return (
     <div className="zoom" role="group" aria-label="Zoom">
@@ -255,7 +257,7 @@ function Zoom({ editor }: { editor: Editor }) {
         <Minus size={16} strokeWidth={1.75} />
       </button>
       <button className="zoom-level" aria-label="Reset zoom to 100%" data-tip="Actual size  ⌘0" onClick={() => editor.resetZoom(undefined, move)}>
-        {Math.round(zoom * 100)}%
+        {Math.round(shown.current * 100)}%
       </button>
       <button className="icon-button" aria-label="Zoom in" data-tip="Zoom in  ⌘+" onClick={() => editor.zoomIn(undefined, move)}>
         <Plus size={16} strokeWidth={1.75} />

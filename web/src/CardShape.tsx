@@ -282,6 +282,8 @@ const NEAR_VIEWPORTS = 0.5;
 const SMALL_ON_SCREEN = 200;
 const HOVER_DELAY = 0;
 const IDLE_AFTER_TOUCH = 4000;
+/** How long (ms) after a live frame loads, or the pointer leaves it, its view is kept as the picture that stands in for it while the board moves. */
+const STAND_IN_AFTER = 300;
 /** How near (screen px) the pointer comes to a card before its frame wakes, so it is live by the time the pointer is over it. */
 const APPROACH = 120;
 /** How many frames the warm-up keeps live on the screen besides the ones under or near the pointer, and how often (ms) it wakes the next one. */
@@ -386,6 +388,37 @@ function askSnapshot(frame: HTMLIFrameElement | null): Promise<string | null> {
   });
 }
 
+/** A frame's own snapshot inside the border its page draws round itself (a snapshot holds the drawing only), so the picture that stands in for the frame looks like it. */
+async function withPageBorder(frame: HTMLIFrameElement | null, png: string): Promise<string> {
+  const body = (() => {
+    try {
+      return frame?.contentDocument?.body ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!frame || !body) return png;
+  const style = getComputedStyle(body);
+  const sides = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat);
+  if (!sides.some((width) => width > 0) || !frame.clientWidth) return png;
+  const picture = new Image();
+  picture.src = png;
+  await picture.decode().catch(() => undefined);
+  const scale = picture.naturalWidth / frame.clientWidth;
+  if (!picture.naturalWidth || !Number.isFinite(scale)) return png;
+  const [top, right, bottom, left] = sides.map((width) => width * scale);
+  const pen = document.createElement("canvas").getContext("2d");
+  if (!pen) return png;
+  const w = (pen.canvas.width = picture.naturalWidth);
+  const h = (pen.canvas.height = picture.naturalHeight);
+  pen.fillStyle = style.borderTopColor;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = style.backgroundColor;
+  pen.fillRect(left, top, w - left - right, h - top - bottom);
+  pen.drawImage(picture, left, top, w - left - right, h - top - bottom);
+  return pen.canvas.toDataURL("image/png");
+}
+
 let probePen: CanvasRenderingContext2D | null = null;
 
 /** Whether a canvas holds a drawn picture: a WebGPU canvas or a WebGL one that dropped its buffer reads back empty. */
@@ -451,7 +484,7 @@ function captureFrame(frame: HTMLIFrameElement | null, under: HTMLImageElement |
  * a viewport around it), big enough on screen to be read, and touched (the pointer over the card, or clicked into). The
  * rest of the time a poster stands in at the same size and place: the server's PNG of the card, or, once the frame has
  * been live, a picture of the frame's own view taken as it was put to sleep (its answer to {board: "snapshot"}, else
- * its canvases copied over the poster). A frame goes live without being touched, and stays live, while at least half of
+ * its canvases copied over the poster). A live frame keeps a picture of its view once it has loaded and each time the pointer leaves it, which stands in for the frame while the camera moves. A frame goes live without being touched, and stays live, while at least half of
  * it is in view and that part fills a tenth of the screen, once the board stops moving. A settling
  * browser keeps every frame live, a shot every frame near its region.
  */
@@ -565,6 +598,26 @@ function PosterFrame({ src, card, onHeight }: { src: string; card: Card; onHeigh
   }, []);
   const interacting = hovering || active || approaching;
   if (interacting) touched.current = true;
+  const [viewKept, keepView] = useState(0);
+  useEffect(() => {
+    if (!mounted || !loaded || hovering) return;
+    const timer = setTimeout(
+      () =>
+        whenIdle(() => {
+          if (boardMoving(editor)) return;
+          const frame = liveFrame();
+          void askSnapshot(frame).then(async (answered) => {
+            const png = answered ? await withPageBorder(frame, answered) : captureFrame(frame, posterShown())?.toDataURL("image/png");
+            if (png && liveFrame() === frame) {
+              snapshots.set(key, { src, png });
+              keepView((n) => n + 1);
+            }
+          });
+        }),
+      STAND_IN_AFTER,
+    );
+    return () => clearTimeout(timer);
+  }, [mounted, loaded, hovering, src]);
   const unmeasured = measuring && !card.fixed && !measured.has(`${key}|${src}`);
   const forcedLive = SHOT || SETTLE;
   const wanted = SETTLE || warmAll || (near && (forcedLive || broken || unmeasured || prominent || granted || (!small && interacting)));
@@ -596,7 +649,7 @@ function PosterFrame({ src, card, onHeight }: { src: string; card: Card; onHeigh
   const picture = kept?.src === src ? kept.png : `${BASE}/posters/${card.page}/${card.id}.png?v=${encodeURIComponent(src)}-${card.w}x${card.h}`;
   const showPoster = !forcedLive && !broken;
   return (
-    <div ref={host} className="poster-host">
+    <div ref={host} className={showPoster && near ? "poster-host stand-in" : "poster-host"} data-view={viewKept}>
       {mounted ? (
         <HtmlFrame
           src={src}
