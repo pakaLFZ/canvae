@@ -17,7 +17,24 @@ import { CommentInput } from "./CommentInput";
 import { useEffect, useRef, useState } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
-import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, say, type BoardComment, type CommentStatus, copyPageReference, setSmartGesture, setViewOnly, setWarmAll, setWrapCode, smartGestures, viewOnly, warmsAll, wrapsCode } from "./model";
+import { pushUndo } from "./undo";
+import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, say, type BoardComment, type CommentStatus, copyPageReference, alignPage, saveCard, setSmartGesture, setViewOnly, setWarmAll, setWrapCode, smartGestures, viewOnly, warmsAll, wrapsCode } from "./model";
+
+/** Auto align the page once, undoable: the cards that moved go back where they were. */
+async function autoAlign(page: string): Promise<void> {
+  const before = new Map<string, { x: number; y: number }>();
+  for (const card of board.get()?.pages.find((p) => p.id === page)?.cards ?? []) before.set(card.id, { x: card.x, y: card.y });
+  const { moved } = await alignPage(page);
+  if (!moved.length) return;
+  pushUndo({
+    undo: () => {
+      for (const card of moved) void saveCard(page, card.id, { ...before.get(card.id)!, from: "undo" });
+    },
+    redo: () => {
+      for (const card of moved) void saveCard(page, card.id, { x: card.x, y: card.y, from: "undo" });
+    },
+  });
+}
 
 /** The panel's settings: a button in its head opening a popover of options for the page in view. */
 function Settings({ page }: { page: string }) {
@@ -59,6 +76,14 @@ function Settings({ page }: { page: string }) {
             <span className="settings-name">Smart cards keep the right-button drag</span>
             <input type="checkbox" role="switch" className="switch" aria-label="Smart cards keep the right-button drag" checked={gestures.right} onChange={(event) => setSmartGesture("right", event.currentTarget.checked)} />
           </label>
+          {READ_ONLY ? null : (
+            <div className="settings-row">
+              <span className="settings-name">Tidy this page once: every card keeps its column and rises into the gaps</span>
+              <button className="text-button" onClick={() => void autoAlign(page)}>
+                Auto align
+              </button>
+            </div>
+          )}
           <label className="settings-row">
             <span className="settings-name">Wrap long lines in code cards</span>
             <input type="checkbox" role="switch" className="switch" aria-label="Wrap long lines in code cards" checked={wrap} onChange={(event) => setWrapCode(event.currentTarget.checked)} />

@@ -51,8 +51,7 @@ function dragOf(editor: Editor): Drag | null {
     const header = shapes[0] as ThreadShape;
     return { kind: "thread", page: header.props.page, thread: header.props.thread };
   }
-  const whole = selectedItem(editor);
-  return whole ? { kind: "item", ...whole } : null;
+  return null;
 }
 
 interface Preview {

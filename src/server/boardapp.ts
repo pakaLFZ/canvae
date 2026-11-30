@@ -581,6 +581,62 @@ export class BoardApp {
     return [...changed, ...this.layoutStack(card.page, card.stack)];
   }
 
+  /**
+   * Auto align, the page tidied once on request, after iOS widgets (https://developer.apple.com/design/human-interface-guidelines/widgets) and react-grid-layout's vertical compaction (https://github.com/react-grid-layout/react-grid-layout): every item (a section with the cards inside it, a group, a stack, or a lone card) keeps its column, snapped to the grid, and rises, in order of its top, until it meets an item above it in its columns, `gap` apart. Cards keep their places inside their item. A threaded page is laid out by its threads instead.
+   */
+  private align(pageId: string): Card[] {
+    if (this.store.page(pageId).threads?.length) return this.layoutThreads(pageId);
+    const grid = this.grid() ?? DEFAULT_GRID;
+    const gap = grid.gutter;
+    const page = this.store.page(pageId);
+    const cards = this.store.cardsOf(pageId);
+    const taken = new Set<string>();
+    const items: Card[][] = [];
+    for (const section of cards.filter((c) => c.section).sort((a, b) => b.w * b.h - a.w * a.h)) {
+      if (taken.has(section.id)) continue;
+      const members = [section];
+      for (const card of cards) if (card.id !== section.id && !taken.has(card.id) && inside(card, section)) members.push(card);
+      for (const member of members) taken.add(member.id);
+      items.push(members);
+    }
+    for (const group of Object.values(page.groups ?? {})) {
+      const members: Card[] = [];
+      for (const card of cards) if (group.cards.includes(card.id) && !taken.has(card.id)) members.push(card);
+      for (const member of members) taken.add(member.id);
+      if (members.length) items.push(members);
+    }
+    const stacks = new Map<string, Card[]>();
+    for (const card of cards) if (card.stack && !taken.has(card.id)) stacks.set(card.stack, [...(stacks.get(card.stack) ?? []), card]);
+    for (const members of stacks.values()) {
+      for (const member of members) taken.add(member.id);
+      items.push(members);
+    }
+    for (const card of cards) if (!taken.has(card.id)) items.push([card]);
+    const frames: { members: Card[]; box: Box }[] = [];
+    for (const members of items) {
+      const left = Math.min(...members.map((m) => m.x));
+      const top = Math.min(...members.map((m) => m.y));
+      const right = Math.max(...members.map((m) => m.x + m.w));
+      const bottom = Math.max(...members.map((m) => m.y + footprint(m)));
+      frames.push({ members, box: { x: left, y: top, w: right - left, h: bottom - top } });
+    }
+    frames.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+    const origin = frames.length ? toRow(grid, frames[0]!.box.y) : 0;
+    const placed: Box[] = [];
+    const changed: Card[] = [];
+    for (const { members, box } of frames) {
+      const x = columnX(grid, Math.max(0, columnAt(grid, box.x)));
+      let y = origin;
+      for (const above of placed) if (x < above.x + above.w && above.x < x + box.w) y = Math.max(y, above.y + above.h + gap);
+      y = upToRow(grid, y);
+      const dx = x - box.x;
+      const dy = y - box.y;
+      if (dx || dy) for (const member of members) changed.push(this.store.updateCard(pageId, member.id, { x: member.x + dx, y: member.y + dy }));
+      placed.push({ x, y, w: box.w, h: box.h });
+    }
+    return changed;
+  }
+
   /** The item a card belongs to in a thread layout: its group, or the card itself. */
   private itemOf(card: Card): string {
     return groupOf(this.store.page(card.page), card.id) ?? card.id;
@@ -638,6 +694,11 @@ export class BoardApp {
     const { script, from, fit: _fit, ...patch } = body;
     const before = this.store.card(page, id);
     const user = byUser(from);
+    const draggedOnThreads = user && this.laidOut(before) && ((typeof patch.x === "number" && patch.x !== before.x) || (typeof patch.y === "number" && patch.y !== before.y));
+    if (draggedOnThreads) {
+      this.store.updatePage(page, { threads: [] });
+      this.emit({ type: "board" });
+    }
     if (before.source && typeof patch.text === "string") {
       writeFileSync(before.source, patch.text);
       delete patch.text;
@@ -1157,6 +1218,11 @@ export class BoardApp {
       this.emit({ type: "card", page, card: this.cardView(card), from: body.from ?? null });
       this.emitCards(page!, moved.filter((m) => m.id !== card.id));
       return this.cardView(card);
+    });
+    this.routes.on("POST", "/api/pages/([^/]+)/align", ([page]) => {
+      const moved = this.align(page!);
+      this.emit({ type: "board" });
+      return { moved: moved.map((c) => ({ id: c.id, x: c.x, y: c.y })) };
     });
     this.routes.on("POST", "/api/pages/([^/]+)/cards/([^/]+)/overflow", ([page, id], body) => {
       if (typeof body.content === "number") this.overflow.set(`${page}/${id}`, body.content);

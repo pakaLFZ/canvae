@@ -343,6 +343,8 @@ export const reportOverflow = (page: string, card: string, content: number | nul
 
 export const restoreCard = (kept: string) => call("POST", "/api/trash/restore", { kept });
 
+export const alignPage = (page: string) => call("POST", `/api/pages/${page}/align`, {}) as Promise<{ moved: { id: string; x: number; y: number }[] }>;
+
 export const stackCards = (page: string, name: string, cards: string[]) => call("POST", `/api/pages/${page}/stacks/${name}`, { cards });
 
 export const arrangeCards = (page: string, cards: string[], columns: number) => call("POST", `/api/pages/${page}/arrange`, { cards, columns, prefix: `column-${Date.now().toString(36)}` });

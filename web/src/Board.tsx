@@ -32,7 +32,6 @@ import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, typ
 import { enterGroup, groupsOn } from "./groups";
 import { board, cardKey, enteredGroup, groupOfCard, openPopouts, READ_ONLY, saveCard, shapeIdOf, viewOnly } from "./model";
 import { ThreadView } from "./ThreadShape";
-import { wholeItemSelected } from "./threads";
 import { pushUndo, together, type Step } from "./undo";
 
 type ShapeNode = Node<{ shape: Shape }, "card" | "thread">;
@@ -151,7 +150,6 @@ function saveChanged(started: Map<ShapeId, Box>, moved: boolean): void {
     const from = rounded(before);
     const to = rounded(boxOf(shape));
     if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) continue;
-    if (moved && wholeItemSelected(editor, shape)) continue;
     const { page, card } = shape.props;
     const collapsed = !!findCard(page, card)?.collapsed;
     const send = (box: typeof to) => (collapsed ? { x: box.x, y: box.y, w: box.w } : box);
