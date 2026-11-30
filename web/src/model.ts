@@ -6,6 +6,7 @@ import { atom } from "@tldraw/state";
 import type { PageId, ShapeId } from "./editor";
 import type { Grid } from "../../src/core/grid";
 import type { TableStyle } from "../../src/core/board";
+import { groupNumbers } from "../../src/core/numbers";
 
 export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string };
 
@@ -119,6 +120,12 @@ export function figureNumber(current: Board | null, page: string, id: string): n
     }
   }
   return null;
+}
+
+/** The group number of a section, written in front of its title: sections in page order, then top to bottom, left to right. */
+export function groupNumber(current: Board | null, page: string, id: string): number | null {
+  if (!current) return null;
+  return groupNumbers(current.pages)[page]?.[id] ?? null;
 }
 
 export interface CommentMessage {

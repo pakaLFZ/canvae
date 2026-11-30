@@ -74,6 +74,7 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula button set <id> [any button add option] [--page P]
   tabula paper add <id> --cite <DOI | arXiv:.. | pmid:.. | isbn:.. | pb:<paperbank id> | BibTeX key> [--collapsed]
   tabula section add <id> --title T --x X --y Y --w W --h H   a titled region behind cards; moving it moves them
+                                               its group number stands in front of its title (page order, then top to bottom, left to right)
   tabula card rm <id> [--page P]               any card; it goes to the trash
   tabula card restore <id> [--page P]          bring the last trashed card of that id back
   tabula trash | trash restore <name>          what is in the trash, and bring one back

@@ -25,7 +25,7 @@ import { ChartView } from "./Chart";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
 import { MarkdownView, MathText } from "./Markdown";
-import { activeCard, addCard, boardWheel, pointerAt, searching, smartGestures, warmsAll, BASE, board, cardKey, figureNumber, cardStates, citations, fitCard, openPopouts, PREFIX, preview, READ_ONLY, reportOverflow, saveCard, shapeIdOf, values, type Card, type CardOutput, type Citation, type Preview } from "./model";
+import { activeCard, addCard, boardWheel, pointerAt, searching, smartGestures, warmsAll, BASE, board, cardKey, figureNumber, groupNumber, cardStates, citations, fitCard, openPopouts, PREFIX, preview, READ_ONLY, reportOverflow, saveCard, shapeIdOf, values, type Card, type CardOutput, type Citation, type Preview } from "./model";
 import { useEditor, type CardShape, type Editor } from "./editor";
 import { followLink } from "./navigate";
 import { pushUndo } from "./undo";
@@ -1024,9 +1024,11 @@ function ButtonView({ shape, card }: { shape: CardShape; card: Card }) {
 }
 
 function SectionView({ shape, card }: { shape: CardShape; card: Card }) {
+  const number = useValue("group number", () => groupNumber(board.get(), card.page, card.id), [card.page, card.id]);
   return (
     <HTMLContainer className="section-card" style={{ width: shape.props.w, height: shape.props.h }}>
       <div className="section-title">
+        {number !== null ? <span className="section-number">{number}.</span> : null}
         <MathText text={card.title || card.id} />
       </div>
     </HTMLContainer>

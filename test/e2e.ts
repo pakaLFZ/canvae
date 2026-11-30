@@ -1182,6 +1182,9 @@ try {
   check("a card that shrinks moves the cards of its own section only", gridCard("sec", "below").y === 304 && gridCard("sec", "beside").y === 464, JSON.stringify([gridCard("sec", "below").y, gridCard("sec", "beside").y]));
   gt("section", "set", "s2", "--x", "1452", "--page", "sec");
   check("moving a section with the CLI moves its cards", gridCard("sec", "beside").x === 1452, String(gridCard("sec", "beside").x));
+  const sectionLine = (id: string) => gt("outline").stdout.split("\n").find((line) => line.trim().startsWith(`${id} `)) ?? "";
+  const firstGroup = Number(/"(\d+)\. One"/.exec(sectionLine("s1"))?.[1]);
+  check("outline writes each section's group number in front of its title, numbered top to bottom, left to right", firstGroup >= 1 && sectionLine("s2").includes(`"${firstGroup + 1}. Two"`), `${sectionLine("s1")} | ${sectionLine("s2")}`);
   writeFileSync(join(dir, "grid-plan5.json"), JSON.stringify({ pages: [{ id: "cut", title: "Cut", cards: [
     { id: "notes", text: Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n\n"), x: 12, y: 0, w: 360, h: 40 },
     { id: "blocker", text: "right below", x: 12, y: 64, w: 360, h: 40, fixed: true },
@@ -1194,6 +1197,13 @@ try {
   gt("space", "--at", "notes", "--down", room, "--page", "cut");
   check("once space is made, the cut-off card grows into it", await until(() => gridCard("cut", "notes").h > 40, 8000), String(gridCard("cut", "notes").h));
   const gbase = `http://127.0.0.1:${(JSON.parse(readFileSync(join(gridBoard, ".tabula", "server.json"), "utf8")) as { port: number }).port}/${(JSON.parse(readFileSync(join(gridBoard, "board.json"), "utf8")) as { token: string }).token}`;
+  const gp3 = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  gp3.on("pageerror", (error) => errors.push(String(error)));
+  await gp3.goto(`${gbase}/?page=sec`);
+  await gp3.locator(".section-title").first().waitFor({ state: "attached", timeout: 20_000 });
+  const sectionTitles = await gp3.locator(".section-title").allTextContents();
+  check("a section's title on the board starts with its group number", sectionTitles.includes(`${firstGroup}.One`) && sectionTitles.includes(`${firstGroup + 1}.Two`), JSON.stringify(sectionTitles));
+  await gp3.close();
   const gp2 = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   gp2.on("pageerror", (error) => errors.push(String(error)));
   await gp2.goto(`${gbase}/?page=cols`);

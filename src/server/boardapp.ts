@@ -13,6 +13,7 @@ import MiniSearch from "minisearch";
 import ogs from "open-graph-scraper";
 import { columnAt, columnX, DEFAULT_GRID, freeCell, meet, migrateBoxes, pitch, spaceBand, spanOf, spanWidth, standardSpan, toRow, upToRow, type Box, type Grid, type SpaceAt } from "../core/grid.js";
 import { HEADER_SPACE, layoutThreads, normaliseThreads, type ThreadLayout } from "../core/layout.js";
+import { groupNumbers } from "../core/numbers.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
 import { citationsIn, fillValues, footprint, groupOf, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
 import { queueOrder, USER } from "../core/comments.js";
@@ -954,6 +955,9 @@ export class BoardApp {
   outline(): string {
     const grid = this.grid();
     const lines = [`board ${this.token} "${this.store.board.title}"${grid ? `  grid ${grid.columns} columns of ${grid.column}, gutter ${grid.gutter}, margin ${grid.margin}, row ${grid.row}` : ""}`];
+    const numbered: { id: string; cards: Card[] }[] = [];
+    for (const pageId of this.store.board.pages) numbered.push({ id: pageId, cards: this.store.cardsOf(pageId) });
+    const numbers = groupNumbers(numbered);
     for (const pageId of this.store.board.pages) {
       const page = this.store.page(pageId);
       const variables = Object.entries(page.variables).map(([name, v]) => `${name}=${v.value}`);
@@ -964,7 +968,8 @@ export class BoardApp {
         const status = state ? (state.running ? "running" : state.error ? "FAILED" : state.output ? "ok" : "waiting") : "";
         const extras = [card.stack ? `stack ${card.stack}` : "", groupOf(page, card.id) ? `group ${groupOf(page, card.id)}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", status];
         const label = (card.title || card.button || (card.source ? basename(card.source) : card.text?.split("\n")[0]) || card.cite || card.embed || "").slice(0, 60);
-        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${label}"`;
+        const number = numbers[pageId]?.[card.id];
+        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${number}. ` : ""}${label}"`;
       };
       const cards = this.store.cardsOf(pageId).sort((a, b) => a.y - b.y || a.x - b.x);
       const state = this.threadState(pageId);
