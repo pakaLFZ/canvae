@@ -76,6 +76,31 @@ export const pageFile = z
   .strict();
 export type PageFile = z.infer<typeof pageFile>;
 
+/** How a table is drawn; each key is optional and the default is the quiet look: rules between rows, monospace, a muted header. A card's `tableStyle` is laid over the script's. */
+export const tableStyle = z
+  .object({
+    border: z.enum(["rows", "grid", "outer", "header", "none"]).optional(),
+    stripes: z.boolean().optional(),
+    density: z.enum(["compact", "normal", "roomy"]).optional(),
+    align: z.array(z.enum(["left", "right", "center"])).optional(),
+    font: z.enum(["mono", "sans"]).optional(),
+    header: z.enum(["muted", "bold", "hidden"]).optional(),
+  })
+  .strict();
+export type TableStyle = z.infer<typeof tableStyle>;
+
+/** A column's width in px, or null for automatic. */
+export const columnWidths = z.array(z.number().positive().nullable());
+
+export const table = z
+  .object({
+    columns: z.array(z.string()),
+    rows: z.array(z.array(z.union([z.string(), z.number(), z.null()]))),
+    widths: columnWidths.optional(),
+    style: tableStyle.optional(),
+  })
+  .strict();
+
 export const cardFile = z
   .object({
     title: z.string().default(""),
@@ -113,6 +138,10 @@ export const cardFile = z
     stack: id.optional(),
     /** "user": the user put this card where it is by hand (a drag, a resize, a drop), so it may overlap others and agents leave it alone. */
     placed: z.literal("user").optional(),
+    /** A table's style laid over the one its script prints (`tabula card set --table-style`). */
+    tableStyle: tableStyle.optional(),
+    /** A table's column widths in px (null: automatic), set by dragging the header's edges or `tabula card set --column-widths`; they win over the script's. */
+    columnWidths: columnWidths.optional(),
   })
   .strict()
   .refine((c) => [c.text, c.control, c.embed, c.button, c.section || undefined, c.cite].filter((kind) => kind !== undefined).length <= 1, {
@@ -184,12 +213,14 @@ export function chartVariables(value: Chart): string[] {
   return names;
 }
 
+export const tableOutput = z.object({ table }).strict();
+
 /** What a card script prints as its last stdout line. */
 export const cardOutput = z.union([
   z.object({ chart }).strict(),
   z.object({ image: z.string().min(1) }).strict(),
   z.object({ html: z.string().min(1) }).strict(),
-  z.object({ table: z.object({ columns: z.array(z.string()), rows: z.array(z.array(z.union([z.string(), z.number(), z.null()]))) }).strict() }).strict(),
+  tableOutput,
 ]);
 export type CardOutput = z.infer<typeof cardOutput>;
 

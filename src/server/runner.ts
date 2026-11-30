@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { cardOutput, chartVariables, dependedValues, runs, type Card, type CardOutput } from "../core/board.js";
+import { cardOutput, chartVariables, dependedValues, runs, tableOutput, type Card, type CardOutput } from "../core/board.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
 
@@ -186,7 +186,7 @@ export class Runner {
         }
         trace = { script_sha256: scriptHash, inputs: read, ran_at: new Date().toISOString() };
       } catch (problem) {
-        error = `the last stdout line must be {"image": file}, {"html": file}, {"table": {...}} or {"chart": {...}}, optionally with "inputs": [paths] and "values": {...}: ${(problem as Error).message}`;
+        error = `the last stdout line must be {"image": file}, {"html": file}, {"table": {"columns", "rows", "widths"?, "style"?}} or {"chart": {...}}, optionally with "inputs": [paths] and "values": {...}: ${(problem as Error).message}`;
       }
     }
     if (output) {
@@ -199,8 +199,18 @@ export class Runner {
   }
 }
 
+/** A table's mistakes are named by their place (`table.style: Unrecognized key: "colour"`) rather than as a failed match against every output form. */
+function parseOutput(raw: unknown): CardOutput {
+  if (!(raw && typeof raw === "object" && "table" in raw)) return cardOutput.parse(raw);
+  const parsed = tableOutput.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const issues: string[] = [];
+  for (const issue of parsed.error.issues) issues.push(`${issue.path.join(".")}: ${issue.message}`);
+  throw new Error(issues.join("; "));
+}
+
 function checkOutput(raw: unknown, outDir: string, variables: string[]): CardOutput {
-  const output = cardOutput.parse(raw);
+  const output = parseOutput(raw);
   if ("chart" in output) {
     const missing: string[] = [];
     for (const name of chartVariables(output.chart)) if (!variables.includes(name)) missing.push(name);

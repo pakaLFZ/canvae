@@ -257,7 +257,7 @@ in the card's `--depends`. Write any file you show into `out_dir`; the last stdo
 | Output | Last line | Draw with it |
 |---|---|---|
 | chart | `{"chart": {...}}` | every plot |
-| table | `{"table": {"columns": [...], "rows": [[...], ...]}}` | numbers to read |
+| table | `{"table": {"columns": [...], "rows": [[...], ...], "widths": [...], "style": {...}}}` (`widths` and `style` optional; see Tables) | numbers to read |
 | image | `{"image": "file.png"}` | pictures that are not charts |
 | HTML | `{"html": "index.html"}` | a viewer or page of your own |
 
@@ -281,12 +281,43 @@ Two optional keys go beside the output on the same line:
 - Each run is a fresh process with the board's Python (`"python"` in `board.json`, else `$TABULA_PYTHON`, else
   `python3`) in the card's folder, stopped after `--timeout` seconds (300).
 
+## Tables
+
+A table card's script may give column widths (px, `null` for automatic) and a style; every style key is optional and the defaults are the quiet look (rules between rows, monospace, muted header):
+
+```python
+print(json.dumps({"table": {
+    "columns": ["band", "barrier (eV)"],
+    "rows": [["CO2", 0.41], ["N2", 0.37]],
+    "widths": [160, None],
+    "style": {"border": "grid", "stripes": True, "density": "compact", "align": ["left", "right"]},
+}}))
+```
+
+| Key | Values (default first) |
+|---|---|
+| `border` | `rows` (a rule under each row), `grid` (every cell boxed), `outer` (a box round the table, rules between rows), `header` (one rule under the header), `none` |
+| `stripes` | `false`, `true` (every other row softly shaded) |
+| `density` | `normal`, `compact`, `roomy` |
+| `align` | per column: `left`, `right` (numbers), `center` |
+| `font` | `mono` (tabular figures), `sans` |
+| `header` | `muted`, `bold`, `hidden` |
+
+An unknown key or value is refused by name on the card (`table.style: Unrecognized key: "colour"`).
+
+- The user drags the right edge of a header cell (mouse or finger) to set that column's width; the column follows the pointer and the width is saved to the card as `"columnWidths"` in card.json, so it survives reloads and reruns. A double-click or double-tap on the edge makes the column automatic again. Once a column has a width the table is laid out fixed and may grow wider than the card; it scrolls inside the card once clicked into.
+- Saved widths win over the script's `widths`. Leave the user's widths alone; set them only when asked: `tabula card set <id> --column-widths 120,auto,80` (`--no-column-widths` clears them).
+- `tabula card set <id> --table-style '{"border": "outer", "header": "bold"}'` lays a style over the script's without editing it (stored as `"tableStyle"`); `--table-style '{}'` or `--no-table-style` clears it.
+
+After TanStack Table's column sizing (https://tanstack.com/table/latest/docs/guide/column-sizing), AG Grid's resizable columns with double-click reset (https://www.ag-grid.com/javascript-data-grid/column-sizing/), and the row density and zebra stripes of Material's data tables (https://m2.material.io/components/data-tables) and Carbon's data table (https://carbondesignsystem.com/components/data-table/usage/).
+
 ## Changing a board
 
 ```bash
 tabula var set image 12
 tabula card set energy --script energy.py           # new script: reruns
 tabula card set energy --x 0 --y 0 --w 800 --h 500  # move or resize
+tabula card set bands --table-style '{"border": "grid"}' --column-widths 160,auto  # a table's look
 tabula text set note --text "..."
 tabula card rm note                                 # any card; it goes to the trash (tabula card restore note)
 tabula card run energy                              # rerun, ignoring the cache

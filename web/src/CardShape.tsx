@@ -626,22 +626,147 @@ function Shield({ cardKey: key }: { cardKey: string }) {
   return <div className="frame-shield" onPointerDown={() => activeCard.set(key)} />;
 }
 
-function TableView({ output }: { output: Extract<CardOutput, { table: unknown }> }) {
+type Widths = (number | null)[];
+type TableOutput = Extract<CardOutput, { table: unknown }>;
+
+const MIN_COLUMN = 24;
+const DOUBLE_TAP_MS = 350;
+
+/** Per column, the card's saved width wins over the script's; null is automatic. */
+function chosenWidths(count: number, script: Widths | undefined, saved: Widths | undefined): Widths {
+  const widths: Widths = [];
+  for (let i = 0; i < count; i++) widths.push(saved && i < saved.length ? saved[i]! : (script?.[i] ?? null));
+  return widths;
+}
+
+/** Every column in px: a set column keeps its width; an automatic one takes its natural width and a share, by that width, of the room left in the card. */
+function laidOutWidths(chosen: Widths, natural: number[], room: number): number[] {
+  let set = 0;
+  let automatic = 0;
+  for (let i = 0; i < chosen.length; i++) {
+    if (chosen[i] === null) automatic += natural[i] ?? 0;
+    else set += chosen[i]!;
+  }
+  const stretch = automatic > 0 ? 1 + Math.max(0, room - set - automatic) / automatic : 1;
+  const widths: number[] = [];
+  for (let i = 0; i < chosen.length; i++) widths.push(chosen[i] ?? (natural[i] ?? 0) * stretch);
+  return widths;
+}
+
+function saveColumnWidths(card: Card, widths: Widths) {
+  const before = card.columnWidths ?? null;
+  const current = board.get();
+  if (current) board.set({ ...current, pages: current.pages.map((p) => (p.id === card.page ? { ...p, cards: p.cards.map((c) => (c.id === card.id ? { ...c, columnWidths: widths } : c)) } : p)) });
+  void saveCard(card.page, card.id, { columnWidths: widths });
+  pushUndo({ undo: () => void saveCard(card.page, card.id, { columnWidths: before, from: "undo" }), redo: () => void saveCard(card.page, card.id, { columnWidths: widths, from: "undo" }) });
+}
+
+/**
+ * A script's table, styled by the script's `style` with the card's `tableStyle` over it. The right edge of each header cell is a handle: dragging it (mouse or finger) sets that column's width live and saves it to the card on release; a double-click or double-tap makes the column automatic again. Once any column has a width the table is laid out fixed and may grow wider than the card, scrolling inside it.
+ */
+function TableView({ output, card, room, onHeight }: { output: TableOutput; card: Card; room: number; onHeight: (h: number | null) => void }) {
+  const { columns, rows, widths: scriptWidths, style: scriptStyle } = output.table;
+  const style = { ...scriptStyle, ...card.tableStyle };
+  const [dragged, setDragged] = useState<{ column: number; widths: Widths } | null>(null);
+  const chosen = dragged?.widths ?? chosenWidths(columns.length, scriptWidths, card.columnWidths);
+  const sized = chosen.some((w) => w !== null);
+  const [natural, setNatural] = useState<{ key: string; widths: number[] } | null>(null);
+  const naturalKey = JSON.stringify([columns, rows, style, room]);
+  const measuring = sized && natural?.key !== naturalKey;
+  const laid = sized && !measuring ? laidOutWidths(chosen, natural!.widths, room) : null;
+  const table = useRef<HTMLTableElement>(null);
+  const press = useRef<{ x: number; scale: number; width: number; moved: boolean } | null>(null);
+  const lastTap = useRef({ column: -1, at: 0 });
+  useLayoutEffect(() => {
+    const element = table.current;
+    if (!element) return;
+    if (!measuring) return onHeight(element.offsetHeight);
+    const row = style.header === "hidden" ? element.tBodies[0]?.rows[0] : element.tHead?.rows[0];
+    const widths: number[] = [];
+    for (let i = 0; i < columns.length; i++) widths.push((row?.cells[i] as HTMLElement | undefined)?.offsetWidth ?? 0);
+    setNatural({ key: naturalKey, widths });
+  });
+  const startResize = (event: React.PointerEvent<HTMLElement>, column: number) => {
+    event.stopPropagation();
+    event.preventDefault();
+    const now = performance.now();
+    if (lastTap.current.column === column && now - lastTap.current.at < DOUBLE_TAP_MS) {
+      lastTap.current = { column: -1, at: 0 };
+      const widths = [...chosen];
+      widths[column] = null;
+      saveColumnWidths(card, widths);
+      return;
+    }
+    lastTap.current = { column, at: now };
+    const cell = event.currentTarget.parentElement!;
+    press.current = { x: event.clientX, scale: cell.getBoundingClientRect().width / cell.offsetWidth || 1, width: cell.offsetWidth, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    document.documentElement.dataset.resizing = "";
+  };
+  const resize = (event: React.PointerEvent, column: number) => {
+    const at = press.current;
+    if (!at) return;
+    const widths = [...chosen];
+    widths[column] = Math.max(MIN_COLUMN, Math.round(at.width + (event.clientX - at.x) / at.scale));
+    at.moved = at.moved || widths[column] !== chosen[column];
+    setDragged({ column, widths });
+  };
+  const endResize = (save: boolean) => {
+    if (save && press.current?.moved && dragged) saveColumnWidths(card, dragged.widths);
+    press.current = null;
+    delete document.documentElement.dataset.resizing;
+    setDragged(null);
+  };
+  let tableWidth = 0;
+  for (const width of laid ?? []) tableWidth += width;
   return (
     <div className="card-table">
-      <table>
+      <table
+        ref={table}
+        className={measuring ? "measuring" : undefined}
+        data-border={style.border ?? "rows"}
+        data-density={style.density ?? "normal"}
+        data-font={style.font ?? "mono"}
+        data-header={style.header ?? "muted"}
+        data-stripes={style.stripes ? "" : undefined}
+        data-sized={laid ? "" : undefined}
+        style={laid ? { width: tableWidth } : undefined}
+      >
+        {laid ? (
+          <colgroup>
+            {laid.map((width, i) => (
+              <col key={i} style={{ width }} />
+            ))}
+          </colgroup>
+        ) : null}
         <thead>
           <tr>
-            {output.table.columns.map((column) => (
-              <th key={column}>{column}</th>
+            {columns.map((column, i) => (
+              <th key={i} data-align={style.align?.[i]}>
+                {column}
+                {READ_ONLY ? null : (
+                  <span
+                    className={dragged?.column === i ? "column-handle nodrag dragging" : "column-handle nodrag"}
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={`Resize column ${column}`}
+                    onPointerDown={(event) => startResize(event, i)}
+                    onPointerMove={(event) => resize(event, i)}
+                    onPointerUp={() => endResize(true)}
+                    onPointerCancel={() => endResize(false)}
+                  />
+                )}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {output.table.rows.map((row, i) => (
+          {rows.map((row, i) => (
             <tr key={i}>
               {row.map((cell, j) => (
-                <td key={j}>{cell ?? ""}</td>
+                <td key={j} data-align={style.align?.[j]}>
+                  {cell ?? ""}
+                </td>
               ))}
             </tr>
           ))}
@@ -693,7 +818,11 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
       {output && base && "html" in output ? <PosterFrame src={`${base}${output.html}?run=${state.run ?? 0}`} card={card} onHeight={onHeight} /> : null}
       {output && base && "image" in output ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
       {output && "chart" in output ? <ChartView spec={output.chart} page={card.page} /> : null}
-      {output && "table" in output ? <MeasuredTable output={output} onHeight={onHeight} /> : null}
+      {output && "table" in output ? (
+        <div className="card-table-wrap">
+          <TableView output={output} card={card} room={width} onHeight={onHeight} />
+        </div>
+      ) : null}
       {!output && !state.error ? <div className="card-empty">{state.running ? "running" : "waiting"}</div> : null}
       {state.error ? <pre className="card-error">{state.error}</pre> : null}
     </>
@@ -702,19 +831,6 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
 
 function onHeightOnce(onHeight: (h: number | null) => void, h: number) {
   queueMicrotask(() => onHeight(h));
-}
-
-function MeasuredTable({ output, onHeight }: { output: Extract<CardOutput, { table: unknown }>; onHeight: (h: number | null) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const table = box.current?.querySelector("table");
-    if (table) onHeight(table.offsetHeight);
-  }, [output]);
-  return (
-    <div ref={box} className="card-table-wrap">
-      <TableView output={output} />
-    </div>
-  );
 }
 
 function LinkPreview({ url, onHeight }: { url: string; onHeight: (h: number | null) => void }) {

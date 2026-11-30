@@ -59,7 +59,9 @@ The script gets one JSON object on stdin:
 | A chart, drawn in the browser by Observable Plot (SVG; scatter, line and bar series on shared axes, sloped reference lines, LaTeX labels; see the skill) | `{"chart": {"kind": "line", "x": {"label": "NEB image", "data": [0, 1, 2]}, "y": {"label": "E (eV)"}, "series": [{"label": "CO2", "data": [0, 0.4, 0.1]}], "lines": [{"x": {"$var": "image"}}]}}` |
 | An image (png, svg, jpg) | `{"image": "picture.png"}` |
 | An HTML page | `{"html": "index.html"}` |
-| A table | `{"table": {"columns": ["band", "barrier_eV"], "rows": [["CO2", 0.41]]}}` |
+| A table, optionally with column widths (px, `null` automatic) and a style (`border` rows/grid/outer/header/none, `stripes`, `density` compact/normal/roomy, `align` per column, `font` mono/sans, `header` muted/bold/hidden) | `{"table": {"columns": ["band", "barrier_eV"], "rows": [["CO2", 0.41]], "widths": [120, null], "style": {"border": "grid", "align": ["left", "right"]}}}` |
+
+The user sets a table's column widths by dragging the right edge of a header cell (a double-click or double-tap makes the column automatic again); they are saved to the card as `columnWidths` and win over the script's. `tabula card set <id> --table-style '{"border": "outer"}'` lays a style over the script's, and `--column-widths 120,auto,80` sets widths from the command line. After [TanStack Table's column sizing](https://tanstack.com/table/latest/docs/guide/column-sizing), [AG Grid's resizable columns](https://www.ag-grid.com/javascript-data-grid/column-sizing/), and the density and zebra stripes of [Material's](https://m2.material.io/components/data-tables) and [Carbon's](https://carbondesignsystem.com/components/data-table/usage/) data tables.
 
 Each run is a new process with the board's Python (`"python"` in `board.json`, else `$TABULA_PYTHON`, else `python3`), with the card's folder as the working directory, stopped after the card's `timeout` (300 s by default). Outputs are cached by the card, its script bytes and the values it depends on, so returning to a value already seen shows the result at once. A failed run keeps the last good output and shows the error on the card.
 

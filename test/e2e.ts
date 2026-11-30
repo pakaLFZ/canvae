@@ -695,6 +695,93 @@ try {
   check("an empty page title is refused with the server's message", pageTitleOnDisk() === "Grouping" && ((await gp.locator(".problem").textContent()) ?? "").includes("cannot be empty"));
   await gp.close();
 
+  tabula("page", "add", "tables", "--title", "Tables");
+  writeFileSync(
+    join(dir, "styled.py"),
+    `import json\nprint(json.dumps({"table": {"columns": ["name", "value"], "rows": [["alpha", 1.5], ["beta", 22.25], ["gamma", 333.125], ["delta", 4]], "style": {"border": "grid", "stripes": True, "align": ["left", "right"], "density": "compact"}}}))\n`,
+  );
+  writeFileSync(join(dir, "badstyle.py"), `import json\nprint(json.dumps({"table": {"columns": ["a"], "rows": [[1]], "style": {"colour": "red"}}}))\n`);
+  tabula("card", "add", "styled", "--page", "tables", "--script", join(dir, "styled.py"), "--x", "12", "--y", "16", "--w", "456", "--h", "200");
+  tabula("card", "add", "badstyle", "--page", "tables", "--script", join(dir, "badstyle.py"), "--x", "12", "--y", "400", "--w", "456", "--h", "120");
+  const tp = await browser.newPage({ viewport: { width: 1133, height: 744 } });
+  tp.on("pageerror", (error) => errors.push(String(error)));
+  await tp.goto(`${base}/?page=tables`);
+  const styled = tp.locator("[data-card=styled] .card-table table");
+  await styled.locator("td").first().waitFor({ timeout: 20_000 });
+  const look = await styled.evaluate((table) => {
+    const valueCell = table.querySelector("tbody td:nth-child(2)")!;
+    const firstCell = table.querySelector("tbody td")!;
+    return {
+      border: table.dataset.border,
+      density: table.dataset.density,
+      stripes: table.dataset.stripes !== undefined,
+      align: getComputedStyle(valueCell).textAlign,
+      cellLeftBorder: getComputedStyle(firstCell).borderLeftWidth,
+      stripe: getComputedStyle(table.querySelector("tbody tr:nth-child(2) td")!).backgroundColor,
+      plain: getComputedStyle(firstCell).backgroundColor,
+      padding: getComputedStyle(firstCell).paddingTop,
+    };
+  });
+  check(
+    "a table's style from its script draws a grid, stripes, a right-aligned column and compact rows",
+    look.border === "grid" && look.density === "compact" && look.stripes && look.align === "right" && look.cellLeftBorder === "1px" && look.stripe !== look.plain && look.padding === "1px",
+    JSON.stringify(look),
+  );
+  await tp.locator("[data-card=badstyle] .card-error").waitFor({ timeout: 20_000 });
+  const badStyle = (await tp.locator("[data-card=badstyle] .card-error").textContent()) ?? "";
+  check("a table style with an unknown key is refused by its name", badStyle.includes("table.style") && badStyle.includes('"colour"'), badStyle.split("\n")[0]);
+  const styledPath = join(board, "pages", "tables", "cards", "styled", "card.json");
+  const styledCard = () => JSON.parse(readFileSync(styledPath, "utf8")) as { x: number; y: number; h: number; columnWidths?: (number | null)[]; tableStyle?: unknown };
+  check("a table card still takes the height of its table", await until(() => styledCard().h < 150), `h ${styledCard().h}`);
+  const firstHeader = tp.locator("[data-card=styled] th").first();
+  const headerSize = () => firstHeader.evaluate((th: HTMLElement) => ({ width: th.offsetWidth, scale: th.getBoundingClientRect().width / th.offsetWidth }));
+  const handleCentre = async () => {
+    const box = (await tp.locator("[data-card=styled] th .column-handle").first().boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const placedBefore = styledCard();
+  const sizeBefore = await headerSize();
+  const grip = await handleCentre();
+  await tp.mouse.move(grip.x, grip.y);
+  await tp.mouse.down();
+  await tp.mouse.move(grip.x + 120, grip.y, { steps: 8 });
+  const sizeDuring = await headerSize();
+  await tp.mouse.up();
+  const expected = sizeBefore.width + 120 / sizeBefore.scale;
+  const widthSaved = await until(() => typeof styledCard().columnWidths?.[0] === "number");
+  const placedAfter = styledCard();
+  check(
+    "dragging a header's edge widens its column live and writes the width to card.json, the card staying where it is",
+    widthSaved && Math.abs(sizeDuring.width - expected) <= 3 && Math.abs(placedAfter.columnWidths![0]! - expected) <= 3 && placedAfter.columnWidths![1] === null && placedAfter.x === placedBefore.x && placedAfter.y === placedBefore.y,
+    `${sizeBefore.width} -> live ${sizeDuring.width}, saved ${JSON.stringify(placedAfter.columnWidths)}, expected ${Math.round(expected)}; card at ${placedAfter.x},${placedAfter.y}`,
+  );
+  await tp.reload();
+  await styled.locator("td").first().waitFor({ timeout: 20_000 });
+  const sizeReloaded = await headerSize();
+  check("a reload keeps the column's width", Math.abs(sizeReloaded.width - placedAfter.columnWidths![0]!) <= 2, `${sizeReloaded.width} vs ${placedAfter.columnWidths![0]}`);
+  const resetGrip = await handleCentre();
+  await tp.mouse.dblclick(resetGrip.x, resetGrip.y);
+  const reset = await until(() => styledCard().columnWidths?.[0] === null);
+  const sizedAfterReset = await styled.evaluate((table) => table.dataset.sized !== undefined);
+  check("a double-click on the edge makes the column automatic again", reset && !sizedAfterReset, `${JSON.stringify(styledCard().columnWidths)}, fixed layout ${sizedAfterReset}`);
+  tabula("card", "set", "styled", "--page", "tables", "--table-style", '{"border": "none"}');
+  const borderNone = await tp.waitForFunction(() => (document.querySelector("[data-card=styled] .card-table table") as HTMLElement | null)?.dataset.border === "none", null, { timeout: 10_000 }).then(() => true, () => false);
+  const stripesKept = await styled.evaluate((table) => table.dataset.stripes !== undefined);
+  const noLine = await styled.evaluate((table) => getComputedStyle(table.querySelector("tbody td")!).borderBottomWidth);
+  check("card set --table-style changes the rendered border, laid over the script's style", borderNone && stripesKept && noLine === "0px" && JSON.stringify(styledCard().tableStyle) === '{"border":"none"}', `border none ${borderNone}, stripes kept ${stripesKept}, cell line ${noLine}`);
+  tabula("card", "set", "styled", "--page", "tables", "--table-style", "{}", "--column-widths", "150,auto");
+  const cleared = await tp.waitForFunction(() => (document.querySelector("[data-card=styled] .card-table table") as HTMLElement | null)?.dataset.border === "grid", null, { timeout: 10_000 }).then(() => true, () => false);
+  await tp.waitForFunction(() => (document.querySelector("[data-card=styled] th") as HTMLElement | null)?.offsetWidth === 150, null, { timeout: 10_000 }).catch(() => undefined);
+  const cliWidth = (await headerSize()).width;
+  check("--table-style '{}' clears the card's style and --column-widths sets widths", cleared && styledCard().tableStyle === undefined && JSON.stringify(styledCard().columnWidths) === "[150,null]" && Math.abs(cliWidth - 150) <= 2, `border back ${cleared}, ${JSON.stringify(styledCard())}, width ${cliWidth}`);
+  const unknownKey = spawnSync(TABULA, ["card", "set", "styled", "--page", "tables", "--table-style", '{"colour": "red"}', "--board", board], { encoding: "utf8" });
+  const badWidth = spawnSync(TABULA, ["card", "set", "styled", "--page", "tables", "--column-widths", "120,wide", "--board", board], { encoding: "utf8" });
+  check(
+    "a style with an unknown key and a width that is no number are refused, each with its fix",
+    unknownKey.status === 2 && unknownKey.stderr.includes('Unrecognized key: "colour"') && unknownKey.stderr.includes("Fix: --table-style") && badWidth.status === 2 && badWidth.stderr.includes('"wide"') && badWidth.stderr.includes("Fix: --column-widths"),
+    `${unknownKey.stderr.trim()} | ${badWidth.stderr.trim()}`,
+  );
+  await tp.close();
   tabula("page", "add", "thr", "--title", "Threads");
   for (const [id, x, y] of [["ta", 0, 0], ["tb", 0, 100], ["tc", 400, 0], ["td", 400, 300]] as const) tabula("text", "add", id, "--page", "thr", "--text", id, "--x", String(x), "--y", String(y), "--w", "300", "--h", "60");
   tabula("group", "add", "g1", "ta,tb", "--page", "thr");

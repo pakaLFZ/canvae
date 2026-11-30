@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { Refused } from "../core/board.js";
+import { Refused, tableStyle } from "../core/board.js";
 import { initWorkspace, workspaceOf, WorkspaceServer } from "../server/workspace.js";
 import { BoardStore, writeAtomic } from "../server/store.js";
 import { openOnDevice } from "./vscode.js";
@@ -53,6 +53,11 @@ const HELP = `tabula: a canvas of live cards driven by page variables
                                                below it move to keep their gaps; --fixed keeps --h; --collapsed shows the
                                                title alone and opens the output over the cards around it on a click
   tabula card set <id> [any card add option, --no-collapsed, --no-fixed] [--page P]
+                 [--table-style JSON | --no-table-style] [--column-widths 120,auto,80 | --no-column-widths]
+                                               a table's style laid over its script's: border rows|grid|outer|header|none,
+                                               stripes, density compact|normal|roomy, align [left|right|center per column],
+                                               font mono|sans, header muted|bold|hidden; '{}' clears it. Column widths
+                                               in px (auto: automatic) win over the script's and the user's drags set them
   tabula text add <id> --text <markdown> | --file notes.md [placing] [--w W] [--link TARGET] [--page P]
                                                a text block in Markdown: lists, headings, tables, code, $math$,
                                                citations in any form ([@doi:..], bare DOIs, arXiv:, pmid:, [@pb:..])
@@ -189,6 +194,10 @@ const OPTIONS = {
   lang: { type: "string" },
   right: { type: "string" },
   down: { type: "string" },
+  "table-style": { type: "string" },
+  "no-table-style": { type: "boolean" },
+  "column-widths": { type: "string" },
+  "no-column-widths": { type: "boolean" },
 } as const;
 
 type Values = ReturnType<typeof parse>["values"];
@@ -364,11 +373,46 @@ function cardFields(values: Values): Record<string, unknown> {
   if (depends) fields.depends = depends;
   const bind = listOf(values.bind);
   if (bind) fields.bind = bind;
+  if (values["table-style"] !== undefined) fields.tableStyle = tableStyleOf(values["table-style"]);
+  if (values["no-table-style"]) fields.tableStyle = null;
+  if (values["column-widths"] !== undefined) fields.columnWidths = columnWidthsOf(values["column-widths"]);
+  if (values["no-column-widths"]) fields.columnWidths = null;
   if (values.script !== undefined) {
     if (!existsSync(values.script)) throw new Refused(`no script file ${values.script}`, "--script <path to an existing .py file>");
     fields.script = readFileSync(values.script, "utf8");
   }
   return fields;
+}
+
+const TABLE_STYLE_EXAMPLE = `--table-style '{"border": "grid", "stripes": true, "density": "compact", "align": ["left", "right"]}'`;
+
+/** A table style from its JSON; an empty object clears the card's. */
+function tableStyleOf(raw: string): Record<string, unknown> | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Refused(`--table-style is not JSON: ${raw}`, TABLE_STYLE_EXAMPLE);
+  }
+  const parsed = tableStyle.safeParse(value);
+  if (!parsed.success) {
+    const issues: string[] = [];
+    for (const issue of parsed.error.issues) issues.push(issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message);
+    throw new Refused(`--table-style: ${issues.join("; ")}`, `${TABLE_STYLE_EXAMPLE}  # keys: border, stripes, density, align, font, header`);
+  }
+  return Object.keys(parsed.data).length ? parsed.data : null;
+}
+
+/** Column widths from "120,auto,80": px, or auto for automatic; an empty list clears the card's. */
+function columnWidthsOf(raw: string): (number | null)[] | null {
+  const widths: (number | null)[] = [];
+  for (const item of raw.split(",")) {
+    const text = item.trim();
+    if (text === "auto") widths.push(null);
+    else if (Number(text) > 0) widths.push(Number(text));
+    else if (text !== "" || raw.trim() !== "") throw new Refused(`--column-widths takes px or auto for each column; got ${JSON.stringify(text)}`, "--column-widths 120,auto,80");
+  }
+  return widths.length ? widths : null;
 }
 
 /** The highlighting language of a file, by its extension; plaintext when unknown. */

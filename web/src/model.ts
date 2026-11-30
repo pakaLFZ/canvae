@@ -5,12 +5,13 @@
 import { atom } from "@tldraw/state";
 import type { PageId, ShapeId } from "./editor";
 import type { Grid } from "../../src/core/grid";
+import type { TableStyle } from "../../src/core/board";
 
 export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string };
 
 import type { ChartSpec } from "./Chart";
 
-export type CardOutput = { image: string } | { html: string } | { table: { columns: string[]; rows: (string | number | null)[][] } } | { chart: ChartSpec };
+export type CardOutput = { image: string } | { html: string } | { table: { columns: string[]; rows: (string | number | null)[][]; widths?: (number | null)[]; style?: TableStyle } } | { chart: ChartSpec };
 
 export interface CardState {
   running: boolean;
@@ -48,6 +49,10 @@ export interface Card {
   stack?: string;
   /** "user": put where it is by the user's hand, so it may overlap others. */
   placed?: "user";
+  /** A table's style laid over its script's. */
+  tableStyle?: TableStyle;
+  /** A table's column widths in px (null: automatic), over the script's. */
+  columnWidths?: (number | null)[];
   /** When the file the card shows last changed (ms), so its frame reloads then and only then. */
   version?: number | null;
   state: CardState;
