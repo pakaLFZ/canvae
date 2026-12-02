@@ -525,6 +525,20 @@ try {
   tabula("card", "add", "plaintrig", "--page", "main", "--title", "Triggered", "--script", join(dir, "live.py"), "--x", "1850", "--y", "-700", "--w", "300", "--h", "200", "--fixed", "--trigger");
   const posterCover = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=plaintrig] img.card-cover")?.src.includes("/posters/main/plaintrig.png"), null, { timeout: 15_000 }).then(() => true, () => false);
   check("a triggered card with no cover of its own shows the server's picture of it until clicked", posterCover && (await page.locator("[data-card=plaintrig] iframe").count()) === 0);
+  const posterAlpha = await page.evaluate(async () => {
+    const img = document.querySelector<HTMLImageElement>("[data-card=plaintrig] img.card-cover");
+    if (!img) return -1;
+    await img.decode().catch(() => undefined);
+    const pen = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight }).getContext("2d")!;
+    pen.drawImage(img, 0, 0);
+    return pen.getImageData(img.naturalWidth - 2, img.naturalHeight - 2, 1, 1).data[3];
+  });
+  check("the server's picture of a page with no background is transparent there", posterAlpha === 0, String(posterAlpha));
+  tabula("card", "set", "plaintrig", "--page", "main", "--clear");
+  const clearCard = await page
+    .waitForFunction(() => document.querySelector("[data-card=plaintrig]")?.classList.contains("clear") && getComputedStyle(document.querySelector("[data-card=plaintrig] .cover-host")!).backgroundColor === "rgba(0, 0, 0, 0)", null, { timeout: 10_000 })
+    .then(() => true, () => false);
+  check("--clear gives an HTML card no fill of its own, so what is behind it shows through", clearCard);
   tabula("card", "set", "plaintrig", "--page", "main", "--no-trigger");
   check("--no-trigger makes it an ordinary smart card again", !readFileSync(join(board, "pages", "main", "cards", "plaintrig", "card.json"), "utf8").includes('"trigger": true'));
   tabula("card", "rm", "plaintrig", "--page", "main");

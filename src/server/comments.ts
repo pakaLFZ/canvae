@@ -185,7 +185,7 @@ export class CommentStore {
       await page.goto(url, { waitUntil: "load" });
       if (Object.keys(values).length) await page.evaluate((held) => window.postMessage({ board: "variables", values: held }, "*"), values);
       await page.waitForTimeout(1500);
-      await page.screenshot({ path: temporary });
+      await page.screenshot({ path: temporary, omitBackground: true });
       renameSync(temporary, file);
       return true;
     } catch (error) {

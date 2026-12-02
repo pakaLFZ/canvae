@@ -141,6 +141,8 @@ export const cardFile = z
     cover: z.string().min(1).optional(),
     /** An HTML card that stays its cover until it is clicked: the live card loads only then, and its close button brings the cover back. */
     trigger: z.boolean().optional(),
+    /** An HTML card drawn with no fill of its own, so a page with no background (a cavitas viewer with show_background=False) shows the page or the section's tint behind it: true by default in the paper look, false (the paper fill) in the cards look. */
+    clear: z.boolean().optional(),
     /** A button's label; the button follows the card's link. */
     button: z.string().min(1).optional(),
     /** Where the card's link icon (or a button) goes: a link target (LINK_TARGETS). */
@@ -179,6 +181,7 @@ export const cardFile = z
   .refine((c) => !c.collapsed || runs(c) || c.embed !== undefined || c.cite !== undefined, { message: "only a script card, an embed or a paper can be collapsed" })
   .refine((c) => c.cover === undefined || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed has a cover" })
   .refine((c) => !c.trigger || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed is triggered" })
+  .refine((c) => c.clear === undefined || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed is clear" })
   .refine((c) => c.cover === undefined || COVER_FILE.test(c.cover), { message: "a cover is a .png, .jpg, .jpeg, .webp, .gif or .svg file" })
   .refine((c) => c.source === undefined || c.text !== undefined, { message: "only a text block follows a source file" })
   .refine((c) => c.code === undefined || c.text !== undefined, { message: "a code block is a text block: it has text or a source file" });

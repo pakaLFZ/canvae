@@ -58,6 +58,8 @@ export interface Card {
   cover?: string;
   /** Stays its cover until clicked; only then the live card loads. */
   trigger?: boolean;
+  /** No fill of its own: what is behind the card shows through its content's transparent parts (default: the paper look). */
+  clear?: boolean;
   /** When the cover file last changed (ms), so the browser fetches it again then. */
   coverVersion?: number | null;
   /** When the file the card shows last changed (ms), so its frame reloads then and only then. */
