@@ -661,7 +661,7 @@ try {
   const looks = await lp.$$eval(".section-card", (els) => els.map((el) => { const frame = getComputedStyle(el.querySelector(".section-frame")!); return [el.textContent, frame.backgroundColor, `${frame.borderTopColor} ${frame.borderTopWidth}`]; }));
   const innerLook = looks.find((l) => l[0]?.endsWith("Inner"));
   const outerLook = looks.find((l) => l[0]?.endsWith("Outer"));
-  check("the board draws a section's own look (no fill, a 2 px black line) and its outer keeps a top-level section's ground (the tint, no line)", innerLook?.[1] === "rgba(0, 0, 0, 0)" && innerLook?.[2] === "rgb(0, 0, 0) 2px" && outerLook?.[1] === "rgba(0, 0, 0, 0.035)" && outerLook?.[2] === "rgba(0, 0, 0, 0) 1px", JSON.stringify(looks));
+  check("the board draws a section's own look (no fill, a 2 px black line) and its outer keeps a top-level section's ground (the tint, no line)", innerLook?.[1] === "rgba(0, 0, 0, 0)" && innerLook?.[2] === "rgb(0, 0, 0) 2px" && /^rgba\(0, 0, 0, 0\.04\d*\)$/.test(outerLook?.[1] ?? "") && outerLook?.[2] === "rgba(0, 0, 0, 0) 1px", JSON.stringify(looks));
   await lp.close();
 
   const gp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
@@ -1410,7 +1410,7 @@ try {
   await lv.waitForTimeout(800);
   const levels = await lv.$$eval(".section-card", (els) => els.map((el) => { const frame = getComputedStyle(el.querySelector(".section-frame")!); return [el.querySelector(".section-name")!.textContent, (el as HTMLElement).dataset.level, frame.backgroundColor, `${frame.borderTopColor} ${frame.borderTopWidth}`]; }));
   const level = (name: string) => levels.find((l) => l[0] === name) ?? [];
-  check("sections read by level: a top-level ground (tint, no line), a frame inside it (no fill, ink line), a lighter frame a level deeper", level("Outer")[1] === "ground" && level("Outer")[2] === "rgba(0, 0, 0, 0.035)" && level("Plain")[1] === "frame" && level("Plain")[2] === "rgba(0, 0, 0, 0)" && level("Plain")[3] === "rgb(0, 0, 0) 1px" && level("Deeper")[1] === "inner" && level("Deeper")[3] === "rgba(0, 0, 0, 0.24) 1px", JSON.stringify(levels));
+  check("sections read by level: a top-level ground (tint, no line), a frame inside it (no fill, ink line), a lighter frame a level deeper", level("Outer")[1] === "ground" && /^rgba\(0, 0, 0, 0\.04\d*\)$/.test(level("Outer")[2] ?? "") && level("Plain")[1] === "frame" && level("Plain")[2] === "rgba(0, 0, 0, 0)" && level("Plain")[3] === "rgb(0, 0, 0) 1px" && level("Deeper")[1] === "inner" && level("Deeper")[3] === "rgb(143, 143, 143) 1px", JSON.stringify(levels));
   const layers = await lv.$$eval(".react-flow__node", (els) => els.map((el) => [(el.querySelector(".section-name")?.textContent ?? el.querySelector(".text-card")?.textContent ?? "").trim(), Number(getComputedStyle(el).zIndex)]));
   const layerOf = (name: string) => layers.find((l) => l[0] === name)?.[1] as number;
   check("a nested section lies over the section holding it, and every card over every section", layerOf("Outer") < layerOf("Plain") && layerOf("Plain") < layerOf("Deeper") && layerOf("Deeper") < layerOf("held"), JSON.stringify(layers));

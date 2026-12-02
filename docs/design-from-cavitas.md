@@ -186,11 +186,30 @@ The user, on section 20 of the ALF kinetics board (a section holding a control a
 
 | Decision | Values | Guideline |
 |---|---|---|
-| A top-level section is a ground: a faint tint, no line | `--section-ground` 3.5 % ink (246 on white) | impeccable layout: "Group by meaning. Use proximity before adding containers or decoration"; NN/g common region (https://www.nngroup.com/articles/common-region/): a shared background groups what it holds. With no line, the ground cannot double up with the frames inside it. |
+| A top-level section is a ground: a faint tint, no line | `--section-ground` 4.5 % ink (244 on white) | impeccable layout: "Group by meaning. Use proximity before adding containers or decoration"; NN/g common region (https://www.nngroup.com/articles/common-region/): a shared background groups what it holds. With no line, the ground cannot double up with the frames inside it. |
 | A section inside it is a frame: no fill, 1 px ink line | `--section-frame` = `--ink` | The user: "no background, black border". impeccable craft floor: "nested cards are always wrong" (no filled panel in a filled panel); impeccable layout: "Keep distinct content visually distinct without turning every group into an isolated component". A line on a ground is a different cue from the ground, so the level reads at a glance. |
-| A section deeper still is a lighter frame | `--section-inner-frame` = `--line-strong` (24 % ink, 187 on the ground) | impeccable layout: "Let hierarchy follow product priority": lines lighten as the level gets narrower, so the eye reads outer to inner. |
+| A section deeper still is a lighter frame | `--section-inner-frame` = `--ink-faint` (#8f8f8f, 3:1 on white) | impeccable layout: "Let hierarchy follow product priority": lines lighten as the level gets narrower, so the eye reads outer to inner. |
 | Margin ladder 8 + 8 per level held, title 12 below the line and 8 above the cards | every interval a multiple of the 8-unit row | impeccable layout: "Use a documented spacing scale rather than one-off values"; craft floor: "tight groups, generous separation, more space above a heading than below it"; Material 3 spacing on a 4/8 dp grid (https://m3.material.io/foundations/layout/understanding-layout/spacing). Two sections a 24 gutter apart keep 8 between their frames, the most the grid allows while the cards stay on their columns. |
-| Titles 14 px on a ground, 13 px on a frame, ink, number muted | one line, ellipsis | craft floor: "obvious scale and weight steps"; the number is muted so the words lead (5.4:1 on the ground). |
+| Titles 16 px on a ground, 13 px on a frame, ink, number muted | one line, ellipsis | craft floor: "obvious scale and weight steps"; the number is muted so the words lead (5.2:1 on the ground). |
 | Nested sections draw over their parents | z-index by depth, cards above all sections | a section's own fill must not sit under its parent's ground |
 | Group frames on the same ladder, in the selection blue | 8 + 8 per level held, 2 px corners, nested at 45 %, only the outermost titled | consistency (Nielsen heuristic 4); a group frame shows a selection, so it keeps the selected card's colour (Figma frames and groups: https://help.figma.com/hc/en-us/articles/360039832054-The-difference-between-frames-and-groups) |
 | No browser menu on the board | `contextmenu` prevented on the canvas, cards, sections and group frames; fields, selected text and live iframes keep theirs | tldraw's and Figma's canvases; MDN `contextmenu` (https://developer.mozilla.org/en-US/docs/Web/API/Element/contextmenu_event) |
+| A selected section is outlined on its frame | outline offset and resize handles moved out by the frame's outset | what is selected is what is seen (Nielsen heuristic 1, visibility of system status) |
+
+### Second pass (2026-12-03): a fresh critique of the built result, then the detector on the rendered page
+
+A second, isolated design review read the screenshots of the built look (section 20 rebuilt on a throwaway board, three levels, own looks, desktop and iPad mini); the detector then ran on the rendered page (the board's DOM with its stylesheet, since a live board never goes network-idle for a URL scan).
+
+| Problem | Evidence | Status | What addressed it |
+|---|---|---|---|
+| Space inside a frame (8) equals the gap between sibling frames (8) | frames of 20.1 and 20.2 8 apart, cards 8 inside | addressed | kept 8 by decision: the 24 gutter is the whole budget, a 6/12 split puts caption text 6 from a black line, under the detector's floor ("at least 8px (ideally 12–16px)"); the line carries the grouping (common region outweighs proximity) |
+| Two top-level sections that hold sections need more than a gutter | their grounds stand 16 out, so a gutter apart they overlap by 8 | addressed | add, set and plans refuse it with the `tabula space` command; `check` reports `section-margin` |
+| Ground and inner-section titles one pixel apart in size (14, 13) | the ground's title barely leads the inner titles and the 13 px captions | addressed | ground title 16 px |
+| The ground faint on a bright iPad screen | 246 on 255 | addressed | 4.5 % ink, 244 |
+| Third-level line nearly invisible on the ground | 24 % ink line, about 1.6:1 on the ground | addressed | `--ink-faint` (#8f8f8f), 3:1 on white |
+| A selected section's outline and handles sat on its box, 8 to 16 inside its visible frame, over the title number and the cards' edges | screenshot of a selected inner section | addressed | the node carries `--frame-outset`; the outline offset and the handles' margins follow it |
+| Lines heavy at the fitted zoom | at 33 % a 1 px board line draws 0.33 CSS px, measured | addressed | nothing to change: lines scale with the board |
+| Bottom space below the last card of a section | the section box is taller than its cards | unaddressed | the box height is the layout's (agent or user), not the frame's |
+| On the iPad mini the fitted view leaves blank bands and the rail covers a 696 card's edge at zoom 1 | iPad screenshots | unaddressed | camera fit and the rail, outside this change |
+| Detector on the rendered page | no finding on sections or group frames; findings elsewhere: cramped padding in a choice control's segments, a pulsing dot on a running card, a hidden poster image, Arial as the primary face | unaddressed | outside this change |
+

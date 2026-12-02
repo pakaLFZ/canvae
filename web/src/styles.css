@@ -60,9 +60,9 @@
   --pane-shadow: var(--glass-lift);
   --control-shadow: rgb(0 0 0 / 0.14) 0 1px 2px;
   /* Section levels: a ground, a frame inside it, a lighter frame a level deeper. */
-  --section-ground: rgb(0 0 0 / 0.035);
+  --section-ground: rgb(0 0 0 / 0.045);
   --section-frame: var(--ink);
-  --section-inner-frame: var(--line-strong);
+  --section-inner-frame: var(--ink-faint);
   font-family: var(--sans);
   font-size: 13px;
   line-height: 1.5;
@@ -97,9 +97,14 @@ button { font: inherit; color: inherit; }
 .board-flow .react-flow__node.draggable .card-title, .board-flow .react-flow__node.draggable .thread-header { cursor: grab; }
 .shape-shell, .shape { width: 100%; height: 100%; box-sizing: border-box; }
 .shape { position: relative; }
-.board-flow .react-flow__node.selected > .shape-shell { outline: 1.5px solid #0a84ff; outline-offset: 1px; border-radius: var(--radius-card); }
+.board-flow .react-flow__node.selected > .shape-shell { outline: 1.5px solid #0a84ff; outline-offset: calc(var(--frame-outset, 0px) + 1px); border-radius: var(--radius-card); }
 .board-flow .react-flow__resize-control.handle { width: 8px; height: 8px; border-radius: 2px; background: var(--paper); border: 1.5px solid #0a84ff; }
 .board-flow .react-flow__resize-control.line { border-color: transparent; }
+/* A section's frame is drawn outset from its box (`--frame-outset`, set on its node), so its selection outline and handles stand on the frame. */
+.board-flow .react-flow__resize-control.left { margin-left: calc(-1 * var(--frame-outset, 0px)); }
+.board-flow .react-flow__resize-control.right { margin-left: var(--frame-outset, 0px); }
+.board-flow .react-flow__resize-control.top { margin-top: calc(-1 * var(--frame-outset, 0px)); }
+.board-flow .react-flow__resize-control.bottom { margin-top: var(--frame-outset, 0px); }
 .brush { position: absolute; pointer-events: none; background: rgb(10 132 255 / 0.06); border: 1px solid rgb(10 132 255 / 0.55); }
 .board-arrows, .snap-guides { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .board-arrows line { stroke: var(--ink-muted); stroke-width: 1.5; }
@@ -631,7 +636,7 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 .section-card[data-level="frame"] > .section-frame { background: transparent; border-color: var(--section-frame); }
 .section-card[data-level="inner"] > .section-frame { background: transparent; border-color: var(--section-inner-frame); }
 .section-title { position: relative; display: flex; align-items: baseline; gap: 6px; padding: 4px 8px 0; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; white-space: nowrap; }
-.section-card[data-level="ground"] > .section-title { font-size: 14px; }
+.section-card[data-level="ground"] > .section-title { font-size: 16px; }
 .section-number { flex: none; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .section-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 

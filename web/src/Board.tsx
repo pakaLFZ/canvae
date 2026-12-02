@@ -24,9 +24,9 @@ import { atom, computed } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
 import { NodeResizer, ReactFlow, useReactFlow, useStore, useStoreApi, ViewportPortal, type Node, type NodeChange, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
-import { sectionDepth, sectionParents, SECTION_MARGIN, SECTION_NEST_STEP } from "../../src/core/sections";
+import { frameSpacing, sectionDepth, sectionOutsets, sectionParents, SECTION_MARGIN, SECTION_NEST_STEP } from "../../src/core/sections";
 import { cameraGestures, cullCards, placeLayer } from "./camera";
 import { canEdit, CardView, findCard, gridFor } from "./CardShape";
 import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
@@ -50,24 +50,26 @@ const editable = () => !READ_ONLY && !viewOnly.get() && editor.tool.get() === "s
 
 // nodes
 
-const kept = new Map<ShapeId, { shape: Shape; selected: boolean; lifted: boolean; draggable: boolean; layer: number; node: ShapeNode }>();
+const kept = new Map<ShapeId, { shape: Shape; selected: boolean; lifted: boolean; draggable: boolean; layer: number; outset: number; node: ShapeNode }>();
 
 /** The nodes React Flow draws, one per shape of the page in view; a node whose shape and state did not change keeps its object, so React Flow skips it. */
 /** Sections lie under the cards, a nested section over the section holding it, so its own fill and frame show above its parent's ground. */
 const SECTION_LAYERS = 64;
 
-function sectionLayers(page: string): Record<string, number> {
+/** Each section's layer and how far its frame lies outside its box, which the node carries as `--frame-outset` so the selection outline and the resize handles sit on the frame the user sees, not on the box inside it. */
+function sectionLayers(page: string): { layers: Record<string, number>; outsets: Record<string, number> } {
+  const current = board.get();
   const sections: { id: string; x: number; y: number; w: number; h: number }[] = [];
-  for (const card of board.get()?.pages.find((p) => p.id === page)?.cards ?? []) if (card.section) sections.push(card);
+  for (const card of current?.pages.find((p) => p.id === page)?.cards ?? []) if (card.section) sections.push(card);
   const parents = sectionParents(sections);
   const layers: Record<string, number> = {};
   for (const section of sections) layers[section.id] = Math.min(sectionDepth(parents, section.id), SECTION_LAYERS - 1);
-  return layers;
+  return { layers, outsets: sectionOutsets(sections, frameSpacing(!!current?.grid)) };
 }
 
 const nodes = computed("nodes", () => {
   const selected = new Set(editor.selected.get());
-  const layers = sectionLayers(editor.getCurrentPageId().slice("page:".length));
+  const { layers, outsets } = sectionLayers(editor.getCurrentPageId().slice("page:".length));
   const open = new Set(openPopouts.get());
   const draggable = editable();
   const out: ShapeNode[] = [];
@@ -75,8 +77,10 @@ const nodes = computed("nodes", () => {
     const isSelected = selected.has(shape.id);
     const lifted = shape.type === CARD && open.has(cardKey(shape.props.page, shape.props.card));
     const before = kept.get(shape.id);
-    const layer = shape.type === CARD && shape.props.section ? (layers[shape.props.card] ?? 0) : SECTION_LAYERS;
-    if (before && before.shape === shape && before.selected === isSelected && before.lifted === lifted && before.draggable === draggable && before.layer === layer) {
+    const section = shape.type === CARD && shape.props.section;
+    const layer = section ? (layers[shape.props.card] ?? 0) : SECTION_LAYERS;
+    const outset = section ? (outsets[shape.props.card] ?? 0) : 0;
+    if (before && before.shape === shape && before.selected === isSelected && before.lifted === lifted && before.draggable === draggable && before.layer === layer && before.outset === outset) {
       out.push(before.node);
       continue;
     }
@@ -91,8 +95,9 @@ const nodes = computed("nodes", () => {
       selected: isSelected,
       draggable,
       zIndex: lifted ? 1000 : layer,
+      ...(outset ? { style: { "--frame-outset": `${outset}px` } as CSSProperties } : {}),
     };
-    kept.set(shape.id, { shape, selected: isSelected, lifted, draggable, layer, node });
+    kept.set(shape.id, { shape, selected: isSelected, lifted, draggable, layer, outset, node });
     out.push(node);
   }
   return out;
