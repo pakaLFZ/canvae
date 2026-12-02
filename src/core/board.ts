@@ -54,8 +54,11 @@ export type BoardFile = z.infer<typeof boardFile>;
 export const arrow = z.object({ from: id, to: id, label: z.string().optional() }).strict();
 export type Arrow = z.infer<typeof arrow>;
 
-/** A group: cards that are selected and moved together, as grouped objects in a slide editor. A card is in at most one group and a group holds at least two cards. */
-export const group = z.object({ cards: z.array(id).min(2), title: z.string().optional() }).strict();
+/** A group: cards and groups that are selected and moved together, as grouped objects in a slide editor; groups nest (src/core/groups.ts). A card or a group is a member of at most one group, and a group holds at least two members: its `cards` and its `groups`. */
+export const group = z
+  .object({ cards: z.array(id).default([]), groups: z.array(id).optional(), title: z.string().optional() })
+  .strict()
+  .refine((g) => g.cards.length + (g.groups?.length ?? 0) >= 2, { message: "a group holds at least two members (cards and groups)" });
 export type Group = z.infer<typeof group>;
 
 /** A thread: one column of a page, a topic or a subtopic. Its items run down the page in this order: a group id, or the id of a card in no group (a group of one). */
@@ -269,7 +272,7 @@ export const footprint = (card: Pick<CardFile, "h" | "collapsed">) => (card.coll
 
 
 
-/** The name of the group a card is in, if any. */
+/** The name of the group a card is in directly (the innermost), if any. */
 export function groupOf(page: Pick<PageFile, "groups">, cardId: string): string | undefined {
   for (const [name, members] of Object.entries(page.groups ?? {})) if (members.cards.includes(cardId)) return name;
   return undefined;

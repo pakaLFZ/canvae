@@ -79,6 +79,13 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula paper add <id> --cite <DOI | arXiv:.. | pmid:.. | isbn:.. | pb:<paperbank id> | BibTeX key> [--collapsed]
   tabula section add <id> --title T --x X --y Y --w W --h H   a titled region behind cards; moving it moves them
                                                its group number stands in front of its title (page order, then top to bottom, left to right)
+  tabula section add <id> --title T --in <section> [--x X --y Y --w W --h H]   a section nested in another: it must lie wholly
+                                               inside it; without a box it takes the outer's width, below the outer's cards
+                                               (a section whose box lies wholly inside another's is nested, however it was made);
+                                               nested sections number within their parent (2.1, 2.2), move with it, and a card
+                                               that grows pushes only the cards of its innermost section, which grows its parent
+  tabula section set <id> [--x --y --w --h | --span N]   a section's width is any whole number of columns (--span 22 is 2616
+                                               wide), not only the standard spans
   tabula card rm <id> [--page P]               any card; it goes to the trash
   tabula card restore <id> [--page P]          bring the last trashed card of that id back
   tabula trash | trash restore <name>          what is in the trash, and bring one back
@@ -104,8 +111,10 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula stack set <name> <a,b,c> [--gap G] | stack rm <name>   a column of cards, kept in line as they grow
   tabula arrange <a,b,c> [--columns N]         deal cards into N columns, each card into the shortest
   tabula arrow add <from> <to> [--title label] | arrow rm <id>
-  tabula group add <id> <a,b,c> [--title T]    cards that select and move together, as grouped objects in a slide editor
-  tabula group rm <id>                         ungroup: the group goes, its cards stay
+  tabula group add <id> <a,b,c> [--title T]    cards (and groups) that select and move together, as grouped objects in a slide
+                                               editor; a member that names a group nests it: group add outer inner,c
+  tabula group rm <id>                         ungroup one level: the group goes, its cards and inner groups go to the group
+                                               that held it (or stand alone)
   tabula group move <id> --x X --y Y           every member moves by the same offset, the group's top-left corner landing on X, Y
   tabula group add <id> <a,b,c> --thread T [--after ITEM]   put the new group in thread T, after that group or card (else last)
   tabula group move <id> --thread T [--after ITEM]          move a group to another thread, or within its thread
@@ -208,6 +217,8 @@ const OPTIONS = {
   trigger: { type: "boolean" },
   "column-widths": { type: "string" },
   "no-column-widths": { type: "boolean" },
+  in: { type: "string" },
+  span: { type: "string" },
 } as const;
 
 type Values = ReturnType<typeof parse>["values"];
@@ -359,6 +370,9 @@ function cardFields(values: Values): Record<string, unknown> {
   if (values.title !== undefined) fields.title = values.title;
   if (values.link !== undefined) fields.link = values.link || null;
   if (values.below !== undefined) fields.below = values.below;
+  if (values.in !== undefined) fields.in = values.in;
+  const span = numberOf(values.span, "span");
+  if (span !== undefined) fields.span = span;
   if (values["right-of"] !== undefined) fields.rightOf = values["right-of"];
   if (values.stack !== undefined) fields.stack = values.stack || null;
   const gap = numberOf(values.gap, "gap");
@@ -786,7 +800,7 @@ async function main(argv: string[]): Promise<void> {
     }
     if (verb === "section") {
       need(fields.title, "--title", `tabula section add ${id} --title <title> --x X --y Y --w W --h H`);
-      for (const key of ["x", "y", "w", "h"]) need(fields[key], `--${key}`, `tabula section add ${id} --title <title> --x X --y Y --w W --h H`);
+      if (fields.in === undefined) for (const key of ["x", "y", "w", "h"]) if (!(key === "w" && fields.span !== undefined)) need(fields[key], `--${key}`, `tabula section add ${id} --title <title> --x X --y Y --w W --h H, or --in <section> [--x X --y Y --w W --h H]`);
       return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, section: true, fixed: true, ...fields }));
     }
     need(fields.cite, "--cite", `tabula paper add ${id} --cite <DOI | arXiv:... | pmid:... | isbn:... | pb:<paperbank id> | BibTeX key>`);

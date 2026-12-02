@@ -29,8 +29,8 @@ import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid
 import { cameraGestures, cullCards, placeLayer } from "./camera";
 import { canEdit, CardView, findCard, gridFor } from "./CardShape";
 import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
-import { enterGroup, groupsOn } from "./groups";
-import { board, cardKey, enteredGroup, groupOfCard, openPopouts, READ_ONLY, saveCard, shapeIdOf, viewOnly } from "./model";
+import { enterGroup, groupFrames, unitOfCard } from "./groups";
+import { board, cardKey, enteredGroup, openPopouts, READ_ONLY, saveCard, shapeIdOf, viewOnly } from "./model";
 import { ThreadView } from "./ThreadShape";
 import { pushUndo, together, type Step } from "./undo";
 
@@ -88,15 +88,12 @@ const nodes = computed("nodes", () => {
 /** Whether the press now under way reached a card's own shell, so the card may be selected and dragged; a press an element inside the card took for itself never does. */
 let pressReachedShell = false;
 
-/** The members of the group a card is in (unless the user has entered it), else the card alone. */
+/** The cards a click on a card selects: its outermost group, or the member of the entered group that holds it, or the card alone (groups.ts). */
 function unitOf(shape: Shape): ShapeId[] {
   if (shape.type !== CARD) return [shape.id];
   const { page, card } = shape.props;
-  const name = groupOfCard(page, card);
-  const entered = enteredGroup.get();
-  if (!name || (entered?.page === page && entered.id === name)) return [shape.id];
   const ids: ShapeId[] = [];
-  for (const member of groupsOn(page)[name]?.cards ?? []) ids.push(shapeIdOf(page, member));
+  for (const member of unitOfCard(page, card).cards) ids.push(shapeIdOf(page, member));
   return ids;
 }
 
@@ -356,6 +353,53 @@ function Arrows() {
   );
 }
 
+/** How far a group's frame stands outside its cards, and how much further each level of groups inside it pushes it out. */
+const FRAME_PAD = 6;
+const FRAME_STEP = 8;
+
+/** The frames of the selected groups (with the groups nested in them) and of the entered group and those around it, dashed; each stands further out the more levels it holds, and shows its title when it has one. */
+function GroupFrames() {
+  const frames = useValue(
+    "group frames",
+    () => {
+      const page = editor.getCurrentPageId().slice("page:".length);
+      const selected: string[] = [];
+      for (const shape of editor.getSelectedShapes()) if (shape.type === CARD) selected.push(shape.props.card);
+      if (!selected.length && !enteredGroup.get()) return [];
+      board.get();
+      const drawn: { name: string; title?: string; entered: boolean; box: Box }[] = [];
+      for (const frame of groupFrames(page, selected)) {
+        const boxes: Box[] = [];
+        for (const card of frame.cards) {
+          const bounds = editor.getShapePageBounds(shapeIdOf(page, card));
+          if (bounds) boxes.push(bounds);
+        }
+        const union = Box.union(boxes);
+        if (!union) continue;
+        const pad = FRAME_PAD + FRAME_STEP * frame.depth;
+        drawn.push({ name: frame.name, title: frame.title, entered: frame.entered, box: new Box(union.x - pad, union.y - pad, union.w + 2 * pad, union.h + 2 * pad) });
+      }
+      return drawn;
+    },
+    [],
+  );
+  if (!frames.length) return null;
+  return (
+    <svg className="group-frames" aria-hidden="true">
+      {frames.map((frame) => (
+        <g key={frame.name} className={frame.entered ? "group-frame entered" : "group-frame"}>
+          <rect x={frame.box.x} y={frame.box.y} width={frame.box.w} height={frame.box.h} />
+          {frame.title ? (
+            <text x={frame.box.x + 2} y={frame.box.y - 4}>
+              {frame.title}
+            </text>
+          ) : null}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function SnapGuides() {
   const lines = useValue(snapLines);
   if (!lines.length) return null;
@@ -580,6 +624,7 @@ export function Board({ shot, children }: { shot: boolean; children?: ReactNode 
         <FollowViewport />
         <ViewportPortal>
           <Arrows />
+          <GroupFrames />
           <SnapGuides />
         </ViewportPortal>
       </ReactFlow>

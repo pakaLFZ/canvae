@@ -132,13 +132,13 @@ function listen(): () => void {
     const event = JSON.parse(message.data) as Record<string, any>;
     if (event.type === "board") reload();
     if (event.type === "card-state") cardStates.set({ ...cardStates.get(), [cardKey(event.page, event.card)]: event.state });
-    if (event.type === "card" && event.from !== TAB) {
+    if (event.type === "card") {
       const current = board.get();
       if (current) {
         const pages = current.pages.map((p) => (p.id === event.page ? { ...p, cards: p.cards.map((c) => (c.id === event.card.id ? event.card : c)) } : p));
         board.set({ ...current, pages });
       }
-      placeCard(event.card);
+      if (event.from !== TAB) placeCard(event.card);
     }
     if (event.type === "variable" && event.from !== TAB) setValue(event.page, event.name, event.variable.value);
     if (event.type === "comment") void loadComments();

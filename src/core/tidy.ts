@@ -1,6 +1,7 @@
 /**
  * The layout problems `tabula check` reports for one page, from the cards' boxes alone: overlaps (an agent's are
- * defects; the user's are listed and left alone), a card that crosses a section it does not belong to, edges that
+ * defects; the user's are listed and left alone), a card or a section that crosses a section it does not belong to (a
+ * section wholly inside another is nested, not crossing), edges that
  * nearly line up, uneven gaps between neighbours, boxes off the grid or of a non-standard span, and a page past the
  * screen (one line for the page, not one per card).
  */
@@ -58,6 +59,10 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
     for (const section of sections)
       if (meet(card, section) && !within(card, section))
         problems.push({ kind: "crosses-section", card: card.id, message: `${card.id} lies partly inside section ${section.id}`, fix: `move it wholly inside or wholly outside: tabula card set ${card.id} --x X --y Y --page ${page}, or tabula space --at ${section.id} --right N --page ${page}` });
+  for (const inner of sections)
+    for (const outer of sections)
+      if (inner.id !== outer.id && meet(inner, outer) && !within(inner, outer) && !within(outer, inner) && (inner.w * inner.h < outer.w * outer.h || (inner.w * inner.h === outer.w * outer.h && inner.id > outer.id)))
+        problems.push({ kind: "crosses-section", card: inner.id, message: `section ${inner.id} lies partly inside section ${outer.id}`, fix: `nest it wholly inside or move it wholly outside: tabula section set ${inner.id} --x X --y Y --w W --h H --page ${page}, or tabula section set ${outer.id} --w W --h H --page ${page}` });
   const free = plain.filter((c) => !c.owner);
   for (let i = 0; i < free.length; i++)
     for (let j = i + 1; j < free.length; j++) {
@@ -96,7 +101,7 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
         const snapped = snapBox(grid, card, "any");
         problems.push({ kind: "off-grid", card: card.id, message: `${card.id} at ${card.x},${card.y} ${card.w}x${card.h} is off the grid`, fix: `tabula card set ${card.id} --x ${snapped.x} --y ${snapped.y} --w ${snapped.w} --h ${snapped.h} --page ${page}` });
       }
-      if (!isStandardWidth(grid, card.w))
+      if (!card.section && !isStandardWidth(grid, card.w))
         problems.push({ kind: "span", card: card.id, message: `${card.id} is ${card.w} wide, not a standard span`, fix: `tabula card set ${card.id} --w ${spanWidth(grid, standardSpan(grid, card.w))} --page ${page}` });
     }
   return problems;

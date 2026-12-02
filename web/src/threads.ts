@@ -10,7 +10,8 @@
 import { itemCards, layoutThreads, slotAt, slotOf, threadIndexAt, withItemAt, withThreadAt, type Box, type ThreadLayout } from "../../src/core/layout";
 import { THREAD, type CardShape, type Editor, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
 import { selectedCards } from "./groups";
-import { board, groupOfCard, moveItem, moveThread, shapeIdOf, threadIdOf, type Page, type Thread } from "./model";
+import { topOf } from "../../src/core/groups";
+import { board, moveItem, moveThread, shapeIdOf, threadIdOf, type Page, type Thread } from "./model";
 import { pushUndo } from "./undo";
 
 type Drag = { kind: "item"; page: string; item: string; cards: string[] } | { kind: "thread"; page: string; thread: string };
@@ -24,14 +25,14 @@ function boxesOf(page: Page): Record<string, Box> {
   return boxes;
 }
 
-/** The item the selection is, whole, on a threaded page: a group with every member selected, or a lone card in no group. Null otherwise. */
+/** The item the selection is, whole, on a threaded page: a top-level group with every card of it selected (its nested groups' included), or a lone card in no group. Null otherwise. */
 export function selectedItem(editor: Editor): { page: string; item: string; cards: string[] } | null {
   const cards = selectedCards(editor);
   if (!cards.length || cards.length !== editor.getSelectedShapes().length) return null;
   const page = pageData(cards[0]!.props.page);
   if (!page?.threads?.length) return null;
   const items = new Set<string>();
-  for (const card of cards) items.add(groupOfCard(page.id, card.props.card) ?? card.props.card);
+  for (const card of cards) items.add(topOf(page.groups ?? {}, card.props.card));
   if (items.size !== 1) return null;
   const item = [...items][0]!;
   const members = itemCards(page.groups ?? {}, item, boxesOf(page));

@@ -102,6 +102,11 @@ button { font: inherit; color: inherit; }
 .board-arrows marker path { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .board-arrows text { font-size: 12px; fill: var(--ink-muted); text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; stroke-linejoin: round; }
 .snap-guides line { stroke: #0a84ff; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+/* Group frames: a selected group (and the groups nested in it) is outlined, the entered group and those around it dashed; each level of nesting stands further out, as Figma outlines a group and its parent. */
+.group-frames { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.group-frame rect { fill: none; stroke: #0a84ff; stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: 0.75; }
+.group-frame.entered rect { stroke-dasharray: 4 3; opacity: 0.6; }
+.group-frame text { font-size: 11px; fill: #0a84ff; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; stroke-linejoin: round; }
 /* The board takes every touch itself (camera.ts pans and zooms on two fingers), and while the camera moves nothing on it is hit-tested, as in tldraw: cards sliding under a still pointer wake no hover. */
 .board-canvas { touch-action: none; }
 .board-moving .board-flow { pointer-events: none; }

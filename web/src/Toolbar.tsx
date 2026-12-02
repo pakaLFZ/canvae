@@ -12,7 +12,7 @@ import { drawMenu, DrawTools } from "./Draw";
 import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
 import { groupsOn, groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
-import { addArrow, addTextCard, arrangeCards, board, copyText, deleteCard, READ_ONLY, restoreCard, saveGroup, say, searching, stackCards, TOKEN, tool, type Tool } from "./model";
+import { addArrow, addTextCard, arrangeCards, board, copyText, deleteCard, READ_ONLY, replaceGroups, restoreCard, say, searching, stackCards, TOKEN, tool, type Tool } from "./model";
 import { goTo } from "./navigate";
 import { pushUndo, redo, undo } from "./undo";
 
@@ -64,8 +64,9 @@ function removeSelected(editor: Editor): void {
   const page = cards[0]!.props.page;
   const gone = new Set<string>();
   for (const card of cards) gone.add(card.props.card);
-  const affected: [string, { cards: string[]; title?: string }][] = [];
-  for (const [name, group] of Object.entries(groupsOn(page))) if (group.cards.some((id) => gone.has(id))) affected.push([name, group]);
+  const groupsBefore = groupsOn(page);
+  let affected = false;
+  for (const group of Object.values(groupsBefore)) if (group.cards.some((id) => gone.has(id))) affected = true;
   editor.selectNone();
   const removeAll = () => Promise.all(cards.map((card) => deleteCard(card.props.page, card.props.card)));
   let removal = removeAll();
@@ -74,7 +75,7 @@ function removeSelected(editor: Editor): void {
       void removal
         .then((answers) => Promise.all(answers.map((answer) => restoreCard(answer.kept))))
         .then(async () => {
-          for (const [name, group] of affected) await saveGroup(page, name, group.cards, group.title);
+          if (affected) await replaceGroups(page, groupsBefore);
         }),
     redo: () => (removal = removal.then(() => removeAll())),
   });

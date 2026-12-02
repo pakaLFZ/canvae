@@ -9,6 +9,7 @@
  * and react-grid-layout (live push-aside while an item is dragged, https://github.com/react-grid-layout/react-grid-layout).
  */
 import type { Group, Thread } from "./board.js";
+import { cardsIn, membersOf, topGroups, topOf } from "./groups.js";
 
 export const THREAD_GAP = 48;
 export const GROUP_GAP = 24;
@@ -29,10 +30,10 @@ export interface ThreadLayout {
   frames: Record<string, Box>;
 }
 
-/** The cards of an item that are on the page: the group's members, or the card itself. */
+/** The cards of an item that are on the page: every card of the group, its nested groups' included, or the card itself. */
 export function itemCards(groups: Record<string, Group>, item: string, boxes: Record<string, Box>): string[] {
   const found: string[] = [];
-  for (const id of groups[item]?.cards ?? [item]) if (boxes[id]) found.push(id);
+  for (const id of groups[item] ? cardsIn(groups, item) : [item]) if (boxes[id]) found.push(id);
   return found;
 }
 
@@ -126,8 +127,10 @@ export function slotOf(threads: Thread[], item: string): { thread: number; index
 }
 
 /**
- * The threads kept honest: an item that names no group and no free card goes; a card in a group is never an item of its
- * own; a group or card that no thread lists is adopted at the foot of the last thread (cards in the order given).
+ * The threads kept honest: an item is a top-level group (one no group holds) or a card in no group. A group nested in
+ * another stands for its outermost group; an item that names no group and no free card goes; a card in a group is never
+ * an item of its own; a top-level group or card that no thread lists is adopted at the foot of the last thread (cards in
+ * the order given).
  */
 export function normaliseThreads(threads: Thread[], groups: Record<string, Group>, cards: string[], sections: Set<string>): Thread[] {
   const inGroup = new Set<string>();
@@ -138,7 +141,8 @@ export function normaliseThreads(threads: Thread[], groups: Record<string, Group
   const next: Thread[] = [];
   for (const thread of threads) {
     const items: string[] = [];
-    for (const item of thread.groups) {
+    for (const listed of thread.groups) {
+      const item = groups[listed] ? topOf(groups, listed) : listed;
       if (seen.has(item) || !(groups[item] || free.has(item))) continue;
       seen.add(item);
       items.push(item);
@@ -147,36 +151,30 @@ export function normaliseThreads(threads: Thread[], groups: Record<string, Group
   }
   const last = next[next.length - 1];
   if (!last) return next;
-  for (const name of Object.keys(groups)) if (!seen.has(name)) last.groups.push(name);
+  for (const name of topGroups(groups)) if (!seen.has(name)) last.groups.push(name);
   for (const id of cards) if (free.has(id) && !seen.has(id)) last.groups.push(id);
   return next;
 }
 
-/** The threads after the page's groups changed: a dissolved group's place goes to its cards, and a new group takes the place of its first card. */
+/** The threads after the page's groups changed: a dissolved group's place goes to its members, and a card or group that is now inside a group gives its place to its outermost group (so a new group takes the place of its first member). */
 export function reflowThreads(threads: Thread[], before: Record<string, Group>, after: Record<string, Group>): Thread[] {
+  const expand = (item: string, depth = 0): string[] => {
+    if (after[item] || !before[item] || depth > 64) return [topOf(after, item)];
+    const found: string[] = [];
+    for (const member of membersOf(before[item]!)) found.push(...expand(member, depth + 1));
+    return found;
+  };
+  const seen = new Set<string>();
   const next: Thread[] = [];
   for (const thread of threads) {
     const items: string[] = [];
-    for (const item of thread.groups) {
-      if (before[item] && !after[item]) items.push(...before[item]!.cards);
-      else items.push(item);
-    }
-    next.push({ ...thread, groups: items });
-  }
-  for (const [name, group] of Object.entries(after)) {
-    if (next.some((t) => t.groups.includes(name))) continue;
-    let placed = false;
-    for (const thread of next) {
-      const items: string[] = [];
-      for (const item of thread.groups) {
-        if (!group.cards.includes(item)) items.push(item);
-        else if (!placed) {
-          items.push(name);
-          placed = true;
-        }
+    for (const item of thread.groups)
+      for (const unit of expand(item)) {
+        if (seen.has(unit)) continue;
+        seen.add(unit);
+        items.push(unit);
       }
-      thread.groups = items;
-    }
+    next.push({ ...thread, groups: items });
   }
   return next;
 }

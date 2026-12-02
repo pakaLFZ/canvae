@@ -13,9 +13,11 @@ import MiniSearch from "minisearch";
 import ogs from "open-graph-scraper";
 import { columnAt, columnX, DEFAULT_GRID, freeCell, meet, migrateBoxes, pitch, spaceBand, spanOf, spanWidth, standardSpan, toRow, upToRow, type Box, type Grid, type SpaceAt } from "../core/grid.js";
 import { HEADER_SPACE, layoutThreads, normaliseThreads, type ThreadLayout } from "../core/layout.js";
-import { groupNumbers } from "../core/numbers.js";
+import { groupNumbers, numberLabel } from "../core/numbers.js";
+import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
+import { innermostSection, sectionParents } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
-import { citationsIn, fillValues, footprint, groupOf, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
+import { citationsIn, fillValues, footprint, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
 import { queueOrder, USER } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
@@ -201,12 +203,20 @@ export class BoardApp {
     return this.store.board.grid;
   }
 
-  /** The given x, y, w and h of `fields` on the grid; an agent's width becomes the nearest standard span, a user's the nearest whole span. */
-  private snapFields(fields: Record<string, unknown>, user: boolean): void {
+  /**
+   * The given x, y, w and h of `fields` on the grid; an agent's width becomes the nearest standard span, a user's (and a section's, which may frame wider content) the nearest whole span. `span` sets the width to that many whole columns, any number of them.
+   */
+  private snapFields(fields: Record<string, unknown>, user: boolean, section = false): void {
     const grid = this.grid();
+    const span = fields.span;
+    delete fields.span;
+    if (span !== undefined) {
+      if (typeof span !== "number" || !Number.isInteger(span) || span < 1) throw new Refused(`--span is a whole number of columns, 1 or more; got ${String(span)}`, "tabula section set <id> --span 22");
+      fields.w = spanWidth(grid ?? DEFAULT_GRID, span);
+    }
     if (!grid) return;
     if (typeof fields.x === "number") fields.x = columnX(grid, columnAt(grid, fields.x));
-    if (typeof fields.w === "number") fields.w = spanWidth(grid, user ? spanOf(grid, fields.w) : standardSpan(grid, fields.w));
+    if (typeof fields.w === "number") fields.w = spanWidth(grid, user || section || span !== undefined ? spanOf(grid, fields.w) : standardSpan(grid, fields.w));
     if (typeof fields.y === "number") fields.y = toRow(grid, fields.y);
     if (typeof fields.h === "number") fields.h = Math.max(grid.row, toRow(grid, fields.h));
   }
@@ -228,6 +238,24 @@ export class BoardApp {
     }
   }
 
+  /** Refuse a card placed `in` a section (`--in`, `"in"` in a plan) whose box would not lie wholly inside it; the field is a placement, never stored. */
+  private refuseOutside(pageId: string, id: string, fields: Record<string, unknown>): void {
+    const within = fields.in;
+    delete fields.in;
+    if (typeof within !== "string") return;
+    const holder = this.store.card(pageId, within);
+    const box = { x: fields.x as number, y: fields.y as number, w: fields.w as number, h: fields.h as number };
+    if (box.x >= holder.x && box.y >= holder.y && box.x + box.w <= holder.x + holder.w && box.y + box.h <= holder.y + holder.h) return;
+    const grid = this.grid() ?? DEFAULT_GRID;
+    const grow: string[] = [];
+    if (box.x + box.w > holder.x + holder.w) grow.push(`--w ${spanWidth(grid, spanOf(grid, box.x + box.w - holder.x + grid.gutter))}`);
+    if (box.y + box.h > holder.y + holder.h) grow.push(`--h ${upToRow(grid, box.y + box.h + grid.row - holder.y)}`);
+    throw new Refused(
+      `${id} at ${box.x},${box.y} ${box.w}x${box.h} would not lie wholly inside section ${within} (${holder.x},${holder.y} ${holder.w}x${holder.h})`,
+      grow.length && box.x >= holder.x && box.y >= holder.y ? `give a box inside it, or make the section larger first: tabula section set ${within} ${grow.join(" ")} --page ${pageId}` : `give a box inside it: x from ${holder.x}, y from ${holder.y}, at most ${holder.w}x${holder.h}`,
+    );
+  }
+
   /** The `tabula space` command that clears a box of the cards in its way, when they all lie below its top or right of its left edge. */
   private roomCommand(pageId: string, box: Box, hits: Card[]): string | null {
     const grid = this.grid() ?? DEFAULT_GRID;
@@ -238,10 +266,10 @@ export class BoardApp {
     return null;
   }
 
-  /** The cards a moved section carries: those wholly inside it before the move. */
+  /** What a moved section carries: every card and every section wholly inside it before the move (nested sections with their cards). */
   private carried(pageId: string, section: Card): Card[] {
     const found: Card[] = [];
-    for (const other of this.store.cardsOf(pageId)) if (other.id !== section.id && !other.section && inside(other, section)) found.push(other);
+    for (const other of this.store.cardsOf(pageId)) if (other.id !== section.id && inside(other, section) && (!other.section || !inside(section, other) || other.w * other.h < section.w * section.h)) found.push(other);
     return found;
   }
 
@@ -318,8 +346,20 @@ export class BoardApp {
 
   /** Fill in a new card's place from `below`, `rightOf` or `stack`, else below every card of the page. */
   private place(pageId: string, fields: Record<string, unknown>, cards: Card[] = this.store.cardsOf(pageId)): Record<string, unknown> {
-    const { below, rightOf, gap, ...rest } = fields as { below?: string; rightOf?: string; gap?: number } & Record<string, unknown>;
+    const { below, rightOf, gap, in: within, ...rest } = fields as { below?: string; rightOf?: string; gap?: number; in?: string } & Record<string, unknown>;
     const placed = { ...rest };
+    if (typeof within === "string") {
+      const holder = cards.find((c) => c.id === within) ?? this.store.card(pageId, within);
+      if (!holder.section) throw new Refused(`${within} is not a section, so nothing can be placed in it`, "tabula outline  # lists the sections");
+      const grid = this.grid() ?? DEFAULT_GRID;
+      let bottom = holder.y + 32;
+      for (const other of cards) if (other.id !== holder.id && other.id !== rest.id && inside(other, holder)) bottom = Math.max(bottom, other.y + footprint(other) + grid.gutter);
+      placed.x ??= holder.x;
+      placed.y ??= upToRow(grid, bottom);
+      placed.w ??= holder.w;
+      placed.h ??= Math.max(grid.row * 5, holder.y + holder.h - (placed.y as number) - grid.row);
+      placed.in = within;
+    }
     if (typeof rest.button === "string") Object.assign(placed, { w: rest.w ?? 180, h: rest.h ?? 44, fixed: rest.fixed ?? true });
     if (typeof rest.text === "string") placed.h ??= 40;
     if (typeof rest.cite === "string") Object.assign(placed, { w: rest.w ?? 420, h: rest.h ?? 120 });
@@ -374,13 +414,13 @@ export class BoardApp {
     return !!this.store.page(card.page).threads?.length && !card.section;
   }
 
-  /** The cards that move together inside a thread: a card's group, or the card alone. */
+  /** The cards that move together inside a thread: every card of a card's outermost group, or the card alone. */
   private itemScope(card: Card): Card[] {
     const page = this.store.page(card.page);
-    const name = groupOf(page, card.id);
-    if (!name) return [card];
+    const top = topOf(page.groups ?? {}, card.id);
+    if (top === card.id) return [card];
     const members: Card[] = [];
-    for (const id of page.groups![name]!.cards) members.push(this.store.card(card.page, id));
+    for (const id of cardsIn(page.groups!, top)) members.push(this.store.card(card.page, id));
     return members;
   }
 
@@ -448,12 +488,22 @@ export class BoardApp {
     return { moving, shift };
   }
 
-  /** The innermost section holding a box, leaving out the ids in `skip`. */
-  private sectionOf(cards: Card[], box: Box, skip: Set<string>): Card | null {
-    let found: Card | null = null;
-    for (const card of cards)
-      if (card.section && !skip.has(card.id) && inside({ ...box, collapsed: false } as Card, card) && (!found || card.w * card.h < found.w * found.h)) found = card;
-    return found;
+  /** The innermost section holding a box, leaving out the ids in `skip`; with `self`, the box is that section and its parent is found. */
+  private sectionOf(cards: Card[], box: Box, skip: Set<string>, self?: string): Card | null {
+    const sections = cards.filter((c) => c.section && !skip.has(c.id));
+    return innermostSection(box, sections, self);
+  }
+
+  /** The direct members of a section: the cards whose innermost section it is, and the sections it is the parent of (each moving with what it holds). */
+  private sectionMembers(cards: Card[], section: Card, skip: Set<string>): Card[] {
+    const sections = cards.filter((c) => c.section);
+    const members: Card[] = [];
+    for (const card of cards) {
+      if (card.id === section.id || skip.has(card.id)) continue;
+      const holder = card.section ? innermostSection(card, sections, card.id) : innermostSection(boxOf(card), sections);
+      if (holder?.id === section.id) members.push(card);
+    }
+    return members;
   }
 
   /**
@@ -468,9 +518,9 @@ export class BoardApp {
     const cards = this.store.cardsOf(pageId).filter((c) => c.id !== box.id);
     const before: Box = { x: box.x, y: box.y, w: box.w, h: bottomBefore - box.y };
     const after: Box = { x: box.x, y: box.y, w: box.w, h: bottomBefore - box.y + delta };
-    const section = this.sectionOf(cards, before, skip);
+    const section = this.sectionOf(cards, before, skip, box.section ? box.id : undefined);
     if (section) {
-      const members = cards.filter((c) => !c.section && !skip.has(c.id) && inside(c, section));
+      const members = this.sectionMembers(cards, section, skip);
       const plan = this.pushPlan(box, bottomBefore, delta, members);
       let lowest = after.y + after.h;
       let lowestBefore = bottomBefore;
@@ -482,13 +532,25 @@ export class BoardApp {
       const grow = Math.max(0, lowest + pad - (section.y + section.h));
       const changed: Card[] = [];
       if (grow > 0) {
-        const grown = { x: section.x, y: section.y, w: section.w, h: section.h + grow };
-        let blocked = false;
-        for (const other of cards) if (other.id !== section.id && !skip.has(other.id) && !inside(other, section) && !(other.section && inside(section, other)) && meet(grown, boxOf(other)) && !meet(section, boxOf(other))) blocked = true;
-        if (blocked && refuse) return null;
-        if (!blocked) changed.push(this.store.updateCard(pageId, section.id, { h: section.h + grow }));
+        const parent = this.sectionOf(cards, section, skip, section.id);
+        if (parent) {
+          const outer = this.reflowBox(pageId, { ...section, h: section.h + grow }, section.y + section.h, grow, new Set([...skip, box.id, ...plan.moving.map((c) => c.id)]), refuse);
+          if (outer === null && refuse) return null;
+          if (outer !== null) changed.push(...outer, this.store.updateCard(pageId, section.id, { h: section.h + grow }));
+        } else {
+          const grown = { x: section.x, y: section.y, w: section.w, h: section.h + grow };
+          let blocked = false;
+          for (const other of cards) if (other.id !== section.id && !skip.has(other.id) && !inside(other, section) && !(other.section && inside(section, other)) && meet(grown, boxOf(other)) && !meet(section, boxOf(other))) blocked = true;
+          if (blocked && refuse) return null;
+          if (!blocked) changed.push(this.store.updateCard(pageId, section.id, { h: section.h + grow }));
+        }
       }
-      if (plan.shift !== 0) for (const card of plan.moving) changed.push(this.store.updateCard(pageId, card.id, { y: card.y + plan.shift }));
+      if (plan.shift !== 0)
+        for (const card of plan.moving) {
+          const carried = card.section ? this.carried(pageId, card) : [];
+          changed.push(this.store.updateCard(pageId, card.id, { y: card.y + plan.shift }));
+          for (const inner of carried) changed.push(this.store.updateCard(pageId, inner.id, { y: inner.y + plan.shift }));
+        }
       return changed;
     }
     if (this.grid()) {
@@ -566,9 +628,7 @@ export class BoardApp {
     if (card.section) {
       const dx = card.x - before.x;
       const dy = card.y - before.y;
-      if (dx || dy)
-        for (const other of this.store.cardsOf(card.page))
-          if (other.id !== card.id && !other.section && inside(other, before)) changed.push(this.store.updateCard(card.page, other.id, { x: other.x + dx, y: other.y + dy }));
+      if (dx || dy) for (const other of this.carried(card.page, before)) changed.push(this.store.updateCard(card.page, other.id, { x: other.x + dx, y: other.y + dy }));
       return changed;
     }
     if (!card.stack) return changed;
@@ -601,9 +661,10 @@ export class BoardApp {
       for (const member of members) taken.add(member.id);
       items.push(members);
     }
-    for (const group of Object.values(page.groups ?? {})) {
+    for (const name of topGroups(page.groups ?? {})) {
+      const inGroup = cardsIn(page.groups!, name);
       const members: Card[] = [];
-      for (const card of cards) if (group.cards.includes(card.id) && !taken.has(card.id)) members.push(card);
+      for (const card of cards) if (inGroup.includes(card.id) && !taken.has(card.id)) members.push(card);
       for (const member of members) taken.add(member.id);
       if (members.length) items.push(members);
     }
@@ -641,14 +702,14 @@ export class BoardApp {
 
   /** The item a card belongs to in a thread layout: its group, or the card itself. */
   private itemOf(card: Card): string {
-    return groupOf(this.store.page(card.page), card.id) ?? card.id;
+    return topOf(this.store.page(card.page).groups ?? {}, card.id);
   }
 
   /** Move every card of a group by the same offset, so the group's top-left corner lands on (x, y). */
   private moveGroup(pageId: string, name: string, x: number, y: number): Card[] {
     const group = this.store.page(pageId).groups?.[name];
     if (!group) throw new Refused(`page ${pageId} has no group ${name}`, "tabula outline  # lists the groups");
-    const members = group.cards.map((id) => this.store.card(pageId, id));
+    const members = cardsIn(this.store.page(pageId).groups!, name).map((id) => this.store.card(pageId, id));
     const dx = x - Math.min(...members.map((m) => m.x));
     const dy = y - Math.min(...members.map((m) => m.y));
     const moved: Card[] = [];
@@ -678,7 +739,8 @@ export class BoardApp {
     const fields = this.place(page, raw);
     const name = text(id, "id", "tabula card add <id> ...");
     const threaded = !!this.store.page(page).threads?.length;
-    if (!threaded) this.snapFields(fields, user);
+    if (!threaded) this.snapFields(fields, user, !!fields.section);
+    this.refuseOutside(page, name, fields);
     if (user) fields.placed = "user";
     this.checkCard({ ...(fields as unknown as Card), id: name, page });
     if (!user && !checked && !threaded && typeof fields.stack !== "string" && !fields.section)
@@ -695,6 +757,8 @@ export class BoardApp {
   private patchCard(page: string, id: string, body: Body, checked = false): { card: Card; moved: Card[] } {
     const { script, from, fit: _fit, ...patch } = body;
     const before = this.store.card(page, id);
+    if (patch.in !== undefined) throw new Refused(`--in places a new card; ${id} is already on page ${page}`, `move it inside the section with --x X --y Y: tabula card set ${id} --x X --y Y --page ${page}`);
+    if (this.laidOut(before)) delete patch.span;
     const user = byUser(from);
     const draggedOnThreads = user && this.laidOut(before) && ((typeof patch.x === "number" && patch.x !== before.x) || (typeof patch.y === "number" && patch.y !== before.y));
     if (draggedOnThreads) {
@@ -705,7 +769,7 @@ export class BoardApp {
       writeFileSync(before.source, patch.text);
       delete patch.text;
     }
-    if (!this.laidOut(before)) this.snapFields(patch, user);
+    if (!this.laidOut(before)) this.snapFields(patch, user, !!before.section);
     const boxChanged = (["x", "y", "w", "h"] as const).some((k) => typeof patch[k] === "number" && patch[k] !== before[k]);
     if (boxChanged) {
       if (user) patch.placed = "user";
@@ -776,8 +840,8 @@ export class BoardApp {
         const current = virtual.find((c) => c.id === id);
         if (current) {
           const patch: Record<string, unknown> = {};
-          for (const key of ["x", "y", "w", "h"]) if (typeof raw[key] === "number") patch[key] = raw[key];
-          this.snapFields(patch, false);
+          for (const key of ["x", "y", "w", "h", "span"]) if (raw[key] !== undefined) patch[key] = raw[key];
+          this.snapFields(patch, false, !!current.section);
           if (!Object.keys(patch).some((k) => patch[k] !== current[k as "x"])) continue;
           Object.assign(current, patch);
           if (raw.stack !== undefined) current.stack = typeof raw.stack === "string" ? raw.stack : undefined;
@@ -785,7 +849,7 @@ export class BoardApp {
         } else {
           const { id: _id, script: _script, ...rest } = raw;
           const fields = this.place(pageId, rest, virtual);
-          this.snapFields(fields, false);
+          this.snapFields(fields, false, !!fields.section);
           virtual.push({ ...(fields as unknown as Card), id, page: pageId, depends: [], bind: [] });
           touched.push(id);
         }
@@ -825,7 +889,7 @@ export class BoardApp {
         const id = text(raw.id, "card id", "every card in a plan has an id");
         listed.add(id);
         if (this.store.cards.get(pageId)!.has(id)) {
-          const { id: _id, below: _b, rightOf: _r, gap: _g, ...patch } = raw;
+          const { id: _id, below: _b, rightOf: _r, gap: _g, in: _in, ...patch } = raw;
           this.patchCard(pageId, id, patch, true);
           changed.push(`${pageId}/${id}`);
         } else {
@@ -845,11 +909,19 @@ export class BoardApp {
         this.store.updatePage(pageId, { arrows });
       }
       const listedGroups = new Set<string>();
+      const plannedGroups: { name: string; members: string[]; inner: string[]; title?: string }[] = [];
       for (const raw of Array.isArray(page.groups) ? (page.groups as Body[]) : []) {
-        const name = text(raw.id, "group id", "a group in a plan is {id, cards: [...], title?}");
-        const members = Array.isArray(raw.cards) ? raw.cards.map(String) : [];
+        const name = text(raw.id, "group id", "a group in a plan is {id, cards: [...], groups: [inner group ids], title?}");
+        const inner = Array.isArray(raw.groups) ? raw.groups.map(String) : [];
         listedGroups.add(name);
-        this.store.addGroup(pageId, name, members, typeof raw.title === "string" ? raw.title : undefined);
+        plannedGroups.push({ name, members: [...(Array.isArray(raw.cards) ? raw.cards.map(String) : []), ...inner], inner, ...(typeof raw.title === "string" ? { title: raw.title } : {}) });
+      }
+      const madeGroups = new Set<string>();
+      while (madeGroups.size < plannedGroups.length) {
+        const ready = plannedGroups.find((g) => !madeGroups.has(g.name) && g.inner.every((inner) => madeGroups.has(inner) || !listedGroups.has(inner)));
+        if (!ready) throw new Refused(`the groups of page ${pageId} hold one another in a circle: ${plannedGroups.filter((g) => !madeGroups.has(g.name)).map((g) => g.name).join(", ")}`, "a group in a plan lists only groups that do not hold it");
+        this.store.addGroup(pageId, ready.name, ready.members, ready.title);
+        madeGroups.add(ready.name);
       }
       if (Array.isArray(page.threads)) {
         const listedThreads: Thread[] = [];
@@ -862,7 +934,7 @@ export class BoardApp {
         this.store.setThreads(pageId, [...listedThreads, ...unlisted]);
       }
       if (plan.prune === true) {
-        for (const name of Object.keys(this.store.page(pageId).groups ?? {})) if (!listedGroups.has(name)) this.store.removeGroup(pageId, name);
+        for (const name of Object.keys(this.store.page(pageId).groups ?? {})) if (!listedGroups.has(name) && this.store.page(pageId).groups?.[name]) this.store.removeGroup(pageId, name);
         for (const card of this.store.cardsOf(pageId))
           if (!listed.has(card.id)) {
             this.runner.forget(card);
@@ -963,32 +1035,52 @@ export class BoardApp {
       const page = this.store.page(pageId);
       const variables = Object.entries(page.variables).map(([name, v]) => `${name}=${v.value}`);
       lines.push(`page ${pageId} "${page.title}"${variables.length ? `  variables ${variables.join(" ")}` : ""}`);
+      const groups = page.groups ?? {};
       const describe = (card: Card, indent: string) => {
         const kind = card.code !== undefined ? "code" : card.text !== undefined ? "text" : card.control ? "control" : card.embed ? "embed" : card.button ? "button" : card.section ? "section" : card.cite ? "paper" : "script";
         const state = runs(card) ? this.runner.state(card) : null;
         const status = state ? (state.running ? "running" : state.error ? "FAILED" : state.output ? "ok" : "waiting") : "";
-        const extras = [card.stack ? `stack ${card.stack}` : "", groupOf(page, card.id) ? `group ${groupOf(page, card.id)}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", status];
+        const chain = chainOf(groups, card.id);
+        const extras = [card.stack ? `stack ${card.stack}` : "", chain.length ? `group ${chain.join(" in ")}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", status];
         const label = (card.title || card.button || (card.source ? basename(card.source) : card.text?.split("\n")[0]) || card.cite || card.embed || "").slice(0, 60);
         const number = numbers[pageId]?.[card.id];
-        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${number}. ` : ""}${label}"`;
+        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${label}"`;
+      };
+      const groupLines = (name: string, indent: string, seen = new Set<string>()) => {
+        if (seen.has(name)) return;
+        seen.add(name);
+        const group = groups[name]!;
+        lines.push(`${indent}group ${name}: ${group.cards.join(", ")}${group.groups?.length ? `${group.cards.length ? "; " : ""}holds group ${group.groups.join(", group ")}` : ""}${group.title ? ` "${group.title}"` : ""}`);
+        for (const inner of group.groups ?? []) if (groups[inner]) groupLines(inner, `${indent}  `, seen);
       };
       const cards = this.store.cardsOf(pageId).sort((a, b) => a.y - b.y || a.x - b.x);
+      const sections = cards.filter((c) => c.section);
+      const parents = sectionParents(sections);
+      const holderOf = (card: Card): string | null => (card.section ? parents[card.id] ?? null : innermostSection(boxOf(card), sections)?.id ?? null);
+      const sectionTree = (holder: string | null, indent: string, pick: (card: Card) => boolean) => {
+        for (const card of cards) {
+          if (holderOf(card) !== holder || !(card.section || pick(card))) continue;
+          lines.push(describe(card, indent));
+          if (card.section) sectionTree(card.id, `${indent}  `, pick);
+        }
+      };
       const state = this.threadState(pageId);
       if (state) {
+        const itemLines = (item: string, indent: string) => {
+          const group = groups[item];
+          if (!group) return lines.push(describe(this.store.card(pageId, item), indent));
+          lines.push(`${indent}group ${item}${group.title ? ` "${group.title}"` : ""}`);
+          for (const id of group.cards) lines.push(describe(this.store.card(pageId, id), `${indent}  `));
+          for (const inner of group.groups ?? []) if (groups[inner]) itemLines(inner, `${indent}  `);
+        };
         for (const thread of state.threads) {
           lines.push(`  thread ${thread.id} "${thread.title}"`);
-          for (const item of thread.groups) {
-            const group = page.groups?.[item];
-            if (group) {
-              lines.push(`    group ${item}${group.title ? ` "${group.title}"` : ""}`);
-              for (const id of group.cards) lines.push(describe(this.store.card(pageId, id), "      "));
-            } else lines.push(describe(this.store.card(pageId, item), "    "));
-          }
+          for (const item of thread.groups) itemLines(item, "    ");
         }
-        for (const card of cards) if (card.section) lines.push(describe(card, "  "));
+        sectionTree(null, "  ", () => false);
       } else {
-        for (const card of cards) lines.push(describe(card, "  "));
-        for (const [id, members] of Object.entries(page.groups ?? {})) lines.push(`  group ${id}: ${members.cards.join(", ")}${members.title ? ` "${members.title}"` : ""}`);
+        sectionTree(null, "  ", () => true);
+        for (const name of topGroups(groups)) groupLines(name, "  ");
       }
       for (const [id, arrow] of Object.entries(page.arrows ?? {})) lines.push(`  arrow ${id}: ${arrow.from} -> ${arrow.to}${arrow.label ? ` "${arrow.label}"` : ""}`);
     }
@@ -1113,7 +1205,7 @@ export class BoardApp {
       return { columns: names.map((name) => ({ stack: name, cards: this.stackMembers(page!, name).map((c) => c.id) })) };
     });
     this.routes.on("POST", "/api/pages/([^/]+)/groups", ([page], body) => {
-      const cards = Array.isArray(body.cards) ? body.cards.map(String) : [];
+      const cards = [...(Array.isArray(body.cards) ? body.cards.map(String) : []), ...(Array.isArray(body.groups) ? body.groups.map(String) : [])];
       const taken = new Set(Object.keys(this.store.page(page!).groups ?? {}));
       let name = typeof body.id === "string" ? body.id : "";
       for (let n = 1; !name; n++) if (!taken.has(`group-${n}`)) name = `group-${n}`;
@@ -1144,7 +1236,7 @@ export class BoardApp {
         this.emit({ type: "board" });
         return { group: name, thread: body.thread };
       }
-      const members = this.store.page(page!).groups?.[name!]?.cards ?? [];
+      const members = cardsIn(this.store.page(page!).groups ?? {}, name!);
       if (members.length && this.laidOut(this.store.card(page!, members[0]!)))
         throw new Refused(`group ${name} is laid out by the threads of page ${page}, which own its place`, `tabula group move ${name} --thread <thread> [--after <group or card>] --page ${page}`);
       if (typeof body.x !== "number" || typeof body.y !== "number") throw new Refused("a group move gives the top-left corner as x and y", `tabula group move ${name} --x X --y Y`);

@@ -73,6 +73,8 @@ export interface Arrow {
 
 export interface Group {
   cards: string[];
+  /** The groups this group holds (groups nest; src/core/groups.ts). */
+  groups?: string[];
   title?: string;
 }
 
@@ -128,8 +130,8 @@ export function figureNumber(current: Board | null, page: string, id: string): n
   return null;
 }
 
-/** The group number of a section, written in front of its title: sections in page order, then top to bottom, left to right. */
-export function groupNumber(current: Board | null, page: string, id: string): number | null {
+/** The group number of a section, written in front of its title: sections in page order, then top to bottom, left to right; a section inside another is numbered within it (2.1). */
+export function groupNumber(current: Board | null, page: string, id: string): string | null {
   if (!current) return null;
   return groupNumbers(current.pages)[page]?.[id] ?? null;
 }
@@ -248,10 +250,10 @@ export const boardWheel = { at: 0 };
 /** The collapsed cards whose popout is open. */
 export const openPopouts = atom<string[]>("openPopouts", []);
 export const searching = atom<boolean>("searching", false);
-/** The group the user has entered by double-clicking one of its cards: its members are selected one at a time until Escape or a click outside. */
+/** The group the user has entered by double-clicking one of its cards: its members (cards and inner groups) are selected one at a time until Escape (one level out) or a click outside. */
 export const enteredGroup = atom<{ page: string; id: string } | null>("enteredGroup", null);
 
-/** The name of the group a card is in, if any. */
+/** The name of the group a card is in directly (the innermost), if any. */
 export function groupOfCard(page: string, card: string): string | undefined {
   const groups = board.get()?.pages.find((p) => p.id === page)?.groups ?? {};
   for (const [name, group] of Object.entries(groups)) if (group.cards.includes(card)) return name;

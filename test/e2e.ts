@@ -599,6 +599,42 @@ try {
   check("without --prune a plan leaves the groups it does not list", Object.keys(groupsOf("gplan")).join() === "ab,cd", JSON.stringify(groupsOf("gplan")));
   tabula("apply", join(dir, "groups-plan2.json"), "--prune");
   check("--prune removes the groups the plan no longer lists", Object.keys(groupsOf("gplan")).join() === "ab", JSON.stringify(groupsOf("gplan")));
+  writeFileSync(join(dir, "groups-plan3.json"), JSON.stringify({ pages: [{ id: "gplan", title: "Group plan", cards: planCards, groups: [{ id: "outer", cards: ["c"], groups: ["ab"], title: "Outer" }, { id: "ab", cards: ["a", "b"] }] }] }));
+  tabula("apply", join(dir, "groups-plan3.json"), "--prune");
+  check("a plan nests a group in a group, in any order", groupsOf("gplan").outer?.groups?.join() === "ab" && groupsOf("gplan").ab?.cards.join() === "a,b", JSON.stringify(groupsOf("gplan")));
+  tabula("group", "add", "top", "outer,d", "--page", "gplan");
+  check("tabula group add takes groups as members", (groupsOf("gplan").top as { groups?: string[] } | undefined)?.groups?.join() === "outer" && groupsOf("gplan").top?.cards.join() === "d", JSON.stringify(groupsOf("gplan")));
+  const nestedOutline = tabula("outline", "--page", "gplan");
+  check("tabula outline shows the nesting", nestedOutline.includes("group ab in outer in top") && nestedOutline.includes("group top: d; holds group outer") && nestedOutline.includes("    group outer: c; holds group ab"), nestedOutline.split("\n").filter((l) => l.includes("group")).join(" | "));
+  const circle = spawnSync(TABULA, ["group", "add", "ab", "a,top", "--page", "gplan", "--board", board], { encoding: "utf8" });
+  check("a group that would hold a group around it is refused", circle.status === 2 && circle.stderr.includes("cannot hold it"), circle.stderr.trim());
+  tabula("group", "rm", "top", "--page", "gplan");
+  check("tabula group rm takes one level apart", !groupsOf("gplan").top && groupsOf("gplan").outer?.groups?.join() === "ab", JSON.stringify(groupsOf("gplan")));
+  tabula("apply", join(dir, "groups-plan2.json"), "--prune");
+  writeFileSync(join(dir, "nested-sections.json"), JSON.stringify({ pages: [{ id: "nest", title: "Nested sections", cards: [
+    { id: "outer", section: true, title: "Outer", x: 0, y: 0, w: 1000, h: 600 },
+    { id: "inner", section: true, title: "Inner", in: "outer", x: 20, y: 40, w: 400, h: 300 },
+    { id: "deep", text: "deep", x: 40, y: 80, w: 300, h: 100, fixed: true },
+    { id: "under", text: "under", x: 40, y: 200, w: 300, h: 60, fixed: true },
+    { id: "loose", text: "loose in outer", x: 20, y: 400, w: 300, h: 60, fixed: true },
+    { id: "next", section: true, title: "Next", x: 0, y: 700, w: 400, h: 100 },
+  ] }] }));
+  tabula("apply", join(dir, "nested-sections.json"));
+  const nestLine = (id: string) => tabula("outline", "--page", "nest").split("\n").find((line) => line.trim().startsWith(`${id} `)) ?? "";
+  const outerNumber = /"(\d+)\. Outer"/.exec(nestLine("outer"))?.[1];
+  check("a section inside another is numbered within it and indented under it in the outline", !!outerNumber && nestLine("inner").includes(`"${outerNumber}.1 Inner"`) && nestLine("inner").startsWith("    inner") && nestLine("deep").startsWith("      deep") && nestLine("next").includes(`"${Number(outerNumber) + 1}. Next"`), [nestLine("outer"), nestLine("inner"), nestLine("deep"), nestLine("next")].join(" | "));
+  tabula("section", "set", "outer", "--x", "100", "--page", "nest");
+  check("moving the outer section moves the inner section and every card in both", cardAt("nest", "inner").x === 120 && cardAt("nest", "deep").x === 140 && cardAt("nest", "loose").x === 120 && cardAt("nest", "next").x === 0, JSON.stringify([cardAt("nest", "inner").x, cardAt("nest", "deep").x, cardAt("nest", "loose").x, cardAt("nest", "next").x]));
+  tabula("card", "set", "deep", "--h", "140", "--page", "nest");
+  check("a card that grows pushes only its innermost section's cards; that section grows and pushes the outer's cards below it", cardAt("nest", "under").y === 240 && (cardAt("nest", "inner") as { h: number }).h === 340 && cardAt("nest", "loose").y === 440, JSON.stringify([cardAt("nest", "under").y, (cardAt("nest", "inner") as { h: number }).h, cardAt("nest", "loose").y]));
+  const nestCheck = spawnSync(TABULA, ["check", "--board", board], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes("nest/"));
+  check("check does not report a nested section as crossing its outer one", !nestCheck.some((l) => l.includes("crosses-section")), nestCheck.join(" | "));
+  tabula("section", "add", "half", "--title", "Half", "--x", "300", "--y", "300", "--w", "300", "--h", "100", "--page", "nest");
+  const halfCheck = spawnSync(TABULA, ["check", "--board", board], { encoding: "utf8" }).stdout;
+  check("check reports a section that lies partly inside another", halfCheck.includes("section half lies partly inside section inner"), halfCheck.split("\n").filter((l) => l.includes("half")).join(" | "));
+  tabula("card", "rm", "half", "--page", "nest");
+  const outside = spawnSync(TABULA, ["section", "add", "wide", "--title", "Wide", "--in", "inner", "--x", "120", "--y", "100", "--w", "800", "--h", "100", "--page", "nest", "--board", board], { encoding: "utf8" });
+  check("a section placed --in another that would not fit inside it is refused", outside.status === 2 && outside.stderr.includes("would not lie wholly inside section inner"), outside.stderr.trim());
 
   const gp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   gp.on("pageerror", (error) => errors.push(String(error)));

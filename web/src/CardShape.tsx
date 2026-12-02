@@ -16,6 +16,7 @@
  * A card takes the height of its content: the browser measures it and the server stores it and moves the cards below.
  * A card with `fixed` keeps its height; one whose content is cut off says so to the server, for `tabula check`.
  */
+import { numberLabel } from "../../src/core/numbers";
 import { ChevronDown, Link2, Play, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
 import { useValue } from "@tldraw/state-react";
@@ -1102,7 +1103,7 @@ function SectionView({ shape, card }: { shape: CardShape; card: Card }) {
   return (
     <HTMLContainer className="section-card" style={{ width: shape.props.w, height: shape.props.h }}>
       <div className="section-title">
-        {number !== null ? <span className="section-number">{number}.</span> : null}
+        {number !== null ? <span className="section-number">{numberLabel(number)}</span> : null}
         <MathText text={card.title || card.id} />
       </div>
     </HTMLContainer>

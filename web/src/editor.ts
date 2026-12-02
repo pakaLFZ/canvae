@@ -143,7 +143,7 @@ export class Editor {
   private flight = 0;
   private readonly selectionHandlers: ((before: ShapeId[], after: ShapeId[]) => void)[] = [];
 
-  /** The shapes of the page in view, sections first so every other card draws over them. */
+  /** The shapes of the page in view, sections first (larger before smaller, so a nested section draws over the one holding it) so every other card draws over them. */
   readonly pageShapes = computed("page shapes", () => {
     const page = this.currentPage.get().slice("page:".length);
     const sections: Shape[] = [];
@@ -153,6 +153,7 @@ export class Editor {
       if (shape.type === CARD && shape.props.section) sections.push(shape);
       else rest.push(shape);
     }
+    sections.sort((a, b) => b.props.w * b.props.h - a.props.w * a.props.h);
     return [...sections, ...rest];
   });
 

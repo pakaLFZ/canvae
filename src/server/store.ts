@@ -29,6 +29,7 @@ import {
 } from "../core/board.js";
 import { DEFAULT_GRID, type Grid } from "../core/grid.js";
 import { reflowThreads, slotOf, withItemAt, withThreadAt } from "../core/layout.js";
+import { chainOf, dissolve, groupProblems, withGroup, withoutCards } from "../core/groups.js";
 
 export function writeAtomic(path: string, text: string | Uint8Array): void {
   const temporary = `${path}.${process.pid}.tmp`;
@@ -48,16 +49,6 @@ function checkId(kind: string, id: string): void {
   if (!ID.test(id)) throw new Refused(`${kind} id ${JSON.stringify(id)} is not lowercase letters, digits, _ or -`, `choose an id like ${kind}-1`);
 }
 
-/** The groups without the given cards; a group left with fewer than two cards dissolves. */
-function withoutCards(groups: Record<string, Group>, cardIds: string[]): Record<string, Group> {
-  const kept: Record<string, Group> = {};
-  for (const [name, group] of Object.entries(groups)) {
-    const members: string[] = [];
-    for (const id of group.cards) if (!cardIds.includes(id)) members.push(id);
-    if (members.length >= 2) kept[name] = { ...group, cards: members };
-  }
-  return kept;
-}
 
 export class BoardStore {
   board: BoardFile;
@@ -354,45 +345,46 @@ export class BoardStore {
     return card;
   }
 
-  /** Put the cards in one group named `name`, taking them out of the groups they were in; a group left with fewer than two cards dissolves. */
-  addGroup(pageId: string, name: string, cardIds: string[], title?: string): Page {
+  /**
+   * Put the members, cards and groups, in one group named `name`, taking them out of the groups they were in; a group left with fewer than two members dissolves. Each member is a card or a group of the page, by id; groups nest. The group stays in the group that held it; a new group whose members all sat in one group goes into that group.
+   */
+  addGroup(pageId: string, name: string, memberIds: string[], title?: string): Page {
     checkId("group", name);
-    const members = [...new Set(cardIds)];
-    if (members.length < 2) throw new Refused(`a group holds at least two cards; got ${members.length}`, `tabula group add ${name} <card,card,...> --page ${pageId}`);
-    for (const id of members) this.card(pageId, id);
-    const existing = this.page(pageId).groups ?? {};
-    const others = { ...existing };
-    delete others[name];
-    const kept = withoutCards(others, members);
-    const made: Group = { cards: members, ...(title ? { title } : {}) };
-    const groups: Record<string, Group> = {};
-    for (const key of name in existing ? Object.keys(existing) : [...Object.keys(kept), name]) {
-      if (key === name) groups[key] = made;
-      else if (kept[key]) groups[key] = kept[key]!;
-    }
-    return this.updatePage(pageId, { groups });
-  }
-
-  /** Dissolve a group; its cards stay. */
-  removeGroup(pageId: string, name: string): Page {
-    const groups = { ...(this.page(pageId).groups ?? {}) };
-    if (!groups[name]) throw new Refused(`page ${pageId} has no group ${name}`, "tabula outline  # lists the groups");
-    delete groups[name];
-    return this.updatePage(pageId, { groups });
-  }
-
-  /** Replace every group of a page at once (what undo and redo of a grouping do); the groups must hold existing cards, each in one group only. */
-  setGroups(pageId: string, groups: Record<string, Group>): Page {
-    const seen = new Set<string>();
-    for (const [name, group] of Object.entries(groups)) {
-      checkId("group", name);
-      if (group.cards.length < 2) throw new Refused(`group ${name} holds fewer than two cards`, `tabula group add ${name} <card,card,...> --page ${pageId}`);
-      for (const id of group.cards) {
+    const page = this.page(pageId);
+    const existing = page.groups ?? {};
+    const members = [...new Set(memberIds)];
+    const usage = `tabula group add ${name} <card or group,card or group,...> --page ${pageId}`;
+    if (members.length < 2) throw new Refused(`a group holds at least two members (cards or groups); got ${members.length}`, usage);
+    const cards: string[] = [];
+    const inner: string[] = [];
+    for (const id of members) {
+      const isGroup = !!existing[id];
+      const isCard = this.cards.get(pageId)!.has(id);
+      if (isGroup && isCard) throw new Refused(`${id} on page ${pageId} is both a card and a group`, `rename the group: tabula group rm ${id} --page ${pageId}, then group its members under another id`);
+      if (id === name) throw new Refused(`group ${name} cannot hold itself`, usage);
+      if (isGroup) {
+        if (chainOf(existing, name).includes(id)) throw new Refused(`group ${id} holds group ${name}, so ${name} cannot hold it`, `group members that are not around ${name}: tabula outline --page ${pageId}  # shows which groups hold which`);
+        inner.push(id);
+      } else {
         this.card(pageId, id);
-        if (seen.has(id)) throw new Refused(`card ${id} is in two groups`, "a card is in at most one group");
-        seen.add(id);
+        cards.push(id);
       }
     }
+    return this.updatePage(pageId, { groups: withGroup(existing, name, cards, inner, title) });
+  }
+
+  /** Take a group apart, one level: its members (cards and groups) go to the group that held it, or stand alone; the cards stay. */
+  removeGroup(pageId: string, name: string): Page {
+    const groups = this.page(pageId).groups ?? {};
+    if (!groups[name]) throw new Refused(`page ${pageId} has no group ${name}`, "tabula outline  # lists the groups");
+    return this.updatePage(pageId, { groups: dissolve(groups, name) });
+  }
+
+  /** Replace every group of a page at once (what undo and redo of a grouping do); the groups must hold existing cards and groups, each a member of one group only, none holding itself. */
+  setGroups(pageId: string, groups: Record<string, Group>): Page {
+    for (const name of Object.keys(groups)) checkId("group", name);
+    const problems = groupProblems(groups, new Set(this.cards.get(pageId)!.keys()));
+    if (problems.length) throw new Refused(problems.join("; "), `tabula group add <id> <card or group,...> --page ${pageId}`);
     return this.updatePage(pageId, { groups });
   }
 
@@ -444,6 +436,8 @@ export class BoardStore {
   placeItem(pageId: string, item: string, thread: string, after?: string | null, index?: number): Page {
     const page = this.page(pageId);
     if (!page.groups?.[item]) this.card(pageId, item);
+    const holder = chainOf(page.groups ?? {}, item);
+    if (holder.length) throw new Refused(`${item} is inside group ${holder[holder.length - 1]}, which a thread holds as one item`, `move the outermost group: tabula group move ${holder[holder.length - 1]} --thread ${thread} --page ${pageId}`);
     const threads = page.threads ?? [];
     const threadAt = this.threadIndex(pageId, thread);
     if (index !== undefined) return this.updatePage(pageId, { threads: withItemAt(threads, item, threadAt, index) });
