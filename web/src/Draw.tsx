@@ -1,7 +1,5 @@
 /**
- * Drawing mode: the pen on the tool bar (P) extends the bar, in place, with the drawing tools (pen, highlighter, the
- * shapes line, arrow, rectangle and ellipse, eraser, colour, stroke width, undo and redo), and a press on the board
- * draws instead of selecting. The pen again, or Escape, leaves the mode and folds the tools away.
+ * Drawing mode: the pencil on the tool bar (P) is the pen. It opens drawing mode with the pen in hand and extends the bar, in place, with the other drawing tools (highlighter, the shapes line, arrow, rectangle and ellipse, eraser, colour, stroke width, undo and redo), and a press on the board draws instead of selecting. With another drawing tool in hand the pencil takes the pen back; with the pen in hand the pencil, or Escape, leaves the mode and folds the tools away.
  *
  * - Strokes are drawn on the page in page coordinates, over the cards, so they pan and zoom with the board; each page
  *   keeps its own in pages/<page>/drawings.json through the server, and other tabs follow by the event stream.
@@ -19,7 +17,7 @@
  */
 import { atom, react } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
-import { Circle, Eraser, Highlighter, MoveUpRight, PenLine, Redo2, Slash, Square, Undo2, type LucideIcon } from "lucide-react";
+import { Circle, Eraser, Highlighter, MoveUpRight, Redo2, Slash, Square, Undo2, type LucideIcon } from "lucide-react";
 import { getStroke } from "perfect-freehand";
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Stroke } from "../../src/core/board";
@@ -348,10 +346,6 @@ export function DrawingLayer() {
 
 // the tool bar's extension
 
-const FREEHAND: { tool: DrawTool; label: string; icon: LucideIcon }[] = [
-  { tool: "pen", label: "Pen", icon: PenLine },
-  { tool: "highlighter", label: "Highlighter", icon: Highlighter },
-];
 const SHAPE_TOOLS: { tool: ShapeTool; label: string; icon: LucideIcon }[] = [
   { tool: "line", label: "Line", icon: Slash },
   { tool: "arrow", label: "Arrow", icon: MoveUpRight },
@@ -410,11 +404,9 @@ export function DrawTools({ open }: { open: boolean }) {
       <div className={`draw-tools${open ? " open" : ""}${settled ? " settled" : ""}`} role="group" aria-label="Drawing tools" aria-hidden={!open} inert={!open}>
         <div className="draw-tools-inner">
           <span className="rule vertical" />
-          {FREEHAND.map((entry) => (
-            <button key={entry.tool} className="icon-button" aria-pressed={current === entry.tool} aria-label={entry.label} data-tip={entry.label} onClick={() => choose({ tool: entry.tool })}>
-              <entry.icon size={16} strokeWidth={1.75} />
-            </button>
-          ))}
+          <button className="icon-button" aria-pressed={current === "highlighter"} aria-label="Highlighter" data-tip="Highlighter" onClick={() => choose({ tool: "highlighter" })}>
+            <Highlighter size={16} strokeWidth={1.75} />
+          </button>
           <button
             ref={shapeButton}
             className="icon-button draw-anchor"

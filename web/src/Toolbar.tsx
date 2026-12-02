@@ -1,6 +1,6 @@
 /**
  * The tools: Select (V) picks and drags cards, Hand (H) pans, Text (T) places a text block where you click,
- * Comment (C) draws a comment box, Draw (P) opens drawing mode and the drawing tools beside it (Draw.tsx), Delete (Delete or Backspace) moves the selected cards to the board's trash, and
+ * Comment (C) draws a comment box, the pencil (P) is the pen: it opens drawing mode with the pen and the other drawing tools beside it (Draw.tsx), Delete (Delete or Backspace) moves the selected cards to the board's trash, and
  * Cmd/Ctrl+Z brings them back. Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards have steps, the
  * arrow keys and the step buttons walk through them in order. With cards selected, a bar offers to stack them in a
  * column, arrange them in columns, connect two of them, or copy a card's link.
@@ -8,7 +8,7 @@
 import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eye, Group, Hand, Link2, Maximize, MessageSquare, Minus, MousePointer2, Pencil, Plus, Rows3, Search, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useValue } from "@tldraw/state-react";
-import { drawMenu, DrawTools } from "./Draw";
+import { choice, choose as chooseDrawTool, drawMenu, DrawTools } from "./Draw";
 import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
 import { groupsOn, groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
@@ -49,12 +49,17 @@ export function fitCards(editor: Editor, animate = true): void {
   editor.setCamera({ x: centreX / zoom - bounds.midX, y: viewport.h / 2 / zoom - bounds.midY, z: zoom }, animate ? { animation: { duration: ZOOM_MS } } : { immediate: true });
 }
 
-/** The pen leaves drawing mode when pressed again. */
-const toggled = (next: Tool): Tool => (next === "draw" && tool.get() === "draw" ? "select" : next);
-
 export function choose(editor: Editor, next: Tool): void {
   tool.set(next);
   editor.setCurrentTool(next === "hand" ? "hand" : "select");
+}
+
+/** The pencil is the pen: it opens drawing mode with the pen, takes the pen back from another drawing tool, and leaves drawing mode when the pen is already in hand. */
+function press(editor: Editor, next: Tool): void {
+  if (next !== "draw") return choose(editor, next);
+  if (tool.get() === "draw" && choice.get().tool === "pen") return choose(editor, "select");
+  chooseDrawTool({ tool: "pen" });
+  choose(editor, "draw");
 }
 
 function removeSelected(editor: Editor): void {
@@ -102,6 +107,7 @@ function walk(editor: Editor, by: number): void {
 
 export function Toolbar({ editor }: { editor: Editor }) {
   const current = useValue(tool);
+  const penInHand = useValue("pen in hand", () => choice.get().tool === "pen", []);
   const selected = useValue("selected", () => selectedCards(editor).length, [editor]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -138,7 +144,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
         else editor.selectNone();
         return choose(editor, "select");
       }
-      for (const entry of TOOLS) if (event.key.toLowerCase() === entry.key) choose(editor, toggled(entry.tool));
+      for (const entry of TOOLS) if (event.key.toLowerCase() === entry.key) press(editor, entry.tool);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -149,9 +155,9 @@ export function Toolbar({ editor }: { editor: Editor }) {
         <button
           key={entry.tool}
           className="icon-button"
-          aria-pressed={current === entry.tool}
+          aria-pressed={current === entry.tool && (entry.tool !== "draw" || penInHand)}
           aria-label={entry.label}
-          onClick={() => choose(editor, toggled(entry.tool))}
+          onClick={() => press(editor, entry.tool)}
           data-tip={`${entry.label}  ${entry.key.toUpperCase()}`}
         >
           <entry.icon size={16} strokeWidth={1.75} />
