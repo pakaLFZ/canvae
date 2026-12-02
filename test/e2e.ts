@@ -830,6 +830,8 @@ try {
   await dp.locator('.toolbar button[aria-label="Draw"]').click();
   await dp.waitForTimeout(400);
   check("the pencil opens drawing mode and unfolds the drawing tools", await dp.locator(".draw-tools.open .draw-tools-inner button[aria-label=Eraser]").isVisible());
+  const pencilPressed = async () => (await dp.locator('.toolbar button[aria-label="Draw"]').getAttribute("aria-pressed")) === "true";
+  check("the pencil is the pen: it shows pressed and the unfolded tools hold no second pen", (await pencilPressed()) && (await dp.locator('.draw-tools button[aria-label="Pen"]').count()) === 0);
   const drawn = join(board, "pages", "main", "drawings.json");
   const strokesSaved = () => (existsSync(drawn) ? (JSON.parse(readFileSync(drawn, "utf8")) as { strokes: { tool: string }[] }).strokes : []);
   await dp.mouse.move(700, 380);
@@ -837,6 +839,15 @@ try {
   for (let i = 1; i <= 20; i++) await dp.mouse.move(700 + i * 8, 380 + Math.sin(i / 3) * 30, { steps: 2 });
   await dp.mouse.up();
   check("a freehand stroke is drawn over the cards and kept in the page's drawings.json", await until(() => strokesSaved().length === 1 && strokesSaved()[0]!.tool === "pen"), JSON.stringify(strokesSaved().map((s) => s.tool)));
+  await dp.locator('.draw-tools button[aria-label="Highlighter"]').click();
+  check("another drawing tool takes the pen's place and drawing mode stays open", !(await pencilPressed()) && (await dp.locator('.draw-tools button[aria-label="Highlighter"]').getAttribute("aria-pressed")) === "true" && (await dp.locator(".draw-tools.open").count()) === 1);
+  await dp.locator('.toolbar button[aria-label="Draw"]').click();
+  check("the pencil takes the pen back from another drawing tool", (await pencilPressed()) && (await dp.locator(".draw-tools.open").count()) === 1);
+  await dp.locator('.toolbar button[aria-label="Draw"]').click();
+  await dp.waitForTimeout(400);
+  check("the pencil with the pen in hand leaves drawing mode", (await dp.locator(".draw-tools.open").count()) === 0);
+  await dp.keyboard.press("p");
+  await dp.waitForTimeout(400);
   await dp.keyboard.press("Escape");
   await dp.waitForTimeout(400);
   check("Escape leaves drawing mode and the layer takes no presses", (await dp.locator(".draw-tools.open").count()) === 0 && (await dp.locator(".drawing-layer.active").count()) === 0);
