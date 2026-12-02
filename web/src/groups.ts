@@ -152,21 +152,21 @@ export function keepGroupsSelected(editor: Editor): () => void {
 }
 
 /** The frames to draw around groups: every group the selection holds as a unit, with the groups inside it, and the entered group with the groups around it (`entered`, drawn dashed). `depth` is how many levels of groups a frame holds, so it can stand further out than the frames inside it. */
-export function groupFrames(page: string, selectedCards: string[]): { name: string; title?: string; cards: string[]; entered: boolean; depth: number }[] {
+export function groupFrames(page: string, selectedCards: string[]): { name: string; title?: string; cards: string[]; entered: boolean; nested: boolean; depth: number }[] {
   const groups = groupsOn(page);
-  const frames: { name: string; title?: string; cards: string[]; entered: boolean; depth: number }[] = [];
+  const frames: { name: string; title?: string; cards: string[]; entered: boolean; nested: boolean; depth: number }[] = [];
   const shown = new Set<string>();
-  const add = (name: string, entered: boolean) => {
+  const add = (name: string, nested: boolean) => {
     if (shown.has(name) || !groups[name]) return;
     shown.add(name);
-    frames.push({ name, title: groups[name]!.title, cards: cardsIn(groups, name), entered, depth: heightOf(groups, name) });
-    for (const inner of groups[name]!.groups ?? []) add(inner, false);
+    frames.push({ name, title: groups[name]!.title, cards: cardsIn(groups, name), entered: false, nested, depth: heightOf(groups, name) });
+    for (const inner of groups[name]!.groups ?? []) add(inner, true);
   };
   const entered = enteredOn(page);
   if (entered) for (const outer of [entered, ...chainOf(groups, entered)]) {
     if (shown.has(outer)) continue;
     shown.add(outer);
-    frames.push({ name: outer, title: groups[outer]!.title, cards: cardsIn(groups, outer), entered: true, depth: heightOf(groups, outer) });
+    frames.push({ name: outer, title: groups[outer]!.title, cards: cardsIn(groups, outer), entered: true, nested: false, depth: heightOf(groups, outer) });
   }
   for (const card of selectedCards) {
     const unit = unitOfCard(page, card);

@@ -3,6 +3,7 @@
  * `page.json`, and one folder per card holding `card.json` and the card's script (README, "The board on disk").
  */
 import { z } from "zod";
+import { isCssColour, SECTION_BORDER_FORMS, SECTION_FILL_FORMS } from "./colours.js";
 import { gridSpec } from "./grid.js";
 export { BARE_CITATION, canonicalKey, CITATION_GROUP, citationsIn, embedSource, fillValues, groupKeys, LINK_TARGETS, parseLink, type LinkTarget } from "./refs.js";
 
@@ -125,6 +126,16 @@ export const table = z
   })
   .strict();
 
+const sectionFill = z.string().superRefine((value, ctx) => {
+  if (value !== "none" && value !== "tint" && !isCssColour(value)) ctx.addIssue({ code: "custom", message: `fill ${JSON.stringify(value)} is unknown: a fill is ${SECTION_FILL_FORMS}` });
+});
+const sectionBorder = z.string().superRefine((value, ctx) => {
+  if (value !== "none" && value !== "line" && !isCssColour(value)) ctx.addIssue({ code: "custom", message: `border ${JSON.stringify(value)} is unknown: a border is ${SECTION_BORDER_FORMS}` });
+});
+const sectionBorderWidth = z.number().superRefine((value, ctx) => {
+  if (!(value > 0 && value <= 16)) ctx.addIssue({ code: "custom", message: `border width ${value} is out of range: a border is more than 0 and at most 16 px wide` });
+});
+
 export const cardFile = z
   .object({
     title: z.string().default(""),
@@ -156,6 +167,12 @@ export const cardFile = z
     fixed: z.boolean().optional(),
     /** A titled region drawn behind the cards; moving it moves the cards inside it. */
     section: z.boolean().optional(),
+    /** A section's fill: "none" (transparent, so the page or the outer section shows through), "tint" (the default faint tint) or a CSS colour. */
+    fill: sectionFill.optional(),
+    /** A section's line: "none", "line" (the default thin line) or a CSS colour. */
+    border: sectionBorder.optional(),
+    /** A section's line width in px (default 1). */
+    borderWidth: sectionBorderWidth.optional(),
     /** A paper card: any citation form (DOI, arXiv, PMID, ISBN, BibTeX key, paperbank id), shown as its full reference. */
     cite: z.string().min(1).optional(),
     /** A code block: the language of the text block's words (python, typescript, bash, json, ...), shown highlighted in a monospace face instead of as Markdown; with `source` it shows and follows that file. */
@@ -186,6 +203,7 @@ export const cardFile = z
   .refine((c) => !c.trigger || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed is triggered" })
   .refine((c) => c.clear === undefined || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed is clear" })
   .refine((c) => c.cover === undefined || COVER_FILE.test(c.cover), { message: "a cover is a .png, .jpg, .jpeg, .webp, .gif or .svg file" })
+  .refine((c) => c.section || (c.fill === undefined && c.border === undefined && c.borderWidth === undefined), { message: "only a section has a fill, a border or a border width" })
   .refine((c) => c.source === undefined || c.text !== undefined, { message: "only a text block follows a source file" })
   .refine((c) => c.code === undefined || c.text !== undefined, { message: "a code block is a text block: it has text or a source file" });
 export type CardFile = z.infer<typeof cardFile>;

@@ -15,7 +15,7 @@ import { columnAt, columnX, DEFAULT_GRID, freeCell, meet, migrateBoxes, pitch, s
 import { HEADER_SPACE, layoutThreads, normaliseThreads, type ThreadLayout } from "../core/layout.js";
 import { groupNumbers, numberLabel } from "../core/numbers.js";
 import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
-import { innermostSection, sectionParents } from "../core/sections.js";
+import { clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
 import { citationsIn, fillValues, footprint, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
 import { queueOrder, USER } from "../core/comments.js";
@@ -257,6 +257,32 @@ export class BoardApp {
     }
   }
 
+  /** Whether two boxes come too close once section frames are drawn: a card meets a card as boxes do; where a section is one of the two, its frame (outset by `outsets`) must keep FRAME_GAP from the other. */
+  private tooClose(outsets: Record<string, number>, a: { id: string; section?: boolean } & Box, b: { id: string; section?: boolean } & Box): boolean {
+    const frameA = a.section ? outsetBox(a, outsets[a.id] ?? 0) : a;
+    const frameB = b.section ? outsetBox(b, outsets[b.id] ?? 0) : b;
+    return meet(a.section || b.section ? outsetBox(frameA, this.grid() ? FRAME_GAP : 0) : frameA, frameB);
+  }
+
+  /** How far each section's frame lies outside its box on this board (none on a board with no grid). */
+  private outsets(cards: Card[]): Record<string, number> {
+    return sectionOutsets(cards.filter((c) => c.section), frameSpacing(!!this.grid()));
+  }
+
+  /**
+   * Refuse a change whose section frames, drawn outset from the boxes, would run into something they did not run into before: two frames, a frame and a card outside that section, or a nested section's frame and its parent's title (src/core/sections.ts). `after` is the page as it would be; only clashes that involve `touched` and are new count, so a board laid out before frames were outset is never blocked by its own old clashes.
+   */
+  private refuseFrameClash(pageId: string, after: Card[], touched: Set<string>, before: Card[] = this.store.cardsOf(pageId)): void {
+    const spacing = frameSpacing(!!this.grid());
+    const key = (c: FrameClash) => `${c.kind} ${c.section} ${c.other}`;
+    const old = new Set(frameClashes(before.map((c) => ({ ...boxOf(c), id: c.id, section: c.section })), spacing).map(key));
+    const items = after.map((c) => ({ ...boxOf(c), id: c.id, section: c.section }));
+    for (const clash of frameClashes(items, spacing)) {
+      if (old.has(key(clash)) || !(touched.has(clash.section) || touched.has(clash.other))) continue;
+      throw new Refused(clashMessage(clash, pageId), clashFix(clash, items, this.outsets(after), this.grid() ?? DEFAULT_GRID, pageId));
+    }
+  }
+
   /** Refuse a card placed `in` a section (`--in`, `"in"` in a plan) whose box would not lie wholly inside it; the field is a placement, never stored. */
   private refuseOutside(pageId: string, id: string, fields: Record<string, unknown>): void {
     const within = fields.in;
@@ -371,7 +397,7 @@ export class BoardApp {
       const holder = cards.find((c) => c.id === within) ?? this.store.card(pageId, within);
       if (!holder.section) throw new Refused(`${within} is not a section, so nothing can be placed in it`, "tabula outline  # lists the sections");
       const grid = this.grid() ?? DEFAULT_GRID;
-      let bottom = holder.y + 32;
+      let bottom = holder.y + 32 + (rest.section && this.grid() ? SECTION_MARGIN : 0);
       for (const other of cards) if (other.id !== holder.id && other.id !== rest.id && inside(other, holder)) bottom = Math.max(bottom, other.y + footprint(other) + grid.gutter);
       placed.x ??= holder.x;
       placed.y ??= upToRow(grid, bottom);
@@ -557,9 +583,11 @@ export class BoardApp {
           if (outer === null && refuse) return null;
           if (outer !== null) changed.push(...outer, this.store.updateCard(pageId, section.id, { h: section.h + grow }));
         } else {
-          const grown = { x: section.x, y: section.y, w: section.w, h: section.h + grow };
+          const outsets = this.outsets([...cards, box]);
+          const grown = { ...boxOf(section), h: section.h + grow, id: section.id, section: true };
+          const was = { ...boxOf(section), id: section.id, section: true };
           let blocked = false;
-          for (const other of cards) if (other.id !== section.id && !skip.has(other.id) && !inside(other, section) && !(other.section && inside(section, other)) && meet(grown, boxOf(other)) && !meet(section, boxOf(other))) blocked = true;
+          for (const other of cards) if (other.id !== section.id && !skip.has(other.id) && !inside(other, section) && !(other.section && inside(section, other)) && this.tooClose(outsets, grown, { ...boxOf(other), id: other.id, section: other.section }) && !this.tooClose(outsets, was, { ...boxOf(other), id: other.id, section: other.section })) blocked = true;
           if (blocked && refuse) return null;
           if (!blocked) changed.push(this.store.updateCard(pageId, section.id, { h: section.h + grow }));
         }
@@ -573,7 +601,10 @@ export class BoardApp {
       return changed;
     }
     if (this.grid()) {
-      if (refuse && delta > 0) for (const other of cards) if (!skip.has(other.id) && meet(after, boxOf(other)) && !meet(before, boxOf(other))) return null;
+      const outsets = this.outsets([...cards, box]);
+      const grownBox = { ...after, id: box.id, section: box.section };
+      const wasBox = { ...before, id: box.id, section: box.section };
+      if (refuse && delta > 0) for (const other of cards) if (!skip.has(other.id) && !inside(other, { ...box, h: before.h }) && this.tooClose(outsets, grownBox, { ...boxOf(other), id: other.id, section: other.section }) && !this.tooClose(outsets, wasBox, { ...boxOf(other), id: other.id, section: other.section })) return null;
       return [];
     }
     const sections = cards.filter((c) => c.section);
@@ -764,6 +795,7 @@ export class BoardApp {
     this.checkCard({ ...(fields as unknown as Card), id: name, page });
     if (!user && !checked && !threaded && typeof fields.stack !== "string" && !fields.section)
       this.refuseOverlap(page, [{ id: name, box: { x: fields.x as number, y: fields.y as number, w: fields.w as number, h: fields.collapsed ? 28 : (fields.h as number) } }], new Set([name]));
+    if (!user && !checked && !threaded && typeof fields.stack !== "string") this.refuseFrameClash(page, [...this.store.cardsOf(page), { ...(fields as unknown as Card), id: name, page }], new Set([name]));
     this.store.addCard(page, name, fields, typeof script === "string" ? script : null);
     this.layoutThreads(page);
     const card = this.store.card(page, name);
@@ -813,13 +845,21 @@ export class BoardApp {
         for (const card of inner) boxes.push({ id: card.id, box: { ...boxOf(card), x: card.x + dx, y: card.y + dy } });
         this.refuseOverlap(page, boxes, ignore);
       } else this.refuseOverlap(page, [{ id, box: boxOf(merged) }], new Set([id]));
+      const dx = merged.x - before.x;
+      const dy = merged.y - before.y;
+      const carried = merged.section ? new Set(this.carried(page, before).map((c) => c.id)) : new Set<string>();
+      const after: Card[] = [];
+      for (const card of this.store.cardsOf(page)) after.push(card.id === id ? merged : carried.has(card.id) ? { ...card, x: card.x + dx, y: card.y + dy } : card);
+      this.refuseFrameClash(page, after, new Set([id, ...carried]));
     }
     let reflowed: Card[] = [];
     if (free && grows) {
       const result = this.reflowBox(page, merged, before.y + footprint(before), footprint(merged) - footprint(before), new Set([id]), !user && !checked);
       if (result === null) {
         const grid = this.grid() ?? DEFAULT_GRID;
-        throw new Refused(`${id} would grow into the cards below it on page ${page}, which only their own container may move`, `make room first: tabula space --at ${id} --down ${Math.ceil((footprint(merged) - footprint(before)) / grid.row)} --page ${page}`);
+        let outermost: Card | null = null;
+        for (const other of this.store.cardsOf(page)) if (other.section && other.id !== id && inside(before, other) && (!outermost || other.w * other.h > outermost.w * outermost.h)) outermost = other;
+        throw new Refused(`${id} would grow into the cards below it on page ${page}, which only their own container may move`, `make room first: tabula space --at ${outermost?.id ?? id} --down ${Math.ceil((footprint(merged) - footprint(before)) / grid.row)} --page ${page}`);
       }
       reflowed = result;
     }
@@ -878,6 +918,9 @@ export class BoardApp {
         if (card.section || card.stack) continue;
         this.refuseOverlap(pageId, [{ id, box: boxOf(card) }], new Set([id]), virtual);
       }
+      const unstacked = new Set<string>();
+      for (const id of touched) if (!virtual.find((c) => c.id === id)!.stack) unstacked.add(id);
+      this.refuseFrameClash(pageId, virtual, unstacked, known ? this.store.cardsOf(pageId) : []);
     }
   }
 
@@ -1073,7 +1116,7 @@ export class BoardApp {
         const state = runs(card) ? this.runner.state(card) : null;
         const status = state ? (state.running ? "running" : state.error ? "FAILED" : state.output ? "ok" : "waiting") : "";
         const chain = chainOf(groups, card.id);
-        const extras = [card.stack ? `stack ${card.stack}` : "", chain.length ? `group ${chain.join(" in ")}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", status];
+        const extras = [card.stack ? `stack ${card.stack}` : "", chain.length ? `group ${chain.join(" in ")}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", card.fill ? `fill ${card.fill}` : "", card.border ? `border ${card.border}` : "", card.borderWidth ? `border-width ${card.borderWidth}` : "", status];
         const label = (card.title || card.button || (card.source ? basename(card.source) : card.text?.split("\n")[0]) || card.cite || card.embed || "").slice(0, 60);
         const number = numbers[pageId]?.[card.id];
         return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${label}"`;

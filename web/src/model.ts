@@ -42,6 +42,12 @@ export interface Card {
   collapsed?: boolean;
   fixed?: boolean;
   section?: boolean;
+  /** A section's fill: "none", "tint" (the default) or a CSS colour. */
+  fill?: string;
+  /** A section's line: "none", "line" (the default) or a CSS colour. */
+  border?: string;
+  /** A section's line width in px (default 1). */
+  borderWidth?: number;
   cite?: string;
   source?: string;
   /** A code block's language: the text shows highlighted instead of as Markdown. */

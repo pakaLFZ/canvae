@@ -59,6 +59,10 @@
   --radius-pane: var(--radius-xl);
   --pane-shadow: var(--glass-lift);
   --control-shadow: rgb(0 0 0 / 0.14) 0 1px 2px;
+  /* Section levels: a ground, a frame inside it, a lighter frame a level deeper. */
+  --section-ground: rgb(0 0 0 / 0.035);
+  --section-frame: var(--ink);
+  --section-inner-frame: var(--line-strong);
   font-family: var(--sans);
   font-size: 13px;
   line-height: 1.5;
@@ -104,9 +108,10 @@ button { font: inherit; color: inherit; }
 .snap-guides line { stroke: #0a84ff; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 /* Group frames: a selected group (and the groups nested in it) is outlined, the entered group and those around it dashed; each level of nesting stands further out, as Figma outlines a group and its parent. */
 .group-frames { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.group-frame rect { fill: none; stroke: #0a84ff; stroke-width: 1px; vector-effect: non-scaling-stroke; opacity: 0.75; }
+.group-frame rect { fill: none; stroke: #0a84ff; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.group-frame.nested rect { opacity: 0.45; }
 .group-frame.entered rect { stroke-dasharray: 4 3; opacity: 0.6; }
-.group-frame text { font-size: 11px; fill: #0a84ff; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; stroke-linejoin: round; }
+.group-frame text { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; fill: #0a84ff; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; stroke-linejoin: round; }
 /* The board takes every touch itself (camera.ts pans and zooms on two fingers), and while the camera moves nothing on it is hit-tested, as in tldraw: cards sliding under a still pointer wake no hover. */
 .board-canvas { touch-action: none; }
 .board-moving .board-flow { pointer-events: none; }
@@ -619,9 +624,16 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 .button-card { display: flex; }
 /* A button card is its face alone: ink on the canvas with the controls' small shadow, not a floating pane's wide one, which smeared a grey band under it and through any glass laid over it. */
 .button-face { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: var(--radius-card); background: var(--ink); color: var(--paper); font-weight: 500; cursor: pointer; pointer-events: all; box-shadow: var(--control-shadow); transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
-.button-face:hover { transform: translateY(-1px); background: #1d1d1f; }.section-card { border-radius: var(--radius-card); background: rgb(22 22 26 / 0.035); border: 1px solid var(--line); box-sizing: border-box; }
-.section-title { padding: 4px 8px; font-size: 13px; font-weight: 600; color: var(--ink-muted); letter-spacing: -0.01em; }
-.section-number { margin-right: 5px; font-variant-numeric: tabular-nums; }
+.button-face:hover { transform: translateY(-1px); background: #1d1d1f; }
+/* Sections read by level, each level in its own channel rather than one grey stacked deeper (src/core/sections.ts): a top-level section is a ground (a faint tint, no line), a section inside it is a frame (no fill, an ink line, so the ground shows through), and a section a level deeper is a lighter frame (no fill, the strong hairline). The frame is drawn outset from the section's box, 8 outside a section that holds none and 8 more per level it holds, so cards on the grid at the box's edges keep a margin and a frame never meets the one inside it; the title sits in the box's top band, its words on the cards' left edge. A section's own fill, border and border width (card.json) override its level's. */
+.section-card { overflow: visible; }
+.section-frame { position: absolute; border-radius: var(--radius-card); box-sizing: border-box; pointer-events: none; background: var(--section-ground); border: 1px solid transparent; }
+.section-card[data-level="frame"] > .section-frame { background: transparent; border-color: var(--section-frame); }
+.section-card[data-level="inner"] > .section-frame { background: transparent; border-color: var(--section-inner-frame); }
+.section-title { position: relative; display: flex; align-items: baseline; gap: 6px; padding: 4px 8px 0; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; white-space: nowrap; }
+.section-card[data-level="ground"] > .section-title { font-size: 14px; }
+.section-number { flex: none; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.section-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Search. */
 .search-backdrop { position: fixed; inset: 0; z-index: 700; background: rgb(22 22 26 / 0.12); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; }

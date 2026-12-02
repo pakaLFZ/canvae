@@ -26,6 +26,7 @@ import { NodeResizer, ReactFlow, useReactFlow, useStore, useStoreApi, ViewportPo
 import "@xyflow/react/dist/base.css";
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
+import { sectionDepth, sectionParents, SECTION_MARGIN, SECTION_NEST_STEP } from "../../src/core/sections";
 import { cameraGestures, cullCards, placeLayer } from "./camera";
 import { canEdit, CardView, findCard, gridFor } from "./CardShape";
 import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
@@ -49,11 +50,24 @@ const editable = () => !READ_ONLY && !viewOnly.get() && editor.tool.get() === "s
 
 // nodes
 
-const kept = new Map<ShapeId, { shape: Shape; selected: boolean; lifted: boolean; draggable: boolean; node: ShapeNode }>();
+const kept = new Map<ShapeId, { shape: Shape; selected: boolean; lifted: boolean; draggable: boolean; layer: number; node: ShapeNode }>();
 
 /** The nodes React Flow draws, one per shape of the page in view; a node whose shape and state did not change keeps its object, so React Flow skips it. */
+/** Sections lie under the cards, a nested section over the section holding it, so its own fill and frame show above its parent's ground. */
+const SECTION_LAYERS = 64;
+
+function sectionLayers(page: string): Record<string, number> {
+  const sections: { id: string; x: number; y: number; w: number; h: number }[] = [];
+  for (const card of board.get()?.pages.find((p) => p.id === page)?.cards ?? []) if (card.section) sections.push(card);
+  const parents = sectionParents(sections);
+  const layers: Record<string, number> = {};
+  for (const section of sections) layers[section.id] = Math.min(sectionDepth(parents, section.id), SECTION_LAYERS - 1);
+  return layers;
+}
+
 const nodes = computed("nodes", () => {
   const selected = new Set(editor.selected.get());
+  const layers = sectionLayers(editor.getCurrentPageId().slice("page:".length));
   const open = new Set(openPopouts.get());
   const draggable = editable();
   const out: ShapeNode[] = [];
@@ -61,7 +75,8 @@ const nodes = computed("nodes", () => {
     const isSelected = selected.has(shape.id);
     const lifted = shape.type === CARD && open.has(cardKey(shape.props.page, shape.props.card));
     const before = kept.get(shape.id);
-    if (before && before.shape === shape && before.selected === isSelected && before.lifted === lifted && before.draggable === draggable) {
+    const layer = shape.type === CARD && shape.props.section ? (layers[shape.props.card] ?? 0) : SECTION_LAYERS;
+    if (before && before.shape === shape && before.selected === isSelected && before.lifted === lifted && before.draggable === draggable && before.layer === layer) {
       out.push(before.node);
       continue;
     }
@@ -75,9 +90,9 @@ const nodes = computed("nodes", () => {
       data: { shape },
       selected: isSelected,
       draggable,
-      zIndex: lifted ? 1000 : shape.type === CARD && shape.props.section ? 0 : 1,
+      zIndex: lifted ? 1000 : layer,
     };
-    kept.set(shape.id, { shape, selected: isSelected, lifted, draggable, node });
+    kept.set(shape.id, { shape, selected: isSelected, lifted, draggable, layer, node });
     out.push(node);
   }
   return out;
@@ -353,11 +368,10 @@ function Arrows() {
   );
 }
 
-/** How far a group's frame stands outside its cards, and how much further each level of groups inside it pushes it out. */
-const FRAME_PAD = 6;
-const FRAME_STEP = 8;
+/** The frames of the selected groups (with the groups nested in them, lighter) and of the entered group and those around it, dashed. A group's frame stands outside its cards on the sections' ladder (src/core/sections.ts): SECTION_MARGIN, and SECTION_NEST_STEP more for each level of groups it holds, with 2 px corners; its title sits above the frame line in the sections' title type. */
+/** The band above a group's frame its title takes; a title whose band another frame's line crosses (a group nested 8 inside it) is left out, so only the outermost of nested frames is named. */
+const GROUP_TITLE_BAND = 24;
 
-/** The frames of the selected groups (with the groups nested in them) and of the entered group and those around it, dashed; each stands further out the more levels it holds, and shows its title when it has one. */
 function GroupFrames() {
   const frames = useValue(
     "group frames",
@@ -367,7 +381,7 @@ function GroupFrames() {
       for (const shape of editor.getSelectedShapes()) if (shape.type === CARD) selected.push(shape.props.card);
       if (!selected.length && !enteredGroup.get()) return [];
       board.get();
-      const drawn: { name: string; title?: string; entered: boolean; box: Box }[] = [];
+      const drawn: { name: string; title?: string; entered: boolean; nested: boolean; box: Box }[] = [];
       for (const frame of groupFrames(page, selected)) {
         const boxes: Box[] = [];
         for (const card of frame.cards) {
@@ -376,21 +390,28 @@ function GroupFrames() {
         }
         const union = Box.union(boxes);
         if (!union) continue;
-        const pad = FRAME_PAD + FRAME_STEP * frame.depth;
-        drawn.push({ name: frame.name, title: frame.title, entered: frame.entered, box: new Box(union.x - pad, union.y - pad, union.w + 2 * pad, union.h + 2 * pad) });
+        const pad = SECTION_MARGIN + SECTION_NEST_STEP * frame.depth;
+        drawn.push({ name: frame.name, title: frame.title, entered: frame.entered, nested: frame.nested, box: new Box(union.x - pad, union.y - pad, union.w + 2 * pad, union.h + 2 * pad) });
       }
       return drawn;
     },
     [],
   );
   if (!frames.length) return null;
+  const titled = new Set<string>();
+  for (const frame of frames) {
+    if (!frame.title) continue;
+    let crossed = false;
+    for (const other of frames) if (other !== frame && other.box.y < frame.box.y && other.box.y > frame.box.y - GROUP_TITLE_BAND && other.box.x < frame.box.x + frame.box.w && frame.box.x < other.box.x + other.box.w) crossed = true;
+    if (!crossed) titled.add(frame.name);
+  }
   return (
     <svg className="group-frames" aria-hidden="true">
       {frames.map((frame) => (
-        <g key={frame.name} className={frame.entered ? "group-frame entered" : "group-frame"}>
-          <rect x={frame.box.x} y={frame.box.y} width={frame.box.w} height={frame.box.h} />
-          {frame.title ? (
-            <text x={frame.box.x + 2} y={frame.box.y - 4}>
+        <g key={frame.name} className={frame.entered ? "group-frame entered" : frame.nested ? "group-frame nested" : "group-frame"}>
+          <rect x={frame.box.x} y={frame.box.y} width={frame.box.w} height={frame.box.h} rx={2} />
+          {titled.has(frame.name) ? (
+            <text x={frame.box.x} y={frame.box.y - 6}>
               {frame.title}
             </text>
           ) : null}
@@ -398,6 +419,15 @@ function GroupFrames() {
       ))}
     </svg>
   );
+}
+
+/** Whether a right-click landed on the board (the canvas, a card, a section's ground, frame or title, or a group's frame, which lets the press through to what lies under it), where the browser's own menu never opens. A field being typed in and selected text keep it (Copy, Paste, spelling), and a live card's frame is its own document, untouched. */
+function boardSurface(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return false;
+  const selection = getSelection();
+  if (selection && !selection.isCollapsed && selection.containsNode(target, true)) return false;
+  return !!target.closest(".react-flow__pane, .group-frames");
 }
 
 function SnapGuides() {
@@ -486,8 +516,7 @@ function canvasGestures(container: HTMLElement): () => void {
   };
   const onUp = () => (pan = null);
   const onMenu = (event: MouseEvent) => {
-    if (!panned) return;
-    event.preventDefault();
+    if (panned || boardSurface(event.target)) event.preventDefault();
     panned = false;
   };
   const onKey = (event: KeyboardEvent) => (snapOff = event.metaKey || event.ctrlKey);

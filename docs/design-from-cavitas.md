@@ -166,3 +166,31 @@ are hand-written below, so there is nothing for ui-sdk.dev to provide.
 - **Control cards on the canvas** (2026-12-02): the same segmented recipe with the cards' 2 px corners for a choice that fits, a tinted 2 px select strip with a glass menu for a longer one, a bare slider for a number; the card itself has no fill and no border, so the control is the only surface. Parts are Base UI's (Slider, RadioGroup, Select), styled by their data attributes (`web/src/Controls.tsx`, `.control-*` in `styles.css`).
 - **Toast**: the "Copied <token>/<page>" notice uses cavitas's `tab-in` (opacity 0 → 1, `translate3d(0, 5px, 0) → none`,
   200ms `--ease`).
+
+## Sections and groups: levels and margins (2026-12-02)
+
+The user, on section 20 of the ALF kinetics board (a section holding a control and four sections, each with a chart and a structure viewer): "the background color (ie, group in group color design), and margin design is pure shit", after asking for "a big group. small group (the current group), no background, black border" and "look at the groups, it have no considerations of margin".
+
+### What the critique found (impeccable critique, two isolated assessments)
+
+| Problem | Evidence (pixel reads at zoom 1, paper look) | Status | What addressed it |
+|---|---|---|---|
+| Nesting read through one grey laid twice | page 255, outer section 247, inner 239: one 8/255 step per level, and a clear chart's own background merged into the inner fill | addressed | levels in different channels: ground, then frame, then lighter frame |
+| No inner margin | inner frame line at x 32, "Fig. 146." caption at x 33; cards on the box edges at left, right and bottom | addressed | frames drawn outset from the box: 8 outside a leaf section, 8 more per level held |
+| Frames meeting | inner and outer left lines on the same pixel (184, darker than any other line); right and bottom the same | addressed | the ladder puts each line 8 inside the one holding it |
+| Title and cards on two left edges | title words 9 px right of the cards | addressed | title words on the cards' left edge |
+| Group frames on their own scale | 6 + 8 per level, square corners, 11 px titles that collide when nested | addressed | the sections' ladder, 2 px corners, the section title's type, only the outermost named |
+| Detector | `impeccable detect` on styles.css, CardShape.tsx, Board.tsx: no findings before or after (its rules need a rendered page for spacing) | addressed | pixel reads above stand in for it |
+
+### Decisions, and the guideline text that drove each
+
+| Decision | Values | Guideline |
+|---|---|---|
+| A top-level section is a ground: a faint tint, no line | `--section-ground` 3.5 % ink (246 on white) | impeccable layout: "Group by meaning. Use proximity before adding containers or decoration"; NN/g common region (https://www.nngroup.com/articles/common-region/): a shared background groups what it holds. With no line, the ground cannot double up with the frames inside it. |
+| A section inside it is a frame: no fill, 1 px ink line | `--section-frame` = `--ink` | The user: "no background, black border". impeccable craft floor: "nested cards are always wrong" (no filled panel in a filled panel); impeccable layout: "Keep distinct content visually distinct without turning every group into an isolated component". A line on a ground is a different cue from the ground, so the level reads at a glance. |
+| A section deeper still is a lighter frame | `--section-inner-frame` = `--line-strong` (24 % ink, 187 on the ground) | impeccable layout: "Let hierarchy follow product priority": lines lighten as the level gets narrower, so the eye reads outer to inner. |
+| Margin ladder 8 + 8 per level held, title 12 below the line and 8 above the cards | every interval a multiple of the 8-unit row | impeccable layout: "Use a documented spacing scale rather than one-off values"; craft floor: "tight groups, generous separation, more space above a heading than below it"; Material 3 spacing on a 4/8 dp grid (https://m3.material.io/foundations/layout/understanding-layout/spacing). Two sections a 24 gutter apart keep 8 between their frames, the most the grid allows while the cards stay on their columns. |
+| Titles 14 px on a ground, 13 px on a frame, ink, number muted | one line, ellipsis | craft floor: "obvious scale and weight steps"; the number is muted so the words lead (5.4:1 on the ground). |
+| Nested sections draw over their parents | z-index by depth, cards above all sections | a section's own fill must not sit under its parent's ground |
+| Group frames on the same ladder, in the selection blue | 8 + 8 per level held, 2 px corners, nested at 45 %, only the outermost titled | consistency (Nielsen heuristic 4); a group frame shows a selection, so it keeps the selected card's colour (Figma frames and groups: https://help.figma.com/hc/en-us/articles/360039832054-The-difference-between-frames-and-groups) |
+| No browser menu on the board | `contextmenu` prevented on the canvas, cards, sections and group frames; fields, selected text and live iframes keep theirs | tldraw's and Figma's canvases; MDN `contextmenu` (https://developer.mozilla.org/en-US/docs/Web/API/Element/contextmenu_event) |

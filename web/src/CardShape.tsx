@@ -17,8 +17,9 @@
  * A card with `fixed` keeps its height; one whose content is cut off says so to the server, for `tabula check`.
  */
 import { numberLabel } from "../../src/core/numbers";
+import { frameSpacing, sectionDepth, sectionOutsets, sectionParents } from "../../src/core/sections";
 import { ChevronDown, Link2, Play, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Grid } from "../../src/core/grid";
 import { embedSource, fillValues } from "../../src/core/refs";
@@ -34,7 +35,7 @@ import { pushUndo } from "./undo";
 export { CARD, type CardShape } from "./editor";
 
 /** A shape's box on the board, sized as the shape. */
-function HTMLContainer({ className, ...rest }: HTMLAttributes<HTMLDivElement> & { "data-card"?: string }) {
+function HTMLContainer({ className, ...rest }: HTMLAttributes<HTMLDivElement> & { "data-card"?: string; "data-level"?: string }) {
   return <div className={className ? `shape ${className}` : "shape"} {...rest} />;
 }
 
@@ -1185,13 +1186,43 @@ function ButtonView({ shape, card }: { shape: CardShape; card: Card }) {
   );
 }
 
+/** A section's own fill and line over its level's (README, "Sections"): the keywords name the ground's tint and the hairline, anything else is a CSS colour. */
+function sectionLook(card: Card): CSSProperties {
+  const look: CSSProperties = {};
+  if (card.fill === "none") look.background = "transparent";
+  else if (card.fill === "tint") look.background = "var(--section-ground)";
+  else if (card.fill !== undefined) look.background = card.fill;
+  if (card.border === "none") look.borderColor = "transparent";
+  else if (card.border === "line") look.borderColor = "var(--line)";
+  else if (card.border !== undefined) look.borderColor = card.border;
+  if (card.borderWidth !== undefined) look.borderWidth = card.borderWidth;
+  return look;
+}
+
+const SECTION_LEVELS = ["ground", "frame", "inner"] as const;
+
+/** Where a section sits among the page's sections: how far its frame lies outside its box (SECTION_MARGIN, a step more per level of sections it holds, on a board with a grid) and how deep it is nested (src/core/sections.ts). */
+function sectionPlace(page: string, id: string): { outset: number; depth: number } {
+  const current = board.get();
+  const cards = current?.pages.find((p) => p.id === page)?.cards ?? [];
+  const sections: Card[] = [];
+  for (const other of cards) if (other.section) sections.push(other);
+  return { outset: sectionOutsets(sections, frameSpacing(!!current?.grid))[id] ?? 0, depth: sectionDepth(sectionParents(sections), id) };
+}
+
 function SectionView({ shape, card }: { shape: CardShape; card: Card }) {
   const number = useValue("group number", () => groupNumber(board.get(), card.page, card.id), [card.page, card.id]);
+  const outset = useValue("section outset", () => sectionPlace(card.page, card.id).outset, [card.page, card.id]);
+  const depth = useValue("section depth", () => sectionPlace(card.page, card.id).depth, [card.page, card.id]);
+  const frame: CSSProperties = { left: -outset, top: -outset, right: -outset, bottom: -outset, ...sectionLook(card) };
   return (
-    <HTMLContainer className="section-card" style={{ width: shape.props.w, height: shape.props.h }}>
-      <div className="section-title">
+    <HTMLContainer className="section-card" data-level={SECTION_LEVELS[Math.min(depth, 2)]} style={{ width: shape.props.w, height: shape.props.h }}>
+      <div className="section-frame" style={frame} />
+      <div className="section-title" style={outset ? { paddingLeft: 0, paddingRight: 0 } : undefined}>
         {number !== null ? <span className="section-number">{numberLabel(number)}</span> : null}
-        <MathText text={card.title || card.id} />
+        <span className="section-name">
+          <MathText text={card.title || card.id} />
+        </span>
       </div>
     </HTMLContainer>
   );

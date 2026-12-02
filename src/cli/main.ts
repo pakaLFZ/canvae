@@ -89,6 +89,18 @@ const HELP = `tabula: a canvas of live cards driven by page variables
                                                that grows pushes only the cards of its innermost section, which grows its parent
   tabula section set <id> [--x --y --w --h | --span N]   a section's width is any whole number of columns (--span 22 is 2616
                                                wide), not only the standard spans
+  tabula section add|set <id> [--fill none|tint|COLOUR] [--border none|line|COLOUR] [--border-width N]
+                                               a section's look over its level's: a top-level section is a
+                                               faint ground with no line, one inside it a frame with no fill
+                                               and an ink line, one deeper a grey frame; --fill none shows what
+                                               is behind, tint is the ground's tint; --border COLOUR draws the
+                                               line in that colour (#000 is black), line is the grey hairline,
+                                               none takes it away; --border-width N in px (default 1); corners
+                                               stay 2 px. On a board with a grid the frame is drawn 8 outside
+                                               the box (8 more per level of sections it holds): place cards at
+                                               the box's edges; a frame keeps 8 from other frames and cards
+                                               outside it (refused, and check's section-margin, with the
+                                               tabula space command that makes room)
   tabula card rm <id> [--page P]               any card; it goes to the trash
   tabula card restore <id> [--page P]          bring the last trashed card of that id back
   tabula trash | trash restore <name>          what is in the trash, and bring one back
@@ -225,6 +237,9 @@ const OPTIONS = {
   cover: { type: "string" },
   trigger: { type: "boolean" },
   clear: { type: "boolean" },
+  fill: { type: "string" },
+  border: { type: "string" },
+  "border-width": { type: "string" },
   "column-widths": { type: "string" },
   "no-column-widths": { type: "boolean" },
   in: { type: "string" },
@@ -431,6 +446,10 @@ function cardFields(values: Values): Record<string, unknown> {
   }
   if (values.trigger !== undefined) fields.trigger = values.trigger;
   if (values.clear !== undefined) fields.clear = values.clear;
+  if (values.fill !== undefined) fields.fill = values.fill;
+  if (values.border !== undefined) fields.border = values.border;
+  const borderWidth = numberOf(values["border-width"], "border-width");
+  if (borderWidth !== undefined) fields.borderWidth = borderWidth;
   if (values.collapsed !== undefined) fields.collapsed = values.collapsed;
   if (values.fixed !== undefined) fields.fixed = values.fixed;
   if (values.label !== undefined) fields.button = values.label;

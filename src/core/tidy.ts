@@ -5,6 +5,7 @@
  * nearly line up, uneven gaps between neighbours, boxes off the grid or of a non-standard span, and a page past the
  * screen (one line for the page, not one per card).
  */
+import { clashFix, clashMessage, frameClashes, frameSpacing, sectionOutsets } from "./sections.js";
 import { columnsMeet, isStandardWidth, meet, onGrid, rowsMeet, snapBox, spanWidth, standardSpan, within, type Box, type Grid } from "./grid.js";
 
 export interface LayoutCard extends Box {
@@ -16,7 +17,7 @@ export interface LayoutCard extends Box {
 }
 
 export interface LayoutProblem {
-  kind: "overlap" | "user-overlap" | "off-screen" | "crosses-section" | "near-miss" | "gap" | "off-grid" | "span";
+  kind: "overlap" | "user-overlap" | "off-screen" | "crosses-section" | "section-margin" | "near-miss" | "gap" | "off-grid" | "span";
   card: string;
   message: string;
   fix: string;
@@ -63,6 +64,17 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
     for (const outer of sections)
       if (inner.id !== outer.id && meet(inner, outer) && !within(inner, outer) && !within(outer, inner) && (inner.w * inner.h < outer.w * outer.h || (inner.w * inner.h === outer.w * outer.h && inner.id > outer.id)))
         problems.push({ kind: "crosses-section", card: inner.id, message: `section ${inner.id} lies partly inside section ${outer.id}`, fix: `nest it wholly inside or move it wholly outside: tabula section set ${inner.id} --x X --y Y --w W --h H --page ${page}, or tabula section set ${outer.id} --w W --h H --page ${page}` });
+  if (grid) {
+    const spacing = frameSpacing(true);
+    const outsets = sectionOutsets(sections, spacing);
+    const byId = new Map(cards.map((c) => [c.id, c]));
+    for (const clash of frameClashes(cards, spacing)) {
+      const a = byId.get(clash.section)!;
+      const b = byId.get(clash.other)!;
+      if (a.owner || b.owner || (clash.kind !== "title" && meet(a, b))) continue;
+      problems.push({ kind: "section-margin", card: clash.other, message: clashMessage(clash, page, true), fix: clashFix(clash, cards, outsets, grid, page) });
+    }
+  }
   const free = plain.filter((c) => !c.owner);
   for (let i = 0; i < free.length; i++)
     for (let j = i + 1; j < free.length; j++) {
