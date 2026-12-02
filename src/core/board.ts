@@ -79,6 +79,24 @@ export const pageFile = z
   .strict();
 export type PageFile = z.infer<typeof pageFile>;
 
+/** The tools of the browser's drawing mode: freehand pen and highlighter strokes run through their points; a line, arrow, rectangle or ellipse runs from its first point to its last. */
+export const STROKE_TOOLS = ["pen", "highlighter", "line", "arrow", "rect", "ellipse"] as const;
+
+/** A stroke drawn on a page in the browser's drawing mode, in page coordinates, kept in the page's drawings.json. Its id begins with the time it was drawn (base 36), so strokes sort in the order they were drawn. Points are [x, y, pressure]; `pen` marks a stylus's real pressure, else the pressure is simulated from speed. */
+export const stroke = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "a stroke id is letters, digits, _ or -"),
+    tool: z.enum(STROKE_TOOLS),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "a colour is #rrggbb"),
+    width: z.number().positive().max(400),
+    points: z.array(z.tuple([z.number(), z.number(), z.number().min(0).max(1)])).min(1).max(50000),
+    pen: z.boolean().optional(),
+  })
+  .strict();
+export type Stroke = z.infer<typeof stroke>;
+
+export const drawingsFile = z.object({ strokes: z.array(stroke) }).strict();
+
 /** How a table is drawn; each key is optional and the default is the quiet look: rules between rows, monospace, a muted header. A card's `tableStyle` is laid over the script's. */
 export const tableStyle = z
   .object({

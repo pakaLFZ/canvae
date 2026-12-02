@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   boardFile,
   cardFile,
+  drawingsFile,
   ID,
   pageFile,
   parseRecord,
@@ -23,6 +24,7 @@ import {
   type Page,
   type Thread,
   type PageFile,
+  type Stroke,
   type Variable,
 } from "../core/board.js";
 import { DEFAULT_GRID, type Grid } from "../core/grid.js";
@@ -185,6 +187,36 @@ export class BoardStore {
     const card = this.cards.get(this.page(pageId).id)?.get(cardId);
     if (!card) throw new Refused(`page ${pageId} has no card ${cardId}`, `tabula card add ${cardId} --page ${pageId} --script <file.py> --x 0 --y 0 --w 400 --h 300`);
     return card;
+  }
+
+  /** The strokes drawn on a page in the browser's drawing mode, in the order they were drawn; none until the page has a drawings.json. */
+  drawings(pageId: string): Stroke[] {
+    const path = join(this.pageDir(this.page(pageId).id), "drawings.json");
+    if (!existsSync(path)) return [];
+    return parseRecord(drawingsFile, readJson(path), path, `fix ${path}, or tabula drawing clear --page ${pageId}`).strokes;
+  }
+
+  /** Add strokes to a page's drawing (a stroke of the same id is replaced), kept in drawing order. */
+  addStrokes(pageId: string, raw: unknown): Stroke[] {
+    const added = parseRecord(drawingsFile, { strokes: raw }, `strokes for page ${pageId}`, 'send {"strokes": [{"id", "tool", "color", "width", "points": [[x, y, pressure], ...]}]}').strokes;
+    const kept = new Map<string, Stroke>();
+    for (const one of this.drawings(pageId)) kept.set(one.id, one);
+    for (const one of added) kept.set(one.id, one);
+    return this.writeDrawings(pageId, [...kept.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+  }
+
+  /** Take strokes off a page's drawing by id; ids it does not hold are ignored. */
+  removeStrokes(pageId: string, ids: string[]): Stroke[] {
+    const gone = new Set(ids);
+    return this.writeDrawings(pageId, this.drawings(pageId).filter((one) => !gone.has(one.id)));
+  }
+
+  /** One stroke per line, so a diff of the file shows which strokes changed. */
+  private writeDrawings(pageId: string, strokes: Stroke[]): Stroke[] {
+    const lines: string[] = [];
+    for (const one of strokes) lines.push(`  ${JSON.stringify(one)}`);
+    writeAtomic(join(this.pageDir(this.page(pageId).id), "drawings.json"), `{"strokes": [${lines.length ? `\n${lines.join(",\n")}\n` : ""}]}\n`);
+    return strokes;
   }
 
   cardsOf(pageId: string): Card[] {

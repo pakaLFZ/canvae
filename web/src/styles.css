@@ -214,8 +214,28 @@ button { font: inherit; color: inherit; }
 :root[data-resizing], :root[data-resizing] * { cursor: col-resize !important; user-select: none; }
 
 /* Tools and zoom, bottom centre of the canvas between the rail and the window's right edge. */
-.toolbar { bottom: var(--inset); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9999px; }
+.toolbar { bottom: var(--inset); left: 50%; width: max-content; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 9999px; }
 .zoom { display: flex; align-items: center; gap: 2px; }
+/* Drawing mode (Draw.tsx): the strokes lie over the cards in page coordinates; the drawing tools unfold inside the tool bar, their width growing from nothing, and fold away again. */
+.drawing-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; pointer-events: none; }
+.drawing-layer * { pointer-events: none; }
+.drawing-layer.active { pointer-events: all; cursor: crosshair; touch-action: none; }
+.draw-tools { display: grid; grid-template-columns: 0fr; margin-left: -2px; opacity: 0; transition: grid-template-columns var(--dur-slow) var(--ease), margin-left var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
+.draw-tools.open { grid-template-columns: 1fr; margin-left: 0; opacity: 1; }
+.draw-tools-inner { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.draw-tools.settled .draw-tools-inner { overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .draw-tools { transition: none; } }
+.swatch-face { width: 16px; height: 16px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }
+.width-face { display: block; border-radius: 9999px; background: currentColor; }
+.draw-menu { position: absolute; bottom: calc(100% + 8px); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; white-space: nowrap; border-radius: 9999px; animation: draw-menu-in var(--dur) var(--ease) both; }
+@keyframes draw-menu-in { from { opacity: 0; transform: translateX(-50%) translateY(4px); } }
+.swatch { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 2px; background: transparent; cursor: pointer; }
+.swatch:hover { background: var(--whisper); }
+.swatch > span { width: 18px; height: 18px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }
+.swatch[aria-pressed="true"] > span { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
+.swatch.custom > span { background: conic-gradient(#e5484d, #ffc53d, #30a46c, #0090ff, #8e4ec6, #e5484d); }
+.swatch.custom > span[style*="background"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .read-only-mark { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; color: var(--ink-muted); font-size: 12px; white-space: nowrap; }
 .zoom-level { height: 32px; min-width: 52px; border-radius: 9999px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 

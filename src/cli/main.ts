@@ -112,6 +112,9 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula card set <id> --thread T [--after ITEM]            put a card in no group into thread T (a group of one)
   tabula thread add <id> --title T [--after THREAD | --first]   a thread: a column (a topic or subtopic) of groups, laid out top to bottom
   tabula thread set <id> --title T | thread rm <id> | thread move <id> --after THREAD | --first
+  tabula drawing [--page P]                    the strokes the user drew on the page in the browser's drawing mode (pen, highlighter,
+                                               line, arrow, rect, ellipse; page coordinates), kept in the page's drawings.json
+  tabula drawing clear [--page P]              take every stroke off the page
   tabula search "<words>"                      cards of every board of the workspace by their words
   tabula refs [--format bibtex|ris]            every citation on the board, as BibTeX or RIS
 
@@ -828,6 +831,12 @@ async function main(argv: string[]): Promise<void> {
       return print(await call(board, "POST", `/api/pages/${page}/threads/${id}/move`, { after: values.first ? null : values.after }));
     }
     throw new Refused(`thread takes add, set, rm or move, not ${sub}`, 'tabula thread add <id> --title "<title>"');
+  }
+  if (verb === "drawing") {
+    const page = await pageOf(board, values);
+    if (sub === "clear") return print(await call(board, "DELETE", `/api/pages/${page}/drawings`));
+    if (sub === undefined) return print({ page, strokes: ((await call(board, "GET", "/api/drawings")) as Record<string, unknown>)[page] ?? [] });
+    throw new Refused(`drawing takes clear or nothing, not ${sub}`, `tabula drawing clear --page ${page}`);
   }
   if (verb === "trash") {
     if (sub === "restore") return print(await call(board, "POST", "/api/trash/restore", { kept: need(rest[0], "the trashed name", "tabula trash  # lists them") }));

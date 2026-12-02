@@ -1312,6 +1312,28 @@ export class BoardApp {
       if (!made) throw new Refused("no screenshot: Playwright's Chromium did not start", "bunx playwright install chromium");
       return { shot: file };
     });
+    this.routes.on("GET", "/api/drawings", () => {
+      const all: Record<string, unknown> = {};
+      for (const pageId of this.store.board.pages) all[pageId] = this.store.drawings(pageId);
+      return all;
+    });
+    this.routes.on("POST", "/api/pages/([^/]+)/drawings", ([page], body) => {
+      const strokes = this.store.addStrokes(page!, body.strokes);
+      this.emit({ type: "drawings", page, strokes, from: body.from ?? null });
+      return { page, strokes: strokes.length };
+    });
+    this.routes.on("POST", "/api/pages/([^/]+)/drawings/remove", ([page], body) => {
+      const before = this.store.drawings(page!).length;
+      const strokes = this.store.removeStrokes(page!, Array.isArray(body.ids) ? body.ids.map(String) : []);
+      this.emit({ type: "drawings", page, strokes, from: body.from ?? null });
+      return { page, removed: before - strokes.length, strokes: strokes.length };
+    });
+    this.routes.on("DELETE", "/api/pages/([^/]+)/drawings", ([page]) => {
+      const before = this.store.drawings(page!).length;
+      const strokes = this.store.removeStrokes(page!, this.store.drawings(page!).map((one) => one.id));
+      this.emit({ type: "drawings", page, strokes, from: null });
+      return { page, removed: before - strokes.length };
+    });
     this.routes.on("GET", "/api/comments", () => this.comments.list());
     this.routes.on("GET", "/api/queue", () => queueOrder(this.comments.list()));
     this.routes.on("POST", "/api/comments", async (_p, body) => {

@@ -5,7 +5,7 @@
 import { atom } from "@tldraw/state";
 import type { PageId, ShapeId } from "./editor";
 import type { Grid } from "../../src/core/grid";
-import type { TableStyle } from "../../src/core/board";
+import type { Stroke, TableStyle } from "../../src/core/board";
 import { groupNumbers } from "../../src/core/numbers";
 
 export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string };
@@ -179,7 +179,7 @@ export const board = atom<Board | null>("board", null);
 export const cardStates = atom<Record<string, CardState>>("cardStates", {});
 export const values = atom<Record<string, Record<string, number | string>>>("values", {});
 export const comments = atom<BoardComment[]>("comments", []);
-export type Tool = "select" | "hand" | "text" | "comment";
+export type Tool = "select" | "hand" | "text" | "comment" | "draw";
 export const tool = atom<Tool>("tool", "select");
 export const problem = atom<string | null>("problem", null);
 /** The comment opened in the panel: the only one whose box the canvas draws. */
@@ -495,6 +495,23 @@ export async function replyComment(id: string, text: string): Promise<void> {
     comments.set(comments.get().map((comment) => (comment.id === id ? { ...comment, thread: comment.thread.filter((m) => m !== message) } : comment)));
   }
 }
+
+/** The strokes of every page's drawing (drawing mode, Draw.tsx), by page id. */
+export const drawings = atom<Record<string, Stroke[]>>("drawings", {});
+
+/** Quiet when it fails: a server started before drawing mode existed has no drawings to show, which is no problem to report. */
+export async function loadDrawings(): Promise<void> {
+  const res = await fetch(`${BASE}/api/drawings`).catch(() => null);
+  if (res?.ok) drawings.set((await res.json()) as Record<string, Stroke[]>);
+}
+
+export function setPageStrokes(page: string, strokes: Stroke[]): void {
+  drawings.set({ ...drawings.get(), [page]: strokes });
+}
+
+export const sendStrokes = (page: string, strokes: Stroke[]) => call("POST", `/api/pages/${page}/drawings`, { strokes, from: TAB });
+
+export const sendStrokeRemoval = (page: string, ids: string[]) => call("POST", `/api/pages/${page}/drawings/remove`, { ids, from: TAB });
 
 export const resolveComment = (id: string) => call("POST", `/api/comments/${id}/resolve`, {});
 

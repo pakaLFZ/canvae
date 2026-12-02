@@ -1,13 +1,14 @@
 /**
  * The tools: Select (V) picks and drags cards, Hand (H) pans, Text (T) places a text block where you click,
- * Comment (C) draws a comment box, Delete (Delete or Backspace) moves the selected cards to the board's trash, and
+ * Comment (C) draws a comment box, Draw (P) opens drawing mode and the drawing tools beside it (Draw.tsx), Delete (Delete or Backspace) moves the selected cards to the board's trash, and
  * Cmd/Ctrl+Z brings them back. Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards have steps, the
  * arrow keys and the step buttons walk through them in order. With cards selected, a bar offers to stack them in a
  * column, arrange them in columns, connect two of them, or copy a card's link.
  */
-import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eye, Group, Hand, Link2, Maximize, MessageSquare, Minus, MousePointer2, Plus, Rows3, Search, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eye, Group, Hand, Link2, Maximize, MessageSquare, Minus, MousePointer2, Pencil, Plus, Rows3, Search, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useValue } from "@tldraw/state-react";
+import { drawMenu, DrawTools } from "./Draw";
 import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
 import { groupsOn, groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
@@ -20,6 +21,7 @@ const ALL_TOOLS: { tool: Tool; label: string; key: string; icon: LucideIcon }[] 
   { tool: "hand", label: "Hand", key: "h", icon: Hand },
   { tool: "text", label: "Text", key: "t", icon: Type },
   { tool: "comment", label: "Comment", key: "c", icon: MessageSquare },
+  { tool: "draw", label: "Draw", key: "p", icon: Pencil },
 ];
 
 /** On the read-only address only the tools that look: Select and Hand. */
@@ -46,6 +48,9 @@ export function fitCards(editor: Editor, animate = true): void {
   const centreX = left + width / 2;
   editor.setCamera({ x: centreX / zoom - bounds.midX, y: viewport.h / 2 / zoom - bounds.midY, z: zoom }, animate ? { animation: { duration: ZOOM_MS } } : { immediate: true });
 }
+
+/** The pen leaves drawing mode when pressed again. */
+const toggled = (next: Tool): Tool => (next === "draw" && tool.get() === "draw" ? "select" : next);
 
 export function choose(editor: Editor, next: Tool): void {
   tool.set(next);
@@ -127,11 +132,12 @@ export function Toolbar({ editor }: { editor: Editor }) {
         return;
       }
       if (event.key === "Escape") {
+        if (drawMenu.get()) return void drawMenu.set(null);
         if (leaveGroup(editor)) event.stopPropagation();
         else editor.selectNone();
         return choose(editor, "select");
       }
-      for (const entry of TOOLS) if (event.key.toLowerCase() === entry.key) choose(editor, entry.tool);
+      for (const entry of TOOLS) if (event.key.toLowerCase() === entry.key) choose(editor, toggled(entry.tool));
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -144,12 +150,13 @@ export function Toolbar({ editor }: { editor: Editor }) {
           className="icon-button"
           aria-pressed={current === entry.tool}
           aria-label={entry.label}
-          onClick={() => choose(editor, entry.tool)}
+          onClick={() => choose(editor, toggled(entry.tool))}
           data-tip={`${entry.label}  ${entry.key.toUpperCase()}`}
         >
           <entry.icon size={16} strokeWidth={1.75} />
         </button>
       ))}
+      {READ_ONLY ? null : <DrawTools open={current === "draw"} />}
       {READ_ONLY ? (
         <span className="read-only-mark">
           <Eye size={15} strokeWidth={1.75} />
@@ -167,7 +174,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       <Story editor={editor} />
       <span className="rule vertical" />
       <Zoom editor={editor} />
-      {READ_ONLY ? null : <SelectionBar editor={editor} />}
+      {READ_ONLY || current === "draw" ? null : <SelectionBar editor={editor} />}
     </div>
   );
 }

@@ -17,6 +17,7 @@
     "marked-footnote": "^1.4.0",
     "marked-katex-extension": "^5.1.13",
     "minisearch": "^7.2.0",
+    "perfect-freehand": "1.2.3",
     "react": "^19.2.1",
     "react-dom": "^19.2.1"
   },

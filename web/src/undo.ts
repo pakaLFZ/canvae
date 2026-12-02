@@ -1,7 +1,9 @@
 /**
  * Undo and redo of what the user did in this tab: moves, resizes, deletions (a deleted card comes back from the
- * board's trash) and text edits. Cmd/Ctrl+Z undoes, Cmd/Ctrl+Shift+Z or Ctrl+Y redoes.
+ * board's trash), text edits and strokes drawn or erased in drawing mode. Cmd/Ctrl+Z undoes, Cmd/Ctrl+Shift+Z or Ctrl+Y redoes.
  */
+import { atom } from "@tldraw/state";
+
 export interface Step {
   undo: () => void;
   redo: () => void;
@@ -9,6 +11,10 @@ export interface Step {
 
 const done: Step[] = [];
 const undone: Step[] = [];
+
+/** How many steps can be undone and redone, for the buttons that do it. */
+export const undoDepth = atom<{ undo: number; redo: number }>("undo depth", { undo: 0, redo: 0 });
+const told = () => undoDepth.set({ undo: done.length, redo: undone.length });
 
 /** Several steps as one: a drag of a group moves every member, and one undo puts them all back. */
 export function together(steps: Step[]): Step {
@@ -26,6 +32,7 @@ export function pushUndo(step: Step): void {
   done.push(step);
   if (done.length > 200) done.shift();
   undone.length = 0;
+  told();
 }
 
 export function undo(): boolean {
@@ -33,6 +40,7 @@ export function undo(): boolean {
   if (!step) return false;
   step.undo();
   undone.push(step);
+  told();
   return true;
 }
 
@@ -41,5 +49,6 @@ export function redo(): boolean {
   if (!step) return false;
   step.redo();
   done.push(step);
+  told();
   return true;
 }

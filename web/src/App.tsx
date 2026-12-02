@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { Board } from "./Board";
 import { COLLAPSED_H, freeId, SETTLING } from "./CardShape";
 import { CommentLayer } from "./Comments";
+import { DrawingLayer } from "./Draw";
 import { Box, CARD, editor, THREAD, type CardShape, type Editor, type Shape, type ShapeId, type ThreadShape } from "./editor";
 import { keepGroupsSelected } from "./groups";
 import {
@@ -25,12 +26,14 @@ import {
   cardStates,
   loadBoard,
   loadComments,
+  loadDrawings,
   notice,
   pageIdOf,
   pointerAt,
   problem,
   READ_ONLY,
   saveCard,
+  setPageStrokes,
   setValue,
   shapeIdOf,
   TAB,
@@ -139,6 +142,7 @@ function listen(): () => void {
     }
     if (event.type === "variable" && event.from !== TAB) setValue(event.page, event.name, event.variable.value);
     if (event.type === "comment") void loadComments();
+    if (event.type === "drawings" && event.from !== TAB) setPageStrokes(event.page, event.strokes);
     if (event.type === "spaced") {
       const moves = event.moved as { id: string; from: { x: number; y: number }; to: { x: number; y: number } }[];
       const page = event.page as string;
@@ -158,7 +162,10 @@ function listen(): () => void {
   };
   events.onopen = () => {
     problem.set(null);
-    if (lost) reload();
+    if (lost) {
+      reload();
+      void loadDrawings();
+    }
     lost = false;
   };
   return () => events.close();
@@ -385,6 +392,7 @@ export function App() {
       }
     });
     void loadComments();
+    void loadDrawings();
     if (!SHOT_PAGE) reportLoad();
     return () => {
       stopped = true;
@@ -394,6 +402,7 @@ export function App() {
   return (
     <div className={SHOT_PAGE ? "app shot" : "app"}>
       <Board shot={!!SHOT_PAGE}>
+        <DrawingLayer />
         {SHOT_PAGE ? null : (
           <>
             <CommentLayer />
