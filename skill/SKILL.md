@@ -67,6 +67,8 @@ view.export(Path(request["out_dir"]) / "view.html")
 print(json.dumps({"html": "view.html"}))
 ```
 
+**Every cavitas viewer is a smart card with a cover and the Open button** (user, 2026-12-02). The script writes a still beside the HTML and names it (`{"html": "view.html", "cover": "trace.png"}`), and the card is a trigger card (`"trigger": true` in a plan, `--trigger` on the command line), so the page shows the picture with tabula's Open pill and loads the live viewer only when clicked (see "Cover and trigger" below). Never build a toggle button of your own inside the HTML. **A NEB band's cover is its trace by default:** `cavitas.trace_band(<the band's image CIFs, in order>, out_dir / "trace.png", camera_view=...)`; when it refuses for too many poses, raise `shift=` or `turn=`. An MD run's cover is the trace of its guest. Another picture (a map, a labelled still) is the cover only when the user asks for it.
+
 Every cavitas viewer on a board follows three defaults (user, 2026-11-24):
 
 - **It carries the energy of every frame in its properties.** Pass `properties={"energy": [...]}` (one value per frame, eV) unless the frames already carry it (an ASE calculator, `info["energy"]`, a pymatgen `Vasprun`); a viewer whose Properties panel says "These frames carry no energy" is not done.
