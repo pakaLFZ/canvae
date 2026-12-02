@@ -626,7 +626,7 @@ const posterOf = (card: Card, src: string) => `${BASE}/posters/${card.page}/${ca
  * A triggered HTML card: its cover (the card's own picture, the script's "cover", else the server's picture of the card)
  * stands in at no cost (no frame, no WebGL context) until the card is clicked, and only then does the live card load, after the facade
  * pattern of lazy third-party embeds (https://developer.chrome.com/docs/lighthouse/performance/third-party-facades,
- * https://github.com/paulirish/lite-youtube-embed). The close button, or the card leaving the screen, puts the cover back
+ * https://github.com/paulirish/lite-youtube-embed). The Close pill, in the Open pill's place and at its size, or the card leaving the screen, puts the cover back
  * and frees the frame. The card keeps the cover's size while live, so nothing around it moves.
  */
 function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string; card: Card; onRatio: (w: number, h: number) => void }) {
@@ -656,8 +656,15 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
     return (
       <div className="poster-host cover-host live">
         <HtmlFrame src={src} card={card} onHeight={() => undefined} bound={card.bind} page={card.page} />
-        <button type="button" className="cover-close" aria-label="Back to the cover" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), setLive(false))}>
-          <X size={14} strokeWidth={1.75} aria-hidden />
+        <button type="button" className="cover-close" aria-label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), setLive(false))}>
+          <span className="cover-pill-size" aria-hidden>
+            <Play size={13} strokeWidth={1.75} />
+            Open
+          </span>
+          <span className="cover-pill-face" aria-hidden>
+            <X size={13} strokeWidth={1.75} />
+            Close
+          </span>
         </button>
       </div>
     );
