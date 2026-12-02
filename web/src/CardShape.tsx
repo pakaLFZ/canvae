@@ -1141,6 +1141,7 @@ function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
   const collapsed = !!card.collapsed;
   const paper = useValue("paper", () => board.get()?.look === "paper", []);
   const chrome = collapsed ? 0 : TITLE_BAR + (paper ? 0 : 3);
+  const clear = card.clear ?? paper;
   useFit(card, () => content, chrome, [content]);
   const [citeTitle, setCiteTitle] = useState<string | null>(null);
   useEffect(() => {
@@ -1177,7 +1178,7 @@ function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
     </div>
   );
   return (
-    <HTMLContainer className={`card${active ? " active" : ""}${collapsed ? " collapsed" : ""}${open ? " open" : ""}${!collapsed && !card.fixed && content !== null && content + chrome > card.h + 2 ? " cut-off" : ""}`} data-card={card.id} style={{ width: shape.props.w, height: shape.props.h }}>
+    <HTMLContainer className={`card${active ? " active" : ""}${clear ? " clear" : ""}${collapsed ? " collapsed" : ""}${open ? " open" : ""}${!collapsed && !card.fixed && content !== null && content + chrome > card.h + 2 ? " cut-off" : ""}`} data-card={card.id} style={{ width: shape.props.w, height: shape.props.h }}>
       <div ref={container} className="card-inner">
         <div className="card-title" style={{ height: TITLE_BAR }} {...click}>
           {card.step ? <span className="card-step">{card.step}</span> : null}

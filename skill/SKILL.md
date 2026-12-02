@@ -84,8 +84,9 @@ view = cavitas.View(trajectory, properties={"energy": energies}, panel_open=Fals
 `tabula board set --look paper` draws cards as figures in a paper: no border, background or title bar, a white page,
 the title as a caption above the content. `tabula board set --figure-numbers` captions every figure card (charts,
 images, viewers, tables, embeds) "Fig. 1.", "Fig. 2." across the board, in page order and top to bottom; text cards,
-buttons and controls are not numbered. Science boards use both. Make an HTML card's own background transparent or
-white so it merges with the page.
+buttons and controls are not numbered. Science boards use both.
+
+**Clear cards.** In the paper look every script card and HTML embed is clear by default: it has no fill of its own, so wherever its content is transparent the page or the section's tint shows through, on every path: the cover, the server's poster (rendered with a transparent background where the page has none), the live frame and the picture kept when a frame goes to sleep. So a cavitas viewer made with `show_background=False` and a transparent cover (`cavitas.save_frames(..., transparent=True)` or a trace) sits on a section with no white box. Text cards, tables and charts keep their look. `--clear` (`"clear": true` in a plan) makes a card clear in the cards look too; `--no-clear` (`"clear": false`) gives it the paper fill in either look, and `"clear": null` in a plan goes back to the look's default. A popout (a collapsed card opened) keeps its fill, since it floats over other cards. An HTML page that declares a `color-scheme` other than the board's is painted opaque by the browser, so leave `color-scheme` unset in a clear card's page (how a frame shows through: an iframe is transparent unless its page or a differing `color-scheme` paints it, https://drafts.csswg.org/css-color-adjust-1/#color-scheme-effect; the poster render: Playwright's `omitBackground`, https://playwright.dev/docs/api/class-page#page-screenshot).
 
 ## Dense pages: the user reads at 120% zoom
 
@@ -230,6 +231,7 @@ react-grid-layout's collision rules (https://github.com/react-grid-layout/react-
 On any card: `--link <target>` puts a link icon by the title (a target is `https://...`, `<page>`, `<page>/<card>`,
 `<board token>`, `<board token>/<page>` or `<board token>/<page>/<card>`; `tabula boards` lists the tokens);
 `--trigger` and `--cover IMAGE` (script cards and HTML embeds) keep a smart card its picture until it is clicked (see "Cover and trigger" below);
+`--clear` / `--no-clear` (script cards and HTML embeds) give the card no fill of its own or the paper fill (see "Clear cards" under the paper look);
 `--collapsed` (script cards, embeds, papers) shows the title alone and opens the content over the cards around it on a
 click; `--title` takes `$math$`. `tabula card rm` moves a card to the trash; `tabula card restore <id>` or `tabula
 trash` and `tabula trash restore <name>` bring it back. Prefer a static `--html` card or a text block over a script that

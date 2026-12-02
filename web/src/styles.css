@@ -374,6 +374,9 @@ button { font: inherit; color: inherit; }
 .frame-shield { position: absolute; inset: 0; cursor: pointer; }
 /* A cover: the card's picture, and a floating glass pill (cavitas's one glass recipe) that loads the live card. */
 .cover-host:not(.live) { cursor: pointer; background: var(--paper); }
+/* A clear card has no fill of its own: where its page, cover or poster is transparent, the page or the section's tint shows. A popout keeps its fill, since it floats over other cards. */
+.card.clear { background: transparent; }
+.card.clear .card-body:not(.popout) .card-poster, .card.clear .card-body:not(.popout) .cover-host:not(.live) { background: transparent; }
 .card-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; pointer-events: none; }
 .cover-open, .cover-close { position: absolute; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--glass-edge); border-radius: 9999px; background: var(--glass-fill); box-shadow: var(--glass-lift); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); backdrop-filter: blur(var(--glass-blur)) saturate(180%); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .cover-open { right: 10px; bottom: 10px; height: 28px; padding: 0 12px 0 10px; pointer-events: none; }
@@ -614,6 +617,7 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 [data-look="paper"] .card-title { padding: 0; font-weight: 400; font-size: 13px; color: var(--ink); }
 [data-look="paper"] .card-figure { font-weight: 600; flex: none; }
 [data-look="paper"] .card-body { border-top: 0; }
+[data-look="paper"] .card:not(.clear) .card-body { background: var(--paper); }
 [data-look="paper"] .text-words { padding: 2px 0; }
 [data-look="paper"] .card.collapsed .card-title { border-radius: 0; }
 .card-figure { flex: none; font-weight: 600; }

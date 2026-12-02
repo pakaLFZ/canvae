@@ -1,8 +1,8 @@
 /**
  * Posters: a PNG of every HTML card, so the browser can show the picture instead of a live frame while the card is
  * off screen, small or not touched. A poster is rendered in headless Chromium from the card's own HTML at the size
- * the card's body has, whenever the card's output (or its file) or its size changes, and kept beside the output:
- * `.tabula/cache/<key>/poster-<w>x<h>.png` for a script card, `.tabula/posters/` for a local HTML embed.
+ * the card's body has, with a transparent background where the page has none, whenever the card's output (or its file) or its size changes, and kept beside the output:
+ * `.tabula/cache/<key>/poster-clear-<w>x<h>.png` for a script card, `.tabula/posters/` for a local HTML embed.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -39,12 +39,12 @@ export class Posters {
       if (isUrl(card.embed) || !/\.html?$/i.test(card.embed) || !existsSync(card.embed)) return null;
       const version = Math.round(statSync(card.embed).mtimeMs);
       const url = `${this.base()}/embed/${card.page}/${card.id}/${encodeURIComponent(basename(card.embed))}`;
-      return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-${size}.png`), width, height };
+      return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-clear-${size}.png`), width, height };
     }
     const state = this.runner.state(card);
     if (!state.output || !("html" in state.output) || state.output.cover !== undefined || !state.outputKey) return null;
     const url = `${this.base()}/cache/${state.outputKey}/${state.output.html}`;
-    return { url, file: join(this.runner.cacheDir(state.outputKey), `poster-${size}.png`), width, height };
+    return { url, file: join(this.runner.cacheDir(state.outputKey), `poster-clear-${size}.png`), width, height };
   }
 
   /** The poster's file, rendered now when it does not exist yet; null when the card has none or no browser started. */
