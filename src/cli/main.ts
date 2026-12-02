@@ -106,8 +106,8 @@ const HELP = `tabula: a canvas of live cards driven by page variables
                                                the line; a moved section takes its cards; nothing else moves
   tabula migrate-grid                          put the board on the grid: every card snapped, a card that would land on
                                                another left where it is and reported; nothing else changes
-  tabula check [--json]                        overlaps, cut-off content, pages past the screen, broken links, failed or stale cards, missing files and
-                                               unresolved citations, each with its fix; exit 1 if any
+  tabula check [--json]                        overlaps, cut-off content, pages past the screen, broken links, failed or stale cards, missing files,
+                                               unresolved citations and covers under twice the card's width, each with its fix; exit 1 if any
   tabula shot [--page P] [--card C]            a PNG of the page or one card, as the browser shows it
   tabula settle [--page P]                     load each page (or one) headless so every card takes the height of its
                                                content; run it after building a board without a browser open, then check

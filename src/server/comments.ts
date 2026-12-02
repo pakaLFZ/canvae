@@ -175,11 +175,11 @@ export class CommentStore {
   }
 
   /** A PNG of one HTML frame loaded alone at `width` x `height`, with the bound variables posted in as the board does; false when none could be taken. */
-  async frameShot(url: string, width: number, height: number, file: string, values: Record<string, number | string>): Promise<boolean> {
+  async frameShot(url: string, width: number, height: number, file: string, values: Record<string, number | string>, density = 1): Promise<boolean> {
     this.browser ??= this.launch();
     const browser = await this.browser;
     if (!browser) return false;
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: density });
     const temporary = `${file}.${process.pid}.tmp.png`;
     try {
       await page.goto(url, { waitUntil: "load" });

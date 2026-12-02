@@ -1157,7 +1157,7 @@ try {
   const posterFiles = () => {
     const cache = join(board, ".tabula", "cache");
     const found: string[] = [];
-    for (const name of existsSync(cache) ? readdirSync(cache) : []) for (const file of readdirSync(join(cache, name))) if (file === "poster-298x171.png") found.push(join(cache, name, file));
+    for (const name of existsSync(cache) ? readdirSync(cache) : []) for (const file of readdirSync(join(cache, name))) if (file === "poster-clear-298x171@2x.png") found.push(join(cache, name, file));
     return found;
   };
   check("the server renders a poster for each of 42 WebGL cards", await until(() => posterFiles().length >= 42, 120_000), `${posterFiles().length} posters`);

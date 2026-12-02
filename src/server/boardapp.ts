@@ -6,7 +6,7 @@
  * of its content (the browser measures it and sends `fit`); the cards below a card that grows or shrinks move with it;
  * the cards of a column stack sit one under another, `gap` apart; moving a section moves the cards inside it.
  */
-import { unwatchFile, watchFile, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readSync, unwatchFile, watchFile, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import MiniSearch from "minisearch";
@@ -38,7 +38,7 @@ export interface BoardAppOptions {
 }
 
 export interface Problem {
-  kind: LayoutProblem["kind"] | "cut-off" | "broken-link" | "failed" | "stale" | "unresolved" | "missing-file" | "citation";
+  kind: LayoutProblem["kind"] | "cut-off" | "broken-link" | "failed" | "stale" | "unresolved" | "missing-file" | "citation" | "low-res-cover";
   page: string;
   card: string;
   message: string;
@@ -57,6 +57,22 @@ export interface SearchEntry {
 }
 
 const isUrl = (value: string) => /^https?:\/\//.test(value);
+/** Device pixels a cover should hold per CSS pixel of its card's width: a retina screen's at zoom 1. */
+const COVER_DENSITY = 2;
+
+/** A PNG's width from its header, or null for a file that is not a PNG or cannot be read. */
+function pngWidth(file: string): number | null {
+  if (!/\.png$/i.test(file) || !existsSync(file)) return null;
+  const head = Buffer.alloc(24);
+  const handle = openSync(file, "r");
+  try {
+    if (readSync(handle, head, 0, 24, 0) < 24 || head.readUInt32BE(0) !== 0x89504e47) return null;
+    return head.readUInt32BE(16);
+  } finally {
+    closeSync(handle);
+  }
+}
+
 const sharesWidth = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w;
 const boxOf = (card: Card): Box => ({ x: card.x, y: card.y, w: card.w, h: footprint(card) });
 /** A change that comes from a browser tab (its tab id, or "undo") rather than an agent's command or plan. */
@@ -984,6 +1000,10 @@ export class BoardApp {
             problems.push({ kind: "unresolved", page: pageId, card: card.id, message: `{{${name}}} names no value: card ${name.split(".")[0]} has not printed it`, fix: `print it from that card's script ("values": {"${name.split(".").slice(1).join(".")}": ...}), or fix the reference` });
         for (const input of state ? this.runner.changedInputs(card) : [])
           problems.push({ kind: "stale", page: pageId, card: card.id, message: `${input} changed since the card ran`, fix: `tabula card run ${card.id} --page ${pageId}` });
+        const cover = this.coverFile(card);
+        const coverWidth = cover ? pngWidth(cover) : null;
+        if (coverWidth !== null && coverWidth < COVER_DENSITY * card.w)
+          problems.push({ kind: "low-res-cover", page: pageId, card: card.id, message: `${cover} is ${coverWidth} px wide for a card ${card.w} px wide: it turns soft on a retina screen and when the board is zoomed in`, fix: `write it at least ${COVER_DENSITY * card.w} px wide (cavitas: size=(${card.w}, <height>) with scale=2, the default of save_frames, save_trace and trace_band, or scale=3 for a board read zoomed in), then tabula card run ${card.id} --page ${pageId}` });
         const file = this.fileOf(card);
         if (file && !existsSync(file)) problems.push({ kind: "missing-file", page: pageId, card: card.id, message: `${file} is missing`, fix: `restore the file, or tabula card rm ${card.id} --page ${pageId}` });
         const keys = this.citationKeys(card);
@@ -995,6 +1015,15 @@ export class BoardApp {
       }
     }
     return problems;
+  }
+
+  /** The cover a card shows while it is not live: its own, else the one its script named; null for none. */
+  private coverFile(card: Card): string | null {
+    if (card.cover) return card.cover;
+    if (!runs(card)) return null;
+    const state = this.runner.state(card);
+    if (!state.output || !("html" in state.output) || !state.output.cover || !state.outputKey) return null;
+    return join(this.runner.cacheDir(state.outputKey), state.output.cover);
   }
 
   private bibFiles(): string[] {

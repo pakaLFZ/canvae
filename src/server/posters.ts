@@ -2,7 +2,7 @@
  * Posters: a PNG of every HTML card, so the browser can show the picture instead of a live frame while the card is
  * off screen, small or not touched. A poster is rendered in headless Chromium from the card's own HTML at the size
  * the card's body has, with a transparent background where the page has none, whenever the card's output (or its file) or its size changes, and kept beside the output:
- * `.tabula/cache/<key>/poster-clear-<w>x<h>.png` for a script card, `.tabula/posters/` for a local HTML embed.
+ * `.tabula/cache/<key>/poster-clear-<w>x<h>@2x.png` for a script card, `.tabula/posters/` for a local HTML embed. A poster holds two device pixels per CSS pixel of the card, a retina screen's at zoom 1, so it is as sharp as the live frame it stands in for there.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -14,6 +14,7 @@ import type { BoardStore } from "./store.js";
 const TITLE_BAR = 26;
 const RENDERS_AT_ONCE = 2;
 const SETTLE_MS = 500;
+const POSTER_DENSITY = 2;
 const isUrl = (value: string) => /^https?:\/\//.test(value);
 
 export class Posters {
@@ -39,12 +40,12 @@ export class Posters {
       if (isUrl(card.embed) || !/\.html?$/i.test(card.embed) || !existsSync(card.embed)) return null;
       const version = Math.round(statSync(card.embed).mtimeMs);
       const url = `${this.base()}/embed/${card.page}/${card.id}/${encodeURIComponent(basename(card.embed))}`;
-      return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-clear-${size}.png`), width, height };
+      return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
     }
     const state = this.runner.state(card);
     if (!state.output || !("html" in state.output) || state.output.cover !== undefined || !state.outputKey) return null;
     const url = `${this.base()}/cache/${state.outputKey}/${state.output.html}`;
-    return { url, file: join(this.runner.cacheDir(state.outputKey), `poster-clear-${size}.png`), width, height };
+    return { url, file: join(this.runner.cacheDir(state.outputKey), `poster-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
   }
 
   /** The poster's file, rendered now when it does not exist yet; null when the card has none or no browser started. */
@@ -78,7 +79,7 @@ export class Posters {
       const held = this.store.page(card.page).variables;
       const values: Record<string, number | string> = {};
       for (const name of card.bind) if (name in held) values[name] = held[name]!.value;
-      const made = await this.comments.frameShot(target.url, target.width, target.height, target.file, values);
+      const made = await this.comments.frameShot(target.url, target.width, target.height, target.file, values, POSTER_DENSITY);
       if (made && card.embed) this.dropStale(target.file, `${card.page}-${card.id}-`);
       return made ? target.file : null;
     } finally {

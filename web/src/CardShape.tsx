@@ -229,6 +229,55 @@ function SwapFrame({ src, sandbox, onFrame, title }: { src: string; sandbox?: st
   );
 }
 
+/** How far a frame's canvases are drawn past the screen's density when the board is zoomed in, and the most backing-store pixels the frames on screen may hold between them (about two and a half iPad-mini screens at density 2, so well under Safari's limit on canvas memory): a viewer is drawn at the pixels it covers on screen until the cards shown would cost more fill and memory than the screen shows. */
+const FRAME_DENSITY_MAX = 6;
+const SHOWN_FRAME_PIXELS = 8_000_000;
+
+/** The density the frames on screen should draw at for the resting zoom: the screen's density times the zoom, within FRAME_DENSITY_MAX and SHOWN_FRAME_PIXELS shared by the live frames on screen (their CSS area summed). Null at zoom 1 or below, where a frame keeps its own choice. */
+function frameDensity(zoom: number): number | null {
+  if (zoom <= 1) return null;
+  let shownArea = 0;
+  for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe.card-frame:not(.incoming)")) if (onScreen(frame)) shownArea += frame.clientWidth * frame.clientHeight;
+  const screen = devicePixelRatio || 1;
+  return Math.max(screen, Math.min(screen * zoom, FRAME_DENSITY_MAX, Math.sqrt(SHOWN_FRAME_PIXELS / Math.max(1, shownArea))));
+}
+
+/**
+ * Tell a same-site frame the density it is shown at. The board enlarges a frame with a CSS transform, which the browser redraws for text and SVG but not for a canvas: its backing store keeps the size its page chose for devicePixelRatio, and the compositor stretches it. So the frame's devicePixelRatio is made to read the zoomed density, a resize is sent (what most canvas libraries redraw on), {board: "density", density, zoom} is posted for a page that listens. The message carries null at zoom 1 or below, which gives the page its own choice back. A cavitas export draws every canvas at the density given and refits at once (its own choice caps at 2, 1.5 for a canvas under half the screen, and refits only when its host changes size).
+ */
+function applyFrameDensity(frame: HTMLIFrameElement, density: number | null, zoom: number): void {
+  const win = frame.contentWindow as Window | null;
+  if (!win) return;
+  try {
+    const held = win as unknown as { __boardDensity?: number | null };
+    if (!("__boardDensity" in held)) Object.defineProperty(win, "devicePixelRatio", { configurable: true, get: () => held.__boardDensity ?? devicePixelRatio });
+    const before = held.__boardDensity;
+    if (before === density) return;
+    held.__boardDensity = density;
+    if (density === null && before == null) return;
+    win.dispatchEvent(new (win as unknown as typeof globalThis).Event("resize"));
+  } catch {
+    return;
+  }
+  win.postMessage({ board: "density", density, zoom }, "*");
+}
+
+/** Whether any of a frame shows in the window: a live frame kept warm off screen keeps its own density, so a zoomed-in board holds dense canvases only for the frames it shows. */
+function onScreen(frame: HTMLIFrameElement): boolean {
+  const box = frame.getBoundingClientRect();
+  return box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
+}
+
+/** Forget the density last applied to a frame, so the next apply sends it again: a page that has just mounted or resized itself has chosen its own. */
+function reset(frame: HTMLIFrameElement | null): void {
+  try {
+    const held = frame?.contentWindow as unknown as { __boardDensity?: number | null } | undefined;
+    if (held && "__boardDensity" in held) held.__boardDensity = undefined;
+  } catch {
+    return;
+  }
+}
+
 /** A same-site HTML frame: the board's wheel rules, the bound variables posted in, its content height measured. */
 function HtmlFrame({ src, card, onHeight, bound, page, onLoaded }: { src: string; card: Card; onHeight: (h: number) => void; bound: string[]; page: string; onLoaded?: () => void }) {
   const editor = useEditor();
@@ -247,6 +296,25 @@ function HtmlFrame({ src, card, onHeight, bound, page, onLoaded }: { src: string
   );
   const post = () => frame.current?.contentWindow?.postMessage({ board: "variables", values: JSON.parse(live) }, "*");
   useEffect(post, [live]);
+  const zoom = useRestingZoom(editor);
+  const view = useRestingView(editor);
+  const sharpen = () => {
+    const element = frame.current;
+    if (element) applyFrameDensity(element, onScreen(element) ? frameDensity(zoom) : null, zoom);
+  };
+  const sharpenNow = useRef(sharpen);
+  sharpenNow.current = sharpen;
+  useEffect(sharpen, [zoom, view]);
+  useEffect(() => {
+    const ready = (event: MessageEvent) => {
+      if (event.source && event.source === frame.current?.contentWindow && (event.data as { board?: unknown } | null)?.board === "snapshots") {
+        reset(frame.current);
+        sharpenNow.current();
+      }
+    };
+    addEventListener("message", ready);
+    return () => removeEventListener("message", ready);
+  }, []);
   useEffect(() => () => cleanup.current?.(), []);
   return (
     <SwapFrame
@@ -259,9 +327,16 @@ function HtmlFrame({ src, card, onHeight, bound, page, onLoaded }: { src: string
         cleanup.current = controlFrame(element, key, editor);
         post();
         onLoaded?.();
+        sharpenNow.current();
         try {
           const doc = element.contentDocument!;
-          const measure = () => onHeight(Math.ceil(doc.documentElement.getBoundingClientRect().height));
+          const measure = () => {
+            onHeight(Math.ceil(doc.documentElement.getBoundingClientRect().height));
+            element.contentWindow?.requestAnimationFrame(() => {
+              reset(element);
+              sharpenNow.current();
+            });
+          };
           const Observer = (element.contentWindow as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver;
           const observer = new Observer(measure);
           observer.observe(doc.documentElement);
@@ -293,7 +368,7 @@ const MEASURE_STEADY = 600;
 const SNAPSHOT_WAIT = 250;
 const SEEN_SHARE_OF_CARD = 0.5;
 const SCREEN_SHARE_KEPT_LIVE = 0.1;
-const SNAPSHOT_DENSITY_MAX = 2;
+const SNAPSHOT_DENSITY_MAX = 4;
 const LAST_VIEW_EVERY = 1000;
 
 /** Whether the board is moving under the pointer: a card dragged or resized, or the camera panning or zooming. Frames are not mounted, put to sleep or copied then, since each of those holds the main thread the drag needs. */
@@ -383,7 +458,7 @@ function askSnapshot(frame: HTMLIFrameElement | null): Promise<string | null> {
     };
     const timer = setTimeout(() => finish(null), SNAPSHOT_WAIT);
     addEventListener("message", onMessage);
-    win.postMessage({ board: "snapshot" }, "*");
+    win.postMessage({ board: "snapshot", density: Math.min(SNAPSHOT_DENSITY_MAX, win.devicePixelRatio || 1) }, "*");
   });
 }
 
@@ -430,7 +505,7 @@ function captureFrame(frame: HTMLIFrameElement | null, under: HTMLImageElement |
         const box = canvas.getBoundingClientRect();
         if (box.width < 1 || box.height < 1 || !canvas.width || !canvas.height || !drawnOn(canvas)) continue;
         if (!pen) {
-          const density = Math.min(SNAPSHOT_DENSITY_MAX, devicePixelRatio || 1);
+          const density = Math.min(SNAPSHOT_DENSITY_MAX, Math.max(devicePixelRatio || 1, canvas.width / box.width));
           const picture = document.createElement("canvas");
           picture.width = Math.round(width * density);
           picture.height = Math.round(height * density);
@@ -981,6 +1056,18 @@ function useRestingZoom(editor: Editor): number {
   const zoom = useValue("resting zoom", () => (editor.cameraState.get() === "moving" ? last.current : Math.max(1, editor.camera.get().z)), [editor]);
   last.current = zoom;
   return zoom;
+}
+
+/** Where the camera last came to rest, as one string that changes when it stops somewhere new; kept while it moves. */
+function useRestingView(editor: Editor): string {
+  const last = useRef("");
+  const view = useValue("resting view", () => {
+    if (editor.cameraState.get() === "moving") return last.current;
+    const camera = editor.camera.get();
+    return `${camera.x},${camera.y},${camera.z}`;
+  }, [editor]);
+  last.current = view;
+  return view;
 }
 
 /** A text block: its Markdown, or, while the board has it in editing (double-click), a box to type in. What was typed is saved when editing ends (Escape, or a click elsewhere), into the source file when the block shows one. */
