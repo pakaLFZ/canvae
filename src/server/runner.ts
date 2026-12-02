@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { cardOutput, chartVariables, dependedValues, runs, tableOutput, type Card, type CardOutput } from "../core/board.js";
+import { cardOutput, chartVariables, COVER_FILE, dependedValues, runs, tableOutput, type Card, type CardOutput } from "../core/board.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
 
@@ -186,7 +186,7 @@ export class Runner {
         }
         trace = { script_sha256: scriptHash, inputs: read, ran_at: new Date().toISOString() };
       } catch (problem) {
-        error = `the last stdout line must be {"image": file}, {"html": file}, {"table": {"columns", "rows", "widths"?, "style"?}} or {"chart": {...}}, optionally with "inputs": [paths] and "values": {...}: ${(problem as Error).message}`;
+        error = `the last stdout line must be {"image": file}, {"html": file, "cover"?: image}, {"table": {"columns", "rows", "widths"?, "style"?}} or {"chart": {...}}, optionally with "inputs": [paths] and "values": {...}: ${(problem as Error).message}`;
       }
     }
     if (output) {
@@ -216,8 +216,14 @@ function checkOutput(raw: unknown, outDir: string, variables: string[]): CardOut
     for (const name of chartVariables(output.chart)) if (!variables.includes(name)) missing.push(name);
     if (missing.length) throw new Error(`the chart's lines name ${missing.join(", ")}, which the page does not declare (it has ${variables.join(", ") || "none"})`);
   }
-  const file = "image" in output ? output.image : "html" in output ? output.html : null;
-  if (file !== null) {
+  const files: string[] = [];
+  if ("image" in output) files.push(output.image);
+  if ("html" in output) files.push(output.html);
+  if ("html" in output && output.cover !== undefined) {
+    if (!COVER_FILE.test(output.cover)) throw new Error(`the cover ${output.cover} is not a .png, .jpg, .jpeg, .webp, .gif or .svg file`);
+    files.push(output.cover);
+  }
+  for (const file of files) {
     const full = resolve(outDir, file);
     if (!full.startsWith(resolve(outDir) + sep)) throw new Error(`${file} is outside out_dir`);
     if (!existsSync(full)) throw new Error(`${file} was not written into out_dir`);

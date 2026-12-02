@@ -126,7 +126,8 @@ export class BoardApp {
     const file = this.fileOf(card);
     const version = file && existsSync(file) ? Math.round(statSync(file).mtimeMs) : null;
     const words = card.source ? (existsSync(card.source) ? readFileSync(card.source, "utf8") : `(${card.source} is missing)`) : card.text;
-    return { ...card, ...(words !== undefined ? { text: words } : {}), version, state: this.publicState(this.runner.state(card)) };
+    const coverVersion = card.cover && existsSync(card.cover) ? Math.round(statSync(card.cover).mtimeMs) : null;
+    return { ...card, ...(words !== undefined ? { text: words } : {}), version, ...(card.cover ? { coverVersion } : {}), state: this.publicState(this.runner.state(card)) };
   }
 
   boardView() {
@@ -1419,6 +1420,12 @@ export class BoardApp {
     if (path.startsWith("/shared/")) return (sendSharedFile(res, shared, path.slice("/shared/".length)), true);
     if (path.startsWith("/cache/")) return (sendFrameFile(res, join(this.store.root, ".tabula", "cache"), path.slice("/cache/".length), IMMUTABLE, shared, sharedFromFrame), true);
     if (path.startsWith("/comments/")) return (sendFile(res, this.comments.dir(), path.slice("/comments/".length)), true);
+    const cover = /^\/cover\/([^/]+)\/([^/]+)$/.exec(path);
+    if (cover) {
+      const file = this.store.card(cover[1]!, cover[2]!).cover;
+      if (!file || !existsSync(file)) return (notFound(res, path, req.method), true);
+      return (sendFile(res, dirname(file), basename(file)), true);
+    }
     const embed = /^\/embed\/([^/]+)\/([^/]+)\/(.*)$/.exec(path);
     if (embed) {
       const file = this.store.card(embed[1]!, embed[2]!).embed;

@@ -48,11 +48,15 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula control add <id> --var <name> --x X --y Y --w W --h H [--page P]   another control for a variable
   tabula var set <name> <value> [--page P]
   tabula card add <id> --script <file.py> | --html <file.html> [placing] [--w W] [--h H] [--title T] [--depends a,b] [--bind c] [--timeout S]
-                 [--collapsed] [--fixed] [--link TARGET] [--page P]
+                 [--collapsed] [--fixed] [--trigger] [--cover IMAGE] [--link TARGET] [--page P]
                                                a card takes the height of its output (HTML, table, image) and the cards
                                                below it move to keep their gaps; --fixed keeps --h; --collapsed shows the
-                                               title alone and opens the output over the cards around it on a click
-  tabula card set <id> [any card add option, --no-collapsed, --no-fixed] [--page P]
+                                               title alone and opens the output over the cards around it on a click.
+                                               An HTML card shows its cover while it is not live: --cover IMAGE (or the
+                                               script's "cover"), else the server's picture of it; --trigger keeps the
+                                               cover until the card is clicked, and only then loads the live card (its
+                                               close button brings the cover back)
+  tabula card set <id> [any card add option, --no-collapsed, --no-fixed, --no-trigger, --cover none] [--page P]
                  [--table-style JSON | --no-table-style] [--column-widths 120,auto,80 | --no-column-widths]
                                                a table's style laid over its script's: border rows|grid|outer|header|none,
                                                stripes, density compact|normal|roomy, align [left|right|center per column],
@@ -197,6 +201,8 @@ const OPTIONS = {
   down: { type: "string" },
   "table-style": { type: "string" },
   "no-table-style": { type: "boolean" },
+  cover: { type: "string" },
+  trigger: { type: "boolean" },
   "column-widths": { type: "string" },
   "no-column-widths": { type: "boolean" },
 } as const;
@@ -361,6 +367,12 @@ function cardFields(values: Values): Record<string, unknown> {
     if (!existsSync(values.html)) throw new Refused(`no file ${values.html}`, "--html <path to an existing .html file>");
     fields.embed = resolve(values.html);
   }
+  if (values.cover === "none") fields.cover = null;
+  else if (values.cover !== undefined) {
+    if (!existsSync(values.cover)) throw new Refused(`no file ${values.cover}`, "--cover <path to an existing .png, .jpg, .webp, .gif or .svg file> (or --cover none)");
+    fields.cover = resolve(values.cover);
+  }
+  if (values.trigger !== undefined) fields.trigger = values.trigger;
   if (values.collapsed !== undefined) fields.collapsed = values.collapsed;
   if (values.fixed !== undefined) fields.fixed = values.fixed;
   if (values.label !== undefined) fields.button = values.label;
@@ -881,12 +893,12 @@ async function main(argv: string[]): Promise<void> {
     const here = dirname(resolve(file));
     for (const page of plan.pages ?? [])
       for (const card of page.cards ?? []) {
-        for (const key of ["script", "html", "file", "source"]) {
+        for (const key of ["script", "html", "file", "source", "cover"]) {
           if (typeof card[key] !== "string" || /^https?:\/\//.test(card[key] as string)) continue;
           const path = resolve(here, card[key] as string);
           if (!existsSync(path)) throw new Refused(`card ${String(card.id)}: no file ${path}`, "paths in a plan are relative to the plan file");
           if (key === "script") card.script = readFileSync(path, "utf8");
-          else if (key === "source") card.source = path;
+          else if (key === "source" || key === "cover") card[key] = path;
           else {
             card.embed = path;
             delete card[key];

@@ -100,7 +100,7 @@ pages/<page>/page.json              {"title", "variables": {name: {"type": "numb
 pages/<page>/cards/<card>/card.json {"title", "x", "y", "w", "h", "script", "depends", "bind", "timeout",
                                      one kind at most: "text"? (Markdown; "source"? a .md file it follows), "control"?, "embed"? (an address or
                                      an absolute file path), "button"? (its label), "section"?, "cite"? (any citation form),
-                                     and "link"?, "collapsed"?, "fixed"?, "step"?, "stack"?}
+                                     and "link"?, "collapsed"?, "fixed"?, "trigger"?, "cover"?, "step"?, "stack"?}
 pages/<page>/cards/<card>/card.py   the script (only a script card has one)
 references.bib                      optional: BibTeX keys that citations on this board may use
 files/                              files dropped or pasted on the board
@@ -152,6 +152,7 @@ One file per card, so two agents editing two cards never write the same file. Th
 | Steps | on a page whose cards have `step`, the arrow keys and the toolbar's step buttons walk through them in order |
 | Drop and paste | a file dropped or pasted becomes a card where it fell (Markdown a text block, other files an embed); a pasted DOI, doi.org, arXiv or PubMed address a paper; another address an embed; words a text block |
 | Popout | a collapsed card shows its title alone; a click opens its output over the cards around it, Escape or a click elsewhere closes it |
+| Cover and trigger | an HTML card shows its cover (its own image, its script's `"cover"`, else the server's picture of it) while it is not live; a triggered card (`--trigger`) stays its cover until clicked, loads the live card in place on the click, and its close button brings the cover back, after the facade pattern of lazy embeds |
 | Comment | Comment tool (C), drag a box or click one card, type, Enter or the send button; or the bar at the top of the Comments tab for the whole page; the canvas shows a comment's box only while it is open in the right panel |
 | Board | the right panel's Board tab: Queue (agents work it top first; drag to reorder), Answered, Held (agents leave it), Done; drag between columns to park, release, resolve or reopen; a column's header collapses it |
 | Pages | the left panel (toggle top left, drag its edge to resize); each page row shows its title alone, with no card count (user, 2026-11-14); click a page, double-click to rename, New page to add, the bin on a row (confirmed with ✓) to delete; a deleted page's folder goes to `.tabula/trash/`. With the panel shut, the pages stand under its toggle as round matte glass buttons holding their numbers, sliding in one after another; under the pointer a button widens into a one-line pill with its page's name, and a click opens the page (user, 2026-11-29) |

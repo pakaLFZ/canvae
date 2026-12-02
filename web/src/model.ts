@@ -12,7 +12,7 @@ export type Variable = { type: "number"; min: number; max: number; step: number;
 
 import type { ChartSpec } from "./Chart";
 
-export type CardOutput = { image: string } | { html: string } | { table: { columns: string[]; rows: (string | number | null)[][]; widths?: (number | null)[]; style?: TableStyle } } | { chart: ChartSpec };
+export type CardOutput = { image: string } | { html: string; cover?: string } | { table: { columns: string[]; rows: (string | number | null)[][]; widths?: (number | null)[]; style?: TableStyle } } | { chart: ChartSpec };
 
 export interface CardState {
   running: boolean;
@@ -54,6 +54,12 @@ export interface Card {
   tableStyle?: TableStyle;
   /** A table's column widths in px (null: automatic), over the script's. */
   columnWidths?: (number | null)[];
+  /** An image shown in place of the HTML card until it is clicked (an absolute path on the server). */
+  cover?: string;
+  /** Stays its cover until clicked; only then the live card loads. */
+  trigger?: boolean;
+  /** When the cover file last changed (ms), so the browser fetches it again then. */
+  coverVersion?: number | null;
   /** When the file the card shows last changed (ms), so its frame reloads then and only then. */
   version?: number | null;
   state: CardState;

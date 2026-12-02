@@ -343,9 +343,21 @@ button { font: inherit; color: inherit; }
 .card-link.floating { position: absolute; top: 4px; right: 4px; }
 .poster-host { position: relative; width: 100%; height: 100%; }
 .card-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; user-select: none; background: var(--paper); }
+.card-poster.contain { object-fit: contain; }
 .card-poster.covered { opacity: 0; transition: opacity 120ms var(--ease); }
 .card-frame.incoming { position: absolute; inset: 0; visibility: hidden; }
 .frame-shield { position: absolute; inset: 0; cursor: pointer; }
+/* A cover: the card's picture, and a floating glass pill (cavitas's one glass recipe) that loads the live card. */
+.cover-host:not(.live) { cursor: pointer; background: var(--paper); }
+.card-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; pointer-events: none; }
+.cover-open, .cover-close { position: absolute; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--glass-edge); border-radius: 9999px; background: var(--glass-fill); box-shadow: var(--glass-lift); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); backdrop-filter: blur(var(--glass-blur)) saturate(180%); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.cover-open { right: 10px; bottom: 10px; height: 28px; padding: 0 12px 0 10px; pointer-events: none; }
+.cover-host:not(.live):hover .cover-open { background: var(--raised); }
+.cover-host:not(.live):active .cover-open { transform: scale(0.97); }
+.cover-close { top: 8px; right: 8px; width: 28px; height: 28px; padding: 0; cursor: pointer; pointer-events: all; z-index: 2; color: var(--ink-muted); }
+.cover-close:hover { background: var(--raised); color: var(--ink); }
+.cover-close:active { transform: scale(0.94); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .cover-open, .cover-close { background: var(--raised); } }
 .landed { animation: landed 1.2s var(--ease); }
 @keyframes landed { 0%, 40% { filter: drop-shadow(0 0 0 #0a84ff) drop-shadow(0 0 10px rgb(10 132 255 / 0.55)); } 100% { filter: none; } }
 .card-title { display: flex; align-items: center; gap: 8px; padding: 0 12px; font-weight: 500; color: var(--ink); cursor: grab; flex: none; white-space: nowrap; }

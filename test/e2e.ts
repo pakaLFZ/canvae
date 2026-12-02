@@ -58,6 +58,10 @@ writeFileSync(
   `import json, os, sys\nr = json.load(sys.stdin)\nopen(os.path.join(r["out_dir"], "drag.html"), "w").write('<body style="margin:0;height:100vh"><b id="moves">0</b><script>let n = 0; addEventListener("pointermove", e => { if (e.buttons) document.getElementById("moves").textContent = ++n })</script></body>')\nprint(json.dumps({"html": "drag.html"}))\n`,
 );
 writeFileSync(join(dir, "tall.py"), `import json, os, sys\nr = json.load(sys.stdin)\nopen(os.path.join(r["out_dir"], "t.html"), "w").write('<body style="margin:8px">' + "".join(f"<p>line {i}</p>" for i in range(20)) + '</body>')\nprint(json.dumps({"html": "t.html"}))\n`);
+writeFileSync(
+  join(dir, "covered.py"),
+  `import json, os, sys\nr = json.load(sys.stdin)\nopen(os.path.join(r["out_dir"], "live.html"), "w").write('<body style="margin:0;background:#c00"><b id="alive">alive</b></body>')\nopen(os.path.join(r["out_dir"], "cover.svg"), "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#00c"/></svg>')\nprint(json.dumps({"html": "live.html", "cover": "cover.svg"}))\n`,
+);
 writeFileSync(join(dir, "broken.py"), `import sys\nsys.exit("this card is broken on purpose")\n`);
 
 const runStatus = spawnSync(TABULA, ["new", board, "--title", "E2E"], { encoding: "utf8" });
@@ -488,6 +492,43 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   check("Escape closes it", (await page.locator("[data-card=pop] .popout").count()) === 0);
+  tabula("card", "add", "covered", "--page", "main", "--title", "Covered", "--script", join(dir, "covered.py"), "--x", "1500", "--y", "-700", "--w", "300", "--h", "240", "--fixed");
+  await page.evaluate(() => void (window as unknown as { __TABULA_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__TABULA_EDITOR__.centerOnPoint({ x: 1650, y: -580 }, { immediate: true }));
+  await page.mouse.move(5, 5);
+  const coverAsPoster = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=covered] img.card-poster")?.src.includes("cover.svg"), null, { timeout: 15_000 }).then(() => true, () => false);
+  check("a smart card's cover stands in as its picture while it is not live", coverAsPoster);
+  tabula("card", "set", "covered", "--page", "main", "--trigger");
+  const coverShown = await page.locator("[data-card=covered] img.card-cover").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(800);
+  check("a card with a cover shows the cover and its open button, and no frame", coverShown && (await page.locator("[data-card=covered] .cover-open").count()) === 1 && (await page.locator("[data-card=covered] iframe").count()) === 0);
+  check("the server renders no poster for a covered card", (await fetch(`${base}/posters/main/covered.png`)).status === 404);
+  const coverBox = (await page.locator("[data-card=covered] .cover-host").boundingBox())!;
+  await page.mouse.click(coverBox.x + coverBox.width / 2, coverBox.y + coverBox.height / 2);
+  const coverOpened = await page.locator("[data-card=covered] iframe.card-frame").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  const aliveText = coverOpened ? await page.frameLocator("[data-card=covered] iframe.card-frame").locator("#alive").textContent({ timeout: 10_000 }).catch(() => null) : null;
+  check("a click on the cover loads the live card in its place", coverOpened && aliveText === "alive", String(aliveText));
+  check("the live card keeps the cover's size", JSON.stringify((await page.locator("[data-card=covered] .cover-host").boundingBox())) === JSON.stringify(coverBox));
+  await page.locator("[data-card=covered] .cover-close").click();
+  await page.waitForTimeout(300);
+  check("the close button brings the cover back and drops the frame", (await page.locator("[data-card=covered] iframe").count()) === 0 && (await page.locator("[data-card=covered] img.card-cover").count()) === 1);
+  const pictureFile = join(dir, "own-cover.svg");
+  writeFileSync(pictureFile, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#0c0"/></svg>');
+  tabula("card", "set", "covered", "--page", "main", "--cover", pictureFile);
+  const ownCover = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=covered] img.card-cover")?.src.includes("/cover/main/covered"), null, { timeout: 10_000 }).then(() => true, () => false);
+  check("tabula card set --cover lays the card's own picture over the script's", ownCover);
+  check("the card's own cover is served", (await fetch(`${base}/cover/main/covered`)).headers.get("content-type")?.includes("svg") ?? false);
+  const refusedCover = spawnSync(TABULA, ["card", "set", "notes", "--page", "main", "--cover", pictureFile, "--board", board], { encoding: "utf8" });
+  check("a text block refuses a cover, naming why", refusedCover.status !== 0 && refusedCover.stderr.includes("cover"), refusedCover.stderr.trim().split("\n")[0]);
+  tabula("card", "set", "covered", "--page", "main", "--cover", "none");
+  check("--cover none takes the card's own cover off", !readFileSync(join(board, "pages", "main", "cards", "covered", "card.json"), "utf8").includes('"cover"'));
+  tabula("card", "add", "plaintrig", "--page", "main", "--title", "Triggered", "--script", join(dir, "live.py"), "--x", "1850", "--y", "-700", "--w", "300", "--h", "200", "--fixed", "--trigger");
+  const posterCover = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=plaintrig] img.card-cover")?.src.includes("/posters/main/plaintrig.png"), null, { timeout: 15_000 }).then(() => true, () => false);
+  check("a triggered card with no cover of its own shows the server's picture of it until clicked", posterCover && (await page.locator("[data-card=plaintrig] iframe").count()) === 0);
+  tabula("card", "set", "plaintrig", "--page", "main", "--no-trigger");
+  check("--no-trigger makes it an ordinary smart card again", !readFileSync(join(board, "pages", "main", "cards", "plaintrig", "card.json"), "utf8").includes('"trigger": true'));
+  tabula("card", "rm", "plaintrig", "--page", "main");
+  tabula("card", "rm", "covered", "--page", "main");
   const go = (await page.locator(".button-face").boundingBox())!;
   await page.mouse.click(go.x + 20, go.y + go.height / 2);
   await page.waitForTimeout(600);

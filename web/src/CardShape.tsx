@@ -16,7 +16,7 @@
  * A card takes the height of its content: the browser measures it and the server stores it and moves the cards below.
  * A card with `fixed` keeps its height; one whose content is cut off says so to the server, for `tabula check`.
  */
-import { ChevronDown, Link2 } from "lucide-react";
+import { ChevronDown, Link2, Play, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Grid } from "../../src/core/grid";
@@ -455,7 +455,7 @@ function captureFrame(frame: HTMLIFrameElement | null, under: HTMLImageElement |
  * it is in view and that part fills a tenth of the screen, once the board stops moving. A settling
  * browser keeps every frame live, a shot every frame near its region.
  */
-function PosterFrame({ src, card, onHeight }: { src: string; card: Card; onHeight: (h: number) => void }) {
+function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; cover: string | null; onHeight: (h: number) => void }) {
   const editor = useEditor();
   const key = cardKey(card.page, card.id);
   const host = useRef<HTMLDivElement>(null);
@@ -593,7 +593,7 @@ function PosterFrame({ src, card, onHeight }: { src: string; card: Card; onHeigh
     return () => clearTimeout(timer);
   }, [wanted, mounted, near, small, prominent, active, unmeasured, broken, moving, granted, warmAll]);
   const kept = snapshots.get(key);
-  const picture = kept?.src === src ? kept.png : `${BASE}/posters/${card.page}/${card.id}.png?v=${encodeURIComponent(src)}-${card.w}x${card.h}`;
+  const picture = kept?.src === src ? kept.png : (cover ?? posterOf(card, src));
   const showPoster = !forcedLive && !broken;
   return (
     <div ref={host} className="poster-host">
@@ -614,9 +614,69 @@ function PosterFrame({ src, card, onHeight }: { src: string; card: Card; onHeigh
           onLoaded={() => setLoaded(true)}
         />
       ) : null}
-      {showPoster && near ? <img className={mounted && loaded ? "card-poster covered" : "card-poster"} src={picture} alt="" draggable={false} onError={() => setBroken(true)} /> : null}
+      {showPoster && near ? <img className={`card-poster${picture === cover ? " contain" : ""}${mounted && loaded ? " covered" : ""}`} src={picture} alt="" draggable={false} onError={() => setBroken(true)} /> : null}
     </div>
   );
+}
+
+/** The server's picture of an HTML card at its present size, rendered from the card's own HTML. */
+const posterOf = (card: Card, src: string) => `${BASE}/posters/${card.page}/${card.id}.png?v=${encodeURIComponent(src)}-${card.w}x${card.h}`;
+
+/**
+ * A triggered HTML card: its cover (the card's own picture, the script's "cover", else the server's picture of the card)
+ * stands in at no cost (no frame, no WebGL context) until the card is clicked, and only then does the live card load, after the facade
+ * pattern of lazy third-party embeds (https://developer.chrome.com/docs/lighthouse/performance/third-party-facades,
+ * https://github.com/paulirish/lite-youtube-embed). The close button, or the card leaving the screen, puts the cover back
+ * and frees the frame. The card keeps the cover's size while live, so nothing around it moves.
+ */
+function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string; card: Card; onRatio: (w: number, h: number) => void }) {
+  const editor = useEditor();
+  const key = cardKey(card.page, card.id);
+  const [live, setLive] = useState(false);
+  const near = useValue(
+    "near the viewport",
+    () => {
+      const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
+      const view = editor.getViewportPageBounds();
+      if (!bounds) return true;
+      const gx = view.w * NEAR_VIEWPORTS;
+      const gy = view.h * NEAR_VIEWPORTS;
+      return bounds.maxX > view.minX - gx && bounds.minX < view.maxX + gx && bounds.maxY > view.minY - gy && bounds.minY < view.maxY + gy;
+    },
+    [card.page, card.id],
+  );
+  useEffect(() => {
+    if (!near) setLive(false);
+  }, [near]);
+  const open = useClick(() => {
+    setLive(true);
+    activeCard.set(key);
+  });
+  if (live)
+    return (
+      <div className="poster-host cover-host live">
+        <HtmlFrame src={src} card={card} onHeight={() => undefined} bound={card.bind} page={card.page} />
+        <button type="button" className="cover-close" aria-label="Back to the cover" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), setLive(false))}>
+          <X size={14} strokeWidth={1.75} aria-hidden />
+        </button>
+      </div>
+    );
+  return (
+    <div className="poster-host cover-host" role="button" aria-label={`Open ${card.title || card.id}`} {...open}>
+      <img className="card-cover" src={cover} alt="" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
+      <span className="cover-open">
+        <Play size={13} strokeWidth={1.75} aria-hidden />
+        Open
+      </span>
+    </div>
+  );
+}
+
+/** Where a card's cover is served: the card's own file, else the image its script wrote beside the HTML; null when it has none. */
+function coverOf(card: Card, output: CardOutput | null | undefined, base: string | null, run: number): string | null {
+  if (card.cover) return `${BASE}/cover/${card.page}/${card.id}?v=${card.coverVersion ?? 0}`;
+  if (output && base && "html" in output && output.cover) return `${base}${output.cover}?run=${run}`;
+  return null;
 }
 
 /** A clear cover over a frame from another site, which keeps the wheel for the board until the card is clicked. */
@@ -788,7 +848,11 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
       const name = card.embed.split("/").pop()!;
       const src = `${BASE}/embed/${card.page}/${card.id}/${encodeURIComponent(name)}?v=${card.version ?? 0}`;
       const extension = name.split(".").pop()!.toLowerCase();
-      if (extension === "html" || extension === "htm") return <PosterFrame src={src} card={card} onHeight={onHeight} />;
+      if (extension === "html" || extension === "htm") {
+        const cover = coverOf(card, null, null, 0);
+        if (card.trigger) return <CoverFrame src={src} cover={cover ?? posterOf(card, src)} card={card} onRatio={ratio} />;
+        return <PosterFrame src={src} card={card} cover={cover} onHeight={onHeight} />;
+      }
       if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension))
         return <img className="card-image" src={src} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
       if (["mp4", "webm"].includes(extension)) return <video className="card-image" src={src} controls onLoadedMetadata={(e) => ratio(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />;
@@ -813,9 +877,12 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
   if (!state) return <div className="card-empty">waiting</div>;
   const output = state.output;
   const base = state.base ? PREFIX + state.base : null;
+  const cover = coverOf(card, output, base, state.run ?? 0);
+  const frame = output && base && "html" in output ? `${base}${output.html}?run=${state.run ?? 0}` : null;
   return (
     <>
-      {output && base && "html" in output ? <PosterFrame src={`${base}${output.html}?run=${state.run ?? 0}`} card={card} onHeight={onHeight} /> : null}
+      {frame && card.trigger ? <CoverFrame src={frame} cover={cover ?? posterOf(card, frame)} card={card} onRatio={ratio} /> : null}
+      {frame && !card.trigger ? <PosterFrame src={frame} card={card} cover={cover} onHeight={onHeight} /> : null}
       {output && base && "image" in output ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
       {output && "chart" in output ? <ChartView spec={output.chart} page={card.page} /> : null}
       {output && "table" in output ? (

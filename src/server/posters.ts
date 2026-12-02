@@ -28,8 +28,9 @@ export class Posters {
     private readonly base: () => string,
   ) {}
 
-  /** What a card's poster shows and where it is kept; null for a card that is not a same-site HTML frame. */
+  /** What a card's poster shows and where it is kept; null for a card that is not a same-site HTML frame, or one whose cover stands in for it. */
   private target(card: Card): { url: string; file: string; width: number; height: number } | null {
+    if (card.cover) return null;
     const paper = this.store.board.look === "paper";
     const width = Math.max(1, card.w - (paper ? 0 : 2));
     const height = Math.max(1, card.collapsed ? card.h : card.h - TITLE_BAR - (paper ? 0 : 3));
@@ -41,7 +42,7 @@ export class Posters {
       return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-${size}.png`), width, height };
     }
     const state = this.runner.state(card);
-    if (!state.output || !("html" in state.output) || !state.outputKey) return null;
+    if (!state.output || !("html" in state.output) || state.output.cover !== undefined || !state.outputKey) return null;
     const url = `${this.base()}/cache/${state.outputKey}/${state.output.html}`;
     return { url, file: join(this.runner.cacheDir(state.outputKey), `poster-${size}.png`), width, height };
   }

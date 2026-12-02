@@ -25,6 +25,9 @@ export type Variable = z.infer<typeof variable>;
 
 export const TOKEN = /^[0-9a-f]{8}$/;
 
+/** The image files a cover may be. */
+export const COVER_FILE = /\.(png|jpe?g|webp|gif|svg)$/i;
+
 export const boardFile = z
   .object({
     title: z.string().min(1),
@@ -116,6 +119,10 @@ export const cardFile = z
     control: id.optional(),
     /** A web address or an absolute file path shown in a frame of its own, with no script: a PDF, a YouTube video, a page. */
     embed: z.string().min(1).optional(),
+    /** The picture an HTML card shows while it is not live: an image (PNG, JPEG, WebP, GIF or SVG; an absolute path), over the script's "cover", else the server's picture of the card. */
+    cover: z.string().min(1).optional(),
+    /** An HTML card that stays its cover until it is clicked: the live card loads only then, and its close button brings the cover back. */
+    trigger: z.boolean().optional(),
     /** A button's label; the button follows the card's link. */
     button: z.string().min(1).optional(),
     /** Where the card's link icon (or a button) goes: a link target (LINK_TARGETS). */
@@ -152,6 +159,9 @@ export const cardFile = z
   })
   .refine((c) => c.button === undefined || c.link !== undefined, { message: "a button needs a link" })
   .refine((c) => !c.collapsed || runs(c) || c.embed !== undefined || c.cite !== undefined, { message: "only a script card, an embed or a paper can be collapsed" })
+  .refine((c) => c.cover === undefined || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed has a cover" })
+  .refine((c) => !c.trigger || runs(c) || c.embed !== undefined, { message: "only a script card or an HTML embed is triggered" })
+  .refine((c) => c.cover === undefined || COVER_FILE.test(c.cover), { message: "a cover is a .png, .jpg, .jpeg, .webp, .gif or .svg file" })
   .refine((c) => c.source === undefined || c.text !== undefined, { message: "only a text block follows a source file" })
   .refine((c) => c.code === undefined || c.text !== undefined, { message: "a code block is a text block: it has text or a source file" });
 export type CardFile = z.infer<typeof cardFile>;
@@ -219,7 +229,7 @@ export const tableOutput = z.object({ table }).strict();
 export const cardOutput = z.union([
   z.object({ chart }).strict(),
   z.object({ image: z.string().min(1) }).strict(),
-  z.object({ html: z.string().min(1) }).strict(),
+  z.object({ html: z.string().min(1), cover: z.string().min(1).optional() }).strict(),
   tableOutput,
 ]);
 export type CardOutput = z.infer<typeof cardOutput>;
