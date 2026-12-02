@@ -21,6 +21,7 @@ import { citationsIn, fillValues, footprint, LINK_TARGETS, parseLink, Refused, r
 import { queueOrder, USER } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
+import { InvitationStore } from "./invitations.js";
 import { Posters } from "./posters.js";
 import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendSharedFile, text, type Body } from "./http.js";
 import { Runner, type CardState } from "./runner.js";
@@ -84,6 +85,7 @@ export class BoardApp {
   readonly store: BoardStore;
   readonly runner: Runner;
   readonly comments: CommentStore;
+  readonly invitations: InvitationStore;
   readonly token: string;
   private readonly posters: Posters;
   private events = new Events();
@@ -107,6 +109,7 @@ export class BoardApp {
       if (!state.running && state.output && "html" in state.output) this.posters.refresh(page, card);
     });
     this.comments = new CommentStore(this.store, () => `${origin()}/${this.token}`, (comment, message) => this.emit({ type: "comment", comment, message }));
+    this.invitations = new InvitationStore(this.store);
     this.posters = new Posters(this.store, this.runner, this.comments, () => `${origin()}/${this.token}`);
     this.defineRoutes();
     for (const pageId of this.store.board.pages) for (const card of this.store.cardsOf(pageId)) this.runner.refresh(card);
@@ -1425,6 +1428,20 @@ export class BoardApp {
       const strokes = this.store.removeStrokes(page!, this.store.drawings(page!).map((one) => one.id));
       this.emit({ type: "drawings", page, strokes, from: null });
       return { page, removed: before - strokes.length };
+    });
+    this.routes.on("GET", "/api/invitations", () => this.invitations.list());
+    this.routes.on("GET", "/api/invitations/([^/]+)", ([id]) => this.invitations.get(id!));
+    this.routes.on("POST", "/api/invitations", (_p, body) => {
+      const region = body.region === undefined || body.region === null ? null : (body.region as Region);
+      const card = typeof body.card === "string" && body.card ? body.card : null;
+      const invitation = this.invitations.add(text(body.page, "page", "--page <page>"), card, region, text(body.text, "text", '--text "<message>"'), typeof body.from === "string" ? body.from : null);
+      this.emit({ type: "invitation", invitation });
+      return invitation;
+    });
+    this.routes.on("POST", "/api/invitations/([^/]+)/answer", ([id], body) => {
+      const { invitation, changed } = this.invitations.answer(id!, text(body.answer, "answer", '{"answer": "followed" | "declined"}'));
+      if (changed) this.emit({ type: "invitation", invitation });
+      return invitation;
     });
     this.routes.on("GET", "/api/comments", () => this.comments.list());
     this.routes.on("GET", "/api/queue", () => queueOrder(this.comments.list()));

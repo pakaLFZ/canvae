@@ -14,6 +14,7 @@ import { Board } from "./Board";
 import { COLLAPSED_H, freeId, SETTLING } from "./CardShape";
 import { CommentLayer } from "./Comments";
 import { DrawingLayer } from "./Draw";
+import { InvitationDialog, InvitationHighlight } from "./Invitations";
 import { Box, CARD, editor, THREAD, type CardShape, type Editor, type Shape, type ShapeId, type ThreadShape } from "./editor";
 import { keepGroupsSelected } from "./groups";
 import {
@@ -27,6 +28,8 @@ import {
   loadBoard,
   loadComments,
   loadDrawings,
+  loadInvitations,
+  putInvitation,
   notice,
   pageIdOf,
   pointerAt,
@@ -142,6 +145,7 @@ function listen(): () => void {
     }
     if (event.type === "variable" && event.from !== TAB) setValue(event.page, event.name, event.variable.value);
     if (event.type === "comment") void loadComments();
+    if (event.type === "invitation") putInvitation(event.invitation);
     if (event.type === "drawings" && event.from !== TAB) setPageStrokes(event.page, event.strokes);
     if (event.type === "spaced") {
       const moves = event.moved as { id: string; from: { x: number; y: number }; to: { x: number; y: number } }[];
@@ -165,6 +169,7 @@ function listen(): () => void {
     if (lost) {
       reload();
       void loadDrawings();
+      void loadInvitations();
     }
     lost = false;
   };
@@ -393,6 +398,7 @@ export function App() {
     });
     void loadComments();
     void loadDrawings();
+    if (!SHOT_PAGE) void loadInvitations();
     if (!SHOT_PAGE) reportLoad();
     return () => {
       stopped = true;
@@ -407,6 +413,7 @@ export function App() {
           <>
             <CommentLayer />
             <TextPlacer />
+            <InvitationHighlight />
           </>
         )}
       </Board>
@@ -416,6 +423,7 @@ export function App() {
           {locked ? null : <Toolbar editor={editor} />}
           <Panel editor={editor} />
           <SearchDialog editor={editor} />
+          <InvitationDialog editor={editor} />
         </>
       )}
       {message && !SHOT_PAGE ? <div className="problem">{message}</div> : null}

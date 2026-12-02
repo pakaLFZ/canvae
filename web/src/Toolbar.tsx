@@ -111,7 +111,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
   const selected = useValue("selected", () => selectedCards(editor).length, [editor]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (typing() || editor.getEditingShapeId()) return;
+      if (typing() || editor.getEditingShapeId() || document.querySelector("[aria-modal='true']")) return;
       const command = event.metaKey || event.ctrlKey;
       if (command && event.key.toLowerCase() === "k") return (event.preventDefault(), searching.set(true));
       if (command && !READ_ONLY && ((event.key.toLowerCase() === "z" && event.shiftKey) || event.key.toLowerCase() === "y")) return (event.preventDefault(), event.stopPropagation(), void redo());

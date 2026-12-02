@@ -650,3 +650,32 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 .code-block.wrap code.hljs { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-block.wrap .code-line { padding-left: var(--indent); text-indent: calc(-1 * var(--indent)); }
 .code-card .text-edit { font-family: var(--mono); font-size: 12px; }
+
+/* Invitations (Invitations.tsx): an agent's invitation to look, a glass dialog over a faint veil, 2 px corners as the board's cards. */
+.invitation-backdrop { position: fixed; inset: 0; z-index: 720; display: flex; justify-content: center; align-items: flex-start; padding: max(12vh, 24px) 16px 16px; background: rgb(22 22 26 / 0.10); animation: invitation-veil var(--dur) var(--ease) both; }
+.invitation { width: 440px; max-width: 100%; max-height: calc(100vh - 48px); display: flex; flex-direction: column; gap: 12px; padding: 16px; box-sizing: border-box; border-radius: 2px; background: rgb(255 255 255 / 0.9); animation: invitation-in var(--dur-slow) var(--ease) both; }
+.invitation-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.invitation-mark { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 2px; background: var(--ink); color: var(--paper); font-family: var(--mono); font-size: 11px; line-height: 1; }
+.invitation-from { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.invitation-count { flex: none; color: var(--ink-faint); font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.invitation-message { min-height: 0; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; line-height: 1.5; }
+.invitation-message .markdown > :first-child { margin-top: 0; }
+.invitation-message .markdown > :last-child { margin-bottom: 0; }
+.invitation-target { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 2px; background: var(--whisper); color: var(--ink-muted); font-size: 12px; }
+.invitation-target svg { flex: none; }
+.invitation-target-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invitation-card::before { content: "›"; margin: 0 6px; color: var(--ink-faint); }
+.invitation-page { color: var(--ink); }
+.invitation-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.invitation-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 2px; font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.invitation-button.quiet { border: 1px solid var(--line); background: transparent; color: var(--ink); }
+.invitation-button.quiet:hover { background: var(--whisper); }
+.invitation-button.primary { border: 1px solid var(--ink); background: var(--ink); color: var(--paper); }
+.invitation-button.primary:hover { background: #1d1d1f; }
+.invitation-button:active { transform: scale(0.97); }
+.invitation-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 2px; }
+.invitation-ring { position: absolute; z-index: 3; pointer-events: none; border-radius: 2px; box-shadow: 0 0 0 2px var(--ink), 0 0 0 6px rgb(0 0 0 / 0.08); animation: invitation-ring 2.4s var(--ease) both; }
+@keyframes invitation-veil { from { opacity: 0; } }
+@keyframes invitation-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } }
+@keyframes invitation-ring { 0% { opacity: 0; transform: scale(1.04); } 15% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .invitation-backdrop, .invitation, .invitation-ring { animation-duration: 1ms; } }

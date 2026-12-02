@@ -517,6 +517,57 @@ export const sendStrokes = (page: string, strokes: Stroke[]) => call("POST", `/a
 
 export const sendStrokeRemoval = (page: string, ids: string[]) => call("POST", `/api/pages/${page}/drawings/remove`, { ids, from: TAB });
 
+export interface Invitation {
+  id: string;
+  from: string;
+  text: string;
+  page: string;
+  card: string | null;
+  region: [number, number, number, number] | null;
+  status: "pending" | "followed" | "declined";
+  createdAt: string;
+  answeredAt?: string;
+}
+
+/** Every invitation of the board, pending and answered, as the server holds them. */
+export const invitations = atom<Invitation[]>("invitations", []);
+
+/** On the read-only address the answer cannot be sent, so it is kept in this browser: the ids answered here. */
+const ANSWERED_HERE_KEY = `tabula.invitations.answered.${TOKEN}`;
+function storedAnsweredHere(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(ANSWERED_HERE_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+export const answeredHere = atom<string[]>("answeredHere", READ_ONLY ? storedAnsweredHere() : []);
+
+/** Quiet when it fails: a server started before invitations existed has none to show. */
+export async function loadInvitations(): Promise<void> {
+  const res = await fetch(`${BASE}/api/invitations`).catch(() => null);
+  if (res?.ok) invitations.set((await res.json()) as Invitation[]);
+}
+
+export function putInvitation(invitation: Invitation): void {
+  const others = invitations.get().filter((one) => one.id !== invitation.id);
+  invitations.set([...others, invitation]);
+}
+
+/** The user's answer: taken off the screen at once and sent; on the read-only address only remembered here. */
+export async function answerInvitation(id: string, answer: "followed" | "declined"): Promise<void> {
+  answeredHere.set([...answeredHere.get(), id]);
+  if (READ_ONLY) {
+    try {
+      localStorage.setItem(ANSWERED_HERE_KEY, JSON.stringify(answeredHere.get().slice(-200)));
+    } catch {
+      // answered for this tab only
+    }
+    return;
+  }
+  putInvitation((await call("POST", `/api/invitations/${id}/answer`, { answer })) as Invitation);
+}
+
 export const resolveComment = (id: string) => call("POST", `/api/comments/${id}/resolve`, {});
 
 export function setValue(page: string, name: string, value: number | string): void {

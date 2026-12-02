@@ -8,6 +8,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Refused, tableStyle } from "../core/board.js";
+import { parseLink } from "../core/refs.js";
 import { initWorkspace, workspaceOf, WorkspaceServer } from "../server/workspace.js";
 import { BoardStore, writeAtomic } from "../server/store.js";
 import { openOnDevice } from "./vscode.js";
@@ -142,7 +143,13 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula comments [--open]                     every comment, or with --open the Queue: those waiting for an agent, top first
   tabula comment add [--region X,Y,W,H] --text <message> [--page P] [--as NAME]   no region: on the whole page
   tabula comment reply <id> --text <message> [--as NAME]
-  tabula watch [--once]                        one JSON line per comment or reply the user writes
+  tabula watch [--once]                        one JSON line per comment or reply the user writes, and per invitation the user answers
+  tabula invite --text <message> [--page P] [--card C | --region X,Y,W,H] [--from NAME] [--wait [--timeout S]]
+                                               invite the user to look: every open view of the board shows the message and offers
+                                               Follow (the view goes to the page, card or region) or Not now; with --wait, block and
+                                               print {"answer": "followed" | "declined" | "timeout"}
+  tabula invite --to <token>/<page>[/<card>] --text <message>   the same, the target written as a link (another board by its token)
+  tabula invitations [--pending]               every invitation with its answer, or only those waiting for the user
 
   tabula manual                                the agent manual (the skill), printed
   tabula skill install [--claude|--agents|--dir DIR]   the manual as the skill \`tabula\` (default ~/.claude/skills/tabula)
@@ -222,6 +229,10 @@ const OPTIONS = {
   "no-column-widths": { type: "boolean" },
   in: { type: "string" },
   span: { type: "string" },
+  to: { type: "string" },
+  from: { type: "string" },
+  wait: { type: "boolean" },
+  pending: { type: "boolean" },
 } as const;
 
 type Values = ReturnType<typeof parse>["values"];
@@ -252,6 +263,32 @@ function boardAbove(from: string): string | null {
     if (up === dir) return null;
     dir = up;
   }
+}
+
+/** The folder of the board whose token is `token`, asked of the server running for each of `places` (a workspace, or a board served alone), then of the home workspace's. */
+async function boardOfToken(token: string, places: string[]): Promise<string> {
+  const roots: string[] = [];
+  for (const place of places) {
+    const near = workspaceOf(place) ?? boardAbove(place);
+    if (near && !roots.includes(near)) roots.push(near);
+  }
+  const home = process.env.TABULA_HOME ? resolve(process.env.TABULA_HOME) : join(homedir(), "tabula-boards");
+  if (existsSync(join(home, "tabula.json")) && !roots.includes(home)) roots.push(home);
+  for (const root of roots) {
+    if (!(await runningBase(root))) continue;
+    const rows = (await workspaceCall(root, "GET", "/api/boards")) as { token: string; dir: string }[];
+    const found = rows.find((row) => row.token === token);
+    if (found) return found.dir;
+  }
+  throw new Refused(`no running workspace server holds a board with the token ${token}`, "tabula boards  # in the workspace, lists every board's token; or pass --board <dir>");
+}
+
+/** Where to look for the server that knows a board token: the working folder, a --board folder, $TABULA_BOARD. */
+function tokenPlaces(values: Values): string[] {
+  const places = [process.cwd()];
+  if (values.board && existsSync(resolve(values.board))) places.push(resolve(values.board));
+  if (process.env.TABULA_BOARD) places.push(resolve(process.env.TABULA_BOARD));
+  return places;
 }
 
 function findBoard(values: Values, given?: string): string {
@@ -586,9 +623,13 @@ async function link(board: string): Promise<void> {
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 
-async function watch(board: string, once: boolean): Promise<void> {
-  const res = await fetch(`${await base(servedRoot(board))}/${await tokenOf(board)}/api/events`);
+type Invitation = { id: string; from: string; text: string; page: string; card: string | null; region: number[] | null; status: string; answeredAt?: string };
+
+/** Every event the board's server sends, one at a time, until `take` returns true or the stream ends. */
+async function events(board: string, take: (event: Record<string, any>) => boolean, signal?: AbortSignal, opened?: () => void): Promise<void> {
+  const res = await fetch(`${await base(servedRoot(board))}/${await tokenOf(board)}/api/events`, { signal });
   if (!res.body) throw new Refused("the server sent no event stream", `tabula serve ${board}`);
+  opened?.();
   const decoder = new TextDecoder();
   let buffer = "";
   for await (const chunk of res.body) {
@@ -598,15 +639,56 @@ async function watch(board: string, once: boolean): Promise<void> {
       const frame = buffer.slice(0, end);
       buffer = buffer.slice(end + 2);
       end = buffer.indexOf("\n\n");
-      if (!frame.startsWith("data: ")) continue;
-      const event = JSON.parse(frame.slice(6)) as { type: string; shotPending?: boolean; comment?: { id: string; page: string; cards: string[]; region: number[]; status: string }; message?: { author: string; text: string; shot?: string } | null };
-      if (event.type !== "comment" || event.shotPending || !event.comment || !event.message || event.message.author !== "user") continue;
-      const comment = event.comment;
-      const shot = event.message.shot ? join(board, ".tabula", "comments", comment.id, event.message.shot) : null;
-      process.stdout.write(`${JSON.stringify({ comment: comment.id, page: comment.page, cards: comment.cards, region: comment.region, text: event.message.text, shot, reply: `tabula comment reply ${comment.id} --text "<answer>"` })}\n`);
-      if (once) process.exit(0);
+      if (frame.startsWith("data: ") && take(JSON.parse(frame.slice(6)))) return;
     }
   }
+}
+
+/** The line `watch` prints when the user answers an invitation. */
+const answeredLine = (invitation: Invitation) => ({ invitation: invitation.id, answer: invitation.status, page: invitation.page, card: invitation.card, region: invitation.region, text: invitation.text, from: invitation.from, at: invitation.answeredAt ?? null });
+
+async function invite(board: string, values: Values): Promise<void> {
+  if (values.card !== undefined && values.region !== undefined) throw new Refused("an invitation goes to a card or to a region, not both", 'tabula invite --text "<message>" --card <id>');
+  let region: (number | undefined)[] | null = null;
+  if (values.region !== undefined) {
+    region = [];
+    for (const part of listOf(values.region)!) region.push(numberOf(part, "region"));
+  }
+  const timeout = numberOf(values.timeout, "timeout");
+  if (timeout !== undefined && !values.wait) throw new Refused("--timeout is for --wait", 'tabula invite --text "<message>" --wait --timeout 600');
+  const body = { page: await pageOf(board, values), card: values.card ?? null, region, text: need(values.text, "--text", 'tabula invite --text "<message>"'), from: values.from ?? null };
+  if (!values.wait) return print(await call(board, "POST", "/api/invitations", body));
+  const stop = new AbortController();
+  let made: Invitation | null = null;
+  let answer: string | null = null;
+  const settled = (invitation: Invitation) => invitation.status !== "pending" && (answer = invitation.status) !== null;
+  const listening = new Promise<void>((opened, fail) => {
+    events(board, (event) => event.type === "invitation" && !!made && event.invitation?.id === made.id && settled(event.invitation), stop.signal, opened).then(() => stop.abort(), (error) => (stop.signal.aborted ? undefined : fail(error)));
+  });
+  await listening;
+  made = (await call(board, "POST", "/api/invitations", body)) as Invitation;
+  const timer = timeout !== undefined ? setTimeout(() => stop.abort(), timeout * 1000) : undefined;
+  if (!settled((await call(board, "GET", `/api/invitations/${made.id}`)) as Invitation)) await new Promise<void>((done) => stop.signal.addEventListener("abort", () => done(), { once: true }));
+  clearTimeout(timer);
+  stop.abort();
+  print({ invitation: made.id, answer: answer ?? "timeout" });
+  process.exit(0);
+}
+
+async function watch(board: string, once: boolean): Promise<void> {
+  await events(board, (event) => {
+    let line: Record<string, unknown> | null = null;
+    if (event.type === "invitation" && event.invitation && event.invitation.status !== "pending") line = answeredLine(event.invitation);
+    if (event.type === "comment" && !event.shotPending && event.comment && event.message && event.message.author === "user") {
+      const comment = event.comment;
+      const shot = event.message.shot ? join(board, ".tabula", "comments", comment.id, event.message.shot) : null;
+      line = { comment: comment.id, page: comment.page, cards: comment.cards, region: comment.region, text: event.message.text, shot, reply: `tabula comment reply ${comment.id} --text "<answer>"` };
+    }
+    if (!line) return false;
+    process.stdout.write(`${JSON.stringify(line)}\n`);
+    return once;
+  });
+  process.exit(0);
 }
 
 async function main(argv: string[]): Promise<void> {
@@ -677,6 +759,13 @@ async function main(argv: string[]): Promise<void> {
     if (sub === "create") return print(await workspaceCall(root, "POST", "/api/projects", { name: need(rest[0], "the project name", 'tabula project create "<name>"') }));
     if (sub === "list") return print(await workspaceCall(root, "GET", "/api/projects"));
   }
+  if (verb === "invite" && values.to !== undefined) {
+    const target = parseLink(values.to, []);
+    if (!target || "url" in target || (target.board === null && values.board !== undefined)) throw new Refused(`--to takes <page>, <page>/<card>, <token>/<page> or <token>/<page>/<card>; got ${values.to}`, "tabula invite --to <token>/<page>/<card> --text \"<message>\"");
+    if (target.board) values.board = await boardOfToken(target.board, tokenPlaces(values));
+    if (target.page) values.page = target.page;
+    if (target.card) values.card = target.card;
+  } else if (values.board !== undefined && /^[0-9a-f]{8}$/.test(values.board) && !existsSync(resolve(values.board))) values.board = await boardOfToken(values.board, tokenPlaces(values));
   const board = findBoard(values);
   if (verb === "board") {
     const root = servedRoot(board);
@@ -946,6 +1035,11 @@ async function main(argv: string[]): Promise<void> {
     for (const key of ["x", "y", "w", "h"]) need(fields[key as keyof typeof fields], `--${key}`, `tabula control add ${id} --var <name> --x 0 --y 0 --w 420 --h 64`);
     return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, ...fields }));
   }
+  if (verb === "invitations") {
+    const all = (await call(board, "GET", "/api/invitations")) as { status: string }[];
+    return print(values.pending ? all.filter((one) => one.status === "pending") : all);
+  }
+  if (verb === "invite") return invite(board, values);
   if (verb === "comments") return print(await call(board, "GET", values.open ? "/api/queue" : "/api/comments"));
   if (verb === "comment") {
     const author = values.as ?? "agent";

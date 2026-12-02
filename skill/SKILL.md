@@ -1,6 +1,6 @@
 ---
 name: tabula
-description: Build and drive a tabula board: a mood board of live cards (charts, tables, images, HTML, Markdown text blocks with citations, PDFs, videos, papers, buttons, links, sections, arrows, slider and select controls) on titled pages, built in one call with `tabula apply` and checked with `tabula outline` and `tabula check`, where page variables rerun or move the cards that depend on them, and the user's region comments reach you through `tabula watch`. Use when the user asks for a board, a canvas, a moodboard or a linked workspace of plots, tables and viewers, mentions tabula or board.json, or comments on a board.
+description: Build and drive a tabula board: a mood board of live cards (charts, tables, images, HTML, Markdown text blocks with citations, PDFs, videos, papers, buttons, links, sections, arrows, slider and select controls) on titled pages, built in one call with `tabula apply` and checked with `tabula outline` and `tabula check`, where page variables rerun or move the cards that depend on them, the user's region comments reach you through `tabula watch`, and `tabula invite` brings the user to what matters. Use when the user asks for a board, a canvas, a moodboard or a linked workspace of plots, tables and viewers, mentions tabula or board.json, or comments on a board.
 ---
 
 # Building a tabula board
@@ -355,6 +355,27 @@ tabula comment add --text "..." [--region X,Y,W,H]    # your own comment; no reg
 Work the Queue top first: the user orders it by dragging on the Board tab. Only the user resolves a comment; your reply
 marks it answered. A held comment is parked by the user: leave it until it is back in the Queue (a reply to it is
 refused).
+
+## Inviting the user to look
+
+When something on the board matters and the user should see it now, invite them to it instead of describing where it is. Every open view of the board shows a dialog in tabula's glass: who invites, your message (Markdown with `$math$`, as a text card renders it), the target named in words (the page title, then the card's title or "a marked area"), and two buttons. **Follow** switches to the page, flies the camera so the target fills the part of the screen the panels leave clear, and rings the target for a moment (the address follows, so Back returns); **Not now**, Escape or a click outside declines.
+
+```bash
+tabula invite --page results --card energy --text 'The barrier that matters: $E_\mathrm{a}$ = 0.41 eV, lower than the other band'   # single quotes keep $...$ from the shell
+tabula invite --page results --region 0,0,936,400 --text "These three charts disagree" --from "exp73 session"
+tabula invite --to 1a2b3c4d/results/energy --text "..."   # the target as a link: another board by its token
+tabula invite --page results --card energy --text "..." --wait --timeout 600   # blocks; prints {"invitation": id, "answer": "followed" | "declined" | "timeout"}
+tabula invitations [--pending]                            # every invitation with its answer, or only those still waiting
+```
+
+- The target is a page (no `--card`, no `--region`), a card on it, or a region `x,y,w,h` in page coordinates; a card and a region together are refused. `--from` names who invites (default "Claude"; give your session name when several agents work on one board). `--board` also takes a board token.
+- Several pending invitations queue, oldest first and the newest last, with a count ("1 of 3"); each answer shows the next. Send one invitation per thing that matters; a stream of them is noise.
+- An invitation sent while no browser is open waits and shows when the board is next opened; pending ones survive a server restart (`.tabula/invitations/<id>.json`). The first answer from any view settles it.
+- `--wait` returns `timeout` after `--timeout` seconds and leaves the invitation pending; the user may still answer it later, and `tabula watch` then prints the answer: one line `{"invitation", "answer", "page", "card", "region", "text", "from", "at"}` beside the comment lines.
+- On the read-only address the dialog shows too; Follow only moves that view, and the answer stays in that browser (the server keeps it pending).
+- Through the server API, for scripts: `POST /<token>/api/invitations` with `{"page", "card"?, "region"?, "text", "from"?}`, `GET /<token>/api/invitations[/<id>]`, `POST /<token>/api/invitations/<id>/answer` with `{"answer": "followed" | "declined"}`; the event stream sends `{"type": "invitation", "invitation"}` on each change.
+
+After WAI-ARIA's alert dialog pattern (https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) for focus and Escape, Apple's alerts (https://developer.apple.com/design/human-interface-guidelines/alerts) for one clear default action beside a cancel, Figma's spotlight, where a presenter asks collaborators to follow their view (https://help.figma.com/hc/en-us/articles/360040322673-Present-to-collaborators-using-spotlight), and tldraw's `zoomToBounds` (https://tldraw.dev/reference/editor/Editor) for flying to the target.
 
 ## In the browser
 
