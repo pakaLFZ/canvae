@@ -31,7 +31,7 @@ const ZOOM_MS = 160;
 
 const typing = () => {
   const active = document.activeElement;
-  return !!active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || (active as HTMLElement).isContentEditable);
+  return !!active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || (active as HTMLElement).isContentEditable || !!active.closest("[data-control]"));
 };
 
 /** Fit every card on the page, but never past 100%: a few small cards should not fill the screen at 400%. */

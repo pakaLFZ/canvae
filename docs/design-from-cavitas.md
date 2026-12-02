@@ -163,5 +163,6 @@ are hand-written below, so there is nothing for ui-sdk.dev to provide.
 - **Comments empty state and composer**: a quiet whisper block with a glyph and a hint line; the composer is cavitas's
   pill field with a solid send.
 - **Comments/Board segmented control**: cavitas's `Segmented` (whisper track, `--control-shadow` on the chosen pill).
+- **Control cards on the canvas** (2026-12-02): the same segmented recipe with the cards' 2 px corners for a choice that fits, a tinted 2 px select strip with a glass menu for a longer one, a bare slider for a number; the card itself has no fill and no border, so the control is the only surface. Parts are Base UI's (Slider, RadioGroup, Select), styled by their data attributes (`web/src/Controls.tsx`, `.control-*` in `styles.css`).
 - **Toast**: the "Copied <token>/<page>" notice uses cavitas's `tab-in` (opacity 0 → 1, `translate3d(0, 5px, 0) → none`,
   200ms `--ease`).

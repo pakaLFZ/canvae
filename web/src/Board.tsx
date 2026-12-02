@@ -85,7 +85,7 @@ const nodes = computed("nodes", () => {
 
 // pressing, selecting, editing
 
-/** Whether the press now under way reached a card's own shell, so the card may be selected and dragged; a press an element inside the card took for itself never does. */
+/** Whether the press now under way reached a card's own shell, so the card may be selected and dragged; a press an element inside the card took for itself never does. A control's parts ([data-control], marked nodrag for React Flow) still get the mouse press their library opens on. */
 let pressReachedShell = false;
 
 /** The cards a click on a card selects: its outermost group, or the member of the entered group that holds it, or the card alone (groups.ts). */
@@ -459,7 +459,8 @@ function canvasGestures(container: HTMLElement): () => void {
     if (editing && !target?.closest?.(`[data-shape-id="${editing}"]`)) editor.setEditingShape(null);
   };
   const onMouseDown = (event: MouseEvent) => {
-    if (!pressReachedShell && (event.target as Element | null)?.closest?.(".react-flow__node")) event.stopPropagation();
+    const target = event.target as Element | null;
+    if (!pressReachedShell && target?.closest?.(".react-flow__node") && !target.closest("[data-control]")) event.stopPropagation();
   };
   const onDown = (event: PointerEvent) => {
     const target = event.target as Element;

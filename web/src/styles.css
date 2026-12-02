@@ -244,18 +244,54 @@ button { font: inherit; color: inherit; }
 .read-only-mark { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; color: var(--ink-muted); font-size: 12px; white-space: nowrap; }
 .zoom-level { height: 32px; min-width: 52px; border-radius: 9999px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-/* A variable's control, as a card on the canvas: its name is the handle, the slider takes the pointer. */
-.control-card { display: flex; align-items: center; padding: 0 8px; box-sizing: border-box; background: var(--glass-fill); border: 1px solid var(--line); border-radius: var(--radius-card); cursor: grab; }
-.variable { display: flex; align-items: center; gap: 12px; width: 100%; }
-.variable-name { color: var(--ink-muted); white-space: nowrap; }
-.variable output { min-width: 3ch; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
-.variable select { flex: 1; font: inherit; height: 30px; border-radius: 9999px; border: 1px solid var(--line); background: var(--raised); padding: 0 10px; pointer-events: all; }
-.variable input[type="range"] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 60px; height: 24px; background: transparent; cursor: pointer; pointer-events: all; }
-.variable :disabled { cursor: default; opacity: 1; color: inherit; }
-.variable input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 9999px; background: var(--line-strong); }
-.variable input[type="range"]::-moz-range-track { height: 3px; border-radius: 9999px; background: var(--line-strong); }
-.variable input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7.5px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line-strong); box-shadow: 0 1px 3px rgb(22 22 26 / 0.2); }
-.variable input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line-strong); box-shadow: 0 1px 3px rgb(22 22 26 / 0.2); }
+/*
+ * A variable's control, as a card on the canvas with no frame of its own: the name, then one control that is the only
+ * surface. A choice that fits is a segmented control (a tinted track, the chosen option raised on it, after Apple's
+ * segmented control), a long one a select whose trigger is the same tinted strip and whose menu is a glass pane; a number
+ * is a bare slider and its value. Corners are the cards' 2 px. Parts are Base UI's (Controls.tsx), styled by their data
+ * attributes. The name is the handle the card is dragged by.
+ */
+.control-card { display: flex; align-items: center; box-sizing: border-box; cursor: grab; --control-h: min(36px, calc(100% - 8px)); --control-track: rgb(0 0 0 / 0.055); }
+.control { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-width: 0; }
+.control-name { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--ink-muted); }
+.control-value { flex: none; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+
+.control-segments { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; height: var(--control-h); padding: 2px; box-sizing: border-box; border-radius: var(--radius-card); background: var(--control-track); pointer-events: all; cursor: default; }
+.control-segment { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 8px; border-radius: var(--radius-card); font-size: 12px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.control-segment[data-checked] { background: var(--raised); color: var(--ink); box-shadow: var(--control-shadow); }
+.control-segment:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
+.control-segment[data-disabled] { cursor: default; }
+.control-segment[data-disabled]:not([data-checked]) { color: var(--ink-faint); }
+@media (hover: hover) { .control-segment:not([data-checked]):not([data-disabled]):hover { color: var(--ink); background: rgb(255 255 255 / 0.5); } }
+
+.control-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--control-h); padding: 0 8px 0 10px; border: 0; border-radius: var(--radius-card); background: var(--control-track); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; pointer-events: all; transition: background-color var(--dur-fast) var(--ease); }
+.control-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.control-select-icon { flex: none; display: grid; place-items: center; color: var(--ink-muted); }
+.control-select[data-popup-open] { background: rgb(0 0 0 / 0.09); }
+.control-select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
+.control-select[data-disabled] { cursor: default; }
+.control-select[data-disabled] .control-select-icon { visibility: hidden; }
+@media (hover: hover) { .control-select:not([data-disabled]):hover { background: rgb(0 0 0 / 0.085); } }
+.control-menu-positioner { z-index: 650; outline: 0; }
+.control-menu { min-width: var(--anchor-width); max-height: min(var(--available-height), 320px); box-sizing: border-box; overflow-y: auto; padding: 3px; border: 1px solid var(--glass-edge); border-radius: var(--radius-card); background: var(--glass-fill); box-shadow: var(--glass-lift); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); backdrop-filter: blur(var(--glass-blur)) saturate(180%); font-size: 12px; outline: 0; transform-origin: var(--transform-origin); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.control-menu[data-starting-style], .control-menu[data-ending-style] { opacity: 0; transform: scale(0.98); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .control-menu { background: var(--raised); } }
+.control-menu-list { outline: 0; }
+.control-menu-item { display: flex; align-items: center; gap: 12px; min-height: 30px; padding: 0 8px 0 10px; border-radius: var(--radius-card); color: var(--ink); cursor: pointer; user-select: none; outline: 0; white-space: nowrap; }
+.control-menu-item[data-highlighted] { background: var(--whisper); }
+.control-menu-item[data-selected] { font-weight: 500; }
+.control-menu-check { margin-left: auto; display: grid; place-items: center; color: var(--ink); }
+@media (pointer: coarse) { .control-menu-item { min-height: 44px; } }
+
+.control-slider { flex: 1; min-width: 60px; height: 100%; display: flex; align-items: center; pointer-events: all; cursor: default; }
+.control-slider-hit { flex: 1; display: flex; align-items: center; height: 100%; max-height: 44px; touch-action: none; user-select: none; cursor: pointer; }
+.control-slider-track { position: relative; flex: 1; height: 3px; border-radius: var(--radius-card); background: var(--control-track); }
+.control-slider-fill { border-radius: var(--radius-card); background: var(--ink); }
+.control-slider-thumb { width: 12px; height: 22px; box-sizing: border-box; border-radius: var(--radius-card); background: var(--raised); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.22), 0 1px 3px rgb(0 0 0 / 0.2); cursor: grab; transition: transform var(--dur-fast) var(--ease); }
+.control-slider-thumb[data-dragging] { cursor: grabbing; transform: scale(1.08); }
+.control-slider-thumb:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.control-slider[data-disabled] .control-slider-hit, .control-slider[data-disabled] .control-slider-thumb { cursor: default; }
+.control-slider[data-disabled] .control-slider-fill { background: var(--ink-muted); }
 
 /* A chart card's output. */
 .card-chart { width: 100%; height: 100%; padding: 2px; box-sizing: border-box; display: flex; flex-direction: column; line-height: 1.2; }
@@ -568,8 +604,8 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 .cite-reference { line-height: 1.45; }
 .cite-reference .csl-entry { padding-left: 1.5em; text-indent: -1.5em; }
 .cite-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.cite-action { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; pointer-events: all; }
-.cite-action:hover { background: var(--whisper); }
+.cite-action { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 0; border-radius: 9999px; background: var(--whisper); color: var(--ink); font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; pointer-events: all; }
+.cite-action:hover { background: rgb(0 0 0 / 0.08); }
 .cite-missing { color: var(--danger); font-size: 12px; }
 .paper { padding: 4px 6px; font-size: 13px; }
 .link-preview { display: flex; flex-direction: column; gap: 4px; padding: 0 0 12px; color: var(--ink); text-decoration: none; pointer-events: all; }
@@ -581,9 +617,9 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 
 /* Buttons, sections. */
 .button-card { display: flex; }
-.button-face { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: var(--radius-card); background: var(--ink); color: var(--paper); font-weight: 500; cursor: pointer; pointer-events: all; box-shadow: var(--pane-shadow); transition: transform var(--dur-fast) var(--ease); }
-.button-face:hover { transform: translateY(-1px); }
-.section-card { border-radius: var(--radius-card); background: rgb(22 22 26 / 0.035); border: 1px solid var(--line); box-sizing: border-box; }
+/* A button card is its face alone: ink on the canvas with the controls' small shadow, not a floating pane's wide one, which smeared a grey band under it and through any glass laid over it. */
+.button-face { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: var(--radius-card); background: var(--ink); color: var(--paper); font-weight: 500; cursor: pointer; pointer-events: all; box-shadow: var(--control-shadow); transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.button-face:hover { transform: translateY(-1px); background: #1d1d1f; }.section-card { border-radius: var(--radius-card); background: rgb(22 22 26 / 0.035); border: 1px solid var(--line); box-sizing: border-box; }
 .section-title { padding: 4px 8px; font-size: 13px; font-weight: 600; color: var(--ink-muted); letter-spacing: -0.01em; }
 .section-number { margin-right: 5px; font-variant-numeric: tabular-nums; }
 

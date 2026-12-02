@@ -1058,12 +1058,12 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
   );
 }
 
-/** A control card: the variable's slider or select, wherever it was placed. Drag it by its name. */
+/** A control card: the variable's slider, segmented control or select, wherever it was placed, with no frame of its own. Drag it by its name. */
 function ControlView({ shape, card }: { shape: CardShape; card: Card }) {
   const variable = useValue("variable", () => board.get()?.pages.find((p) => p.id === card.page)?.variables[card.control!], [card.page, card.control]);
   return (
     <HTMLContainer className="control-card" style={{ width: shape.props.w, height: shape.props.h }}>
-      {variable ? <Control page={card.page} name={card.control!} variable={variable} /> : <span className="card-failed">no variable {card.control}</span>}
+      {variable ? <Control page={card.page} name={card.control!} variable={variable} width={shape.props.w} /> : <span className="card-failed">no variable {card.control}</span>}
     </HTMLContainer>
   );
 }

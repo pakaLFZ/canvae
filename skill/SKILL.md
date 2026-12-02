@@ -95,7 +95,7 @@ The user reads a board at 120% browser zoom (user, 2026-11-26: "at 120% zoom I g
 - **Small cards, full-size text.** Size cards for content, not for air: when a page feels empty at 120%, cut every card to half its width and height (or less) and scale the positions by the same factor, so the layout stays and the text keeps its size. A structure viewer can go to 150 x 150 and an MD viewer to 320 x 310.
 - **A section fills one screen at 120%**, about 1184 x 656 page units on a 1440 x 810 screen: a grid of charts sized so the whole section is seen at once with nothing else needed (user, 2026-11-26, on the PXRD grid: "see how this one can be improved with display in full screen at 120%").
 - **One gap, 8.** Cards sit 8 apart, and a card inside a section sits 8 from the section's edge, below a 24-high section title. Card captions, section titles and text cards then share the same left edge; nothing is indented on its own.
-- **Square, thin, the same border everywhere.** Cards, sections, code blocks, controls and buttons all have a 2 px corner and the same thin line (tabula's default since 2026-11-26: `--radius-card: 2px`, caption strip 20 px, section title 13 px with 4/8 padding, chart padding 2 px, table cells 3/6 px, no padding on paper text cards). Never bring back rounded pills or 16 px corners.
+- **Square, thin, the same border everywhere.** Cards, sections, code blocks, controls and buttons all have a 2 px corner; cards, sections and code blocks share the same thin line, while a control card and a button card have no frame of their own (the control's tinted track or the button's ink face is their only surface) (tabula's default since 2026-11-26: `--radius-card: 2px`, caption strip 20 px, section title 13 px with 4/8 padding, chart padding 2 px, table cells 3/6 px, no padding on paper text cards). Never bring back rounded pills or 16 px corners.
 - **No legend under each chart of a grid.** A grid of charts that share series gets one key line above the grid (which colour is what, and any offset each curve is raised by), the chart's own differences go into its caption, and every chart sets `"legend": "none"`. Axis labels are short and in LaTeX (`$2\\theta$ ($^\\circ$)`, "Normalised intensity"), so the plot takes most of the card.
 - **A script that draws its own SVG draws it at the card's size.** An HTML chart with a fixed viewBox scales its text down with the card (a 540-wide viewBox in a 276-wide card gives 5 px text): set the viewBox to the card's width and height and keep the text at 11 px, leaving room for labels at the right edge. A cavitas view's `height` is the card height minus the 20 px caption.
 - **Headings inside sections are bold paragraphs** (`**Zr**`, 20 high), not `###`, which needs 30 px and is clipped in a dense row.
@@ -225,7 +225,7 @@ react-grid-layout's collision rules (https://github.com/react-grid-layout/react-
 | embed | `embed add <id> --file x.pdf` or `--url <address>` | a PDF, image, video, YouTube video, or a link preview of any page |
 | paper | `paper add <id> --cite <any citation form>` | the full reference, its DOI and the library PDF |
 | button | `button add <id> --label "..." --link <target>` | one click goes to the target |
-| control | `var add` / `control add` | a variable's slider or select |
+| control | `var add` / `control add` | a variable's slider, segmented control (a choice whose options fit, up to five) or select (a longer list) |
 | section | `section add <id> --title "..."` | a titled region behind cards |
 
 On any card: `--link <target>` puts a link icon by the title (a target is `https://...`, `<page>`, `<page>/<card>`,
@@ -259,7 +259,7 @@ tabula text add note --text "Barrier from the CI-NEB image [@doi:10.1063/1.13296
 
 Positions and sizes are page units (pixels at 100%); the user can drag and resize any card. A variable's control is a
 card like the others: `var add` puts one below the page's cards unless given a box or `--no-control`; `tabula control
-add <id> --var <name>` places another.
+add <id> --var <name>` places another. A control card has no frame of its own: its name (the handle it is dragged by) and one control. A number is a bare slider with its value in tabular figures; a choice of at most five options that fit side by side in the card is a segmented control (a tinted track, the chosen option raised on it, every option one tap away); a longer choice is a select whose glass menu opens below it. The control is as tall as the card allows up to 36 (a 48-high card gives 36, 44-high menu rows on touch). Keyboard: Tab reaches the control; arrows move the segmented control and the slider (Home and End take the slider to its ends), Enter, Space or Down open the select, arrows and Home/End move in its menu, Enter chooses, Escape closes; while a control has focus the board's own keys (tools, Delete, step arrows) stay off. Screen readers hear a radio group, a slider or a select named by the variable (no title attributes). Width is the only thing that decides segmented or select, so widen a card to show all options or narrow it to get a select; the plan format and card sizes are unchanged. Parts: Base UI's Slider, RadioGroup and Select (https://base-ui.com/react/components/slider, https://base-ui.com/react/components/radio-group, https://base-ui.com/react/components/select), styled after Apple's segmented control (https://developer.apple.com/design/human-interface-guidelines/segmented-controls) and WAI-ARIA's radio group (https://www.w3.org/WAI/ARIA/apg/patterns/radio/).
 
 ## The card script
 
@@ -391,7 +391,7 @@ Drawing mode: the pencil on the tool bar (P) is the pen itself, so there is no s
 
 `tabula link` prints a board's read-only address, after cavitas's: `/<secret>/<token>/`, one secret per server start.
 It shows the board and changes nothing: the server answers only GET there, and the page offers only Select, Hand and
-zoom (no text, comments, delete, page edits, drawing; controls show their values and do not move; the page's drawings show). Inside an ssh session it is
+zoom (no text, comments, delete, page edits, drawing; controls show their values, disabled, and do not move; the page's drawings show). Inside an ssh session it is
 also served on the address the ssh came in on, so it can be clicked as it stands; the address is the secret. The
 `ssh -L` line it prints is the fallback. `tabula open --read-only` opens it on the user's device through VS Code. It
 stops working when the server restarts; run `tabula link` again for the new one.

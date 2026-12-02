@@ -965,6 +965,33 @@ try {
   const settled = spawnSync(TABULA, ["settle", "--page", "far", "--board", board], { encoding: "utf8" });
   check("tabula settle measures a card far outside the viewport", settled.status === 0 && (JSON.parse(readFileSync(join(board, "pages", "far", "cards", "remote", "card.json"), "utf8")) as { h: number }).h > 150, `h ${(JSON.parse(readFileSync(join(board, "pages", "far", "cards", "remote", "card.json"), "utf8")) as { h: number }).h} ${settled.stderr.trim()}`);
 
+  // Controls: a choice whose options fit is a segmented control, a long one a select with a menu, a number a slider; each is keyboard-operable and has no frame of its own.
+  tabula("page", "add", "ctl", "--title", "Controls");
+  tabula("var", "add", "kind", "--page", "ctl", "--choice", "first path,sideways path,1x1x1 cell", "--value", "first path", "--x", "12", "--y", "40", "--w", "456", "--h", "48");
+  tabula("var", "add", "atom", "--page", "ctl", "--choice", "H,He,Li,Be,B,C,N,O,F,Ne,Na,Mg", "--value", "C", "--x", "12", "--y", "120", "--w", "456", "--h", "48");
+  const ctlValue = (name: string) => (JSON.parse(readFileSync(join(board, "pages", "ctl", "page.json"), "utf8")) as { variables: Record<string, { value: string }> }).variables[name]!.value;
+  const cp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  cp.on("pageerror", (error) => errors.push(String(error)));
+  await cp.goto(`${base}/?page=ctl`);
+  await cp.locator(".control-segments").first().waitFor({ timeout: 20_000 });
+  check("a choice with few options is a segmented control and a long one a select", (await cp.locator(".control-segments [role=radio]").count()) === 3 && (await cp.locator(".control-select").count()) === 1);
+  const ctlFrame = await cp.locator(".control-card").first().evaluate((el) => { const s = getComputedStyle(el); return `${s.borderTopWidth} ${s.backgroundColor}`; });
+  check("a control card has no frame of its own", ctlFrame === "0px rgba(0, 0, 0, 0)", ctlFrame);
+  await cp.locator(".control-segments [role=radio][aria-checked=true]").focus();
+  await cp.keyboard.press("ArrowRight");
+  check("ArrowRight on the segmented control chooses the next option", await until(() => ctlValue("kind") === "sideways path"), ctlValue("kind"));
+  await cp.locator(".control-select").click();
+  await cp.locator(".control-menu-item", { hasText: /^N$/ }).click();
+  check("a click on a menu item of the select chooses it", await until(() => ctlValue("atom") === "N"), ctlValue("atom"));
+  await cp.locator(".control-select").focus();
+  await cp.keyboard.press("ArrowDown");
+  await cp.locator(".control-menu[data-open]").waitFor({ timeout: 5_000 });
+  await cp.keyboard.press("End");
+  await cp.keyboard.press("Enter");
+  check("the select opens and chooses from the keyboard", await until(() => ctlValue("atom") === "Mg"), ctlValue("atom"));
+  check("no control carries a native tooltip", (await cp.locator(".control-card [title], .control-menu [title]").count()) === 0);
+  await cp.close();
+
   tabula("page", "add", "thd", "--title", "Drag");
   for (const [id, x, y, text] of [["da", 0, 0, "alpha"], ["db", 0, 100, "beta"], ["dc", 400, 0, "gamma"], ["dd", 400, 300, "delta"]] as const) tabula("text", "add", id, "--page", "thd", "--text", text, "--x", String(x), "--y", String(y), "--w", "300", "--h", "60");
   tabula("group", "add", "dg", "da,db", "--page", "thd");
