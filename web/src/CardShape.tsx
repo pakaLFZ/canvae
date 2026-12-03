@@ -167,8 +167,8 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
     rightFrom = null;
   };
   const onMenu = (event: MouseEvent) => {
-    if (!rightPanned) return;
     event.preventDefault();
+    if (!rightPanned) return;
     event.stopPropagation();
     rightPanned = false;
   };

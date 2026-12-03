@@ -426,15 +426,6 @@ function GroupFrames() {
   );
 }
 
-/** Whether a right-click landed on the board (the canvas, a card, a section's ground, frame or title, or a group's frame, which lets the press through to what lies under it), where the browser's own menu never opens. A field being typed in and selected text keep it (Copy, Paste, spelling), and a live card's frame is its own document, untouched. */
-function boardSurface(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return false;
-  const selection = getSelection();
-  if (selection && !selection.isCollapsed && selection.containsNode(target, true)) return false;
-  return !!target.closest(".react-flow__pane, .group-frames");
-}
-
 function SnapGuides() {
   const lines = useValue(snapLines);
   if (!lines.length) return null;
@@ -521,7 +512,7 @@ function canvasGestures(container: HTMLElement): () => void {
   };
   const onUp = () => (pan = null);
   const onMenu = (event: MouseEvent) => {
-    if (panned || boardSurface(event.target)) event.preventDefault();
+    event.preventDefault();
     panned = false;
   };
   const onKey = (event: KeyboardEvent) => (snapOff = event.metaKey || event.ctrlKey);
@@ -530,7 +521,7 @@ function canvasGestures(container: HTMLElement): () => void {
   container.addEventListener("pointerdown", onDown);
   addEventListener("pointermove", onMove, true);
   addEventListener("pointerup", onUp, true);
-  container.addEventListener("contextmenu", onMenu);
+  addEventListener("contextmenu", onMenu, true);
   addEventListener("keydown", onKey, true);
   addEventListener("keyup", onKey, true);
   return () => {
@@ -539,7 +530,7 @@ function canvasGestures(container: HTMLElement): () => void {
     container.removeEventListener("pointerdown", onDown);
     removeEventListener("pointermove", onMove, true);
     removeEventListener("pointerup", onUp, true);
-    container.removeEventListener("contextmenu", onMenu);
+    removeEventListener("contextmenu", onMenu, true);
     removeEventListener("keydown", onKey, true);
     removeEventListener("keyup", onKey, true);
   };
