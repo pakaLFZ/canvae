@@ -4,7 +4,7 @@
  * renamed by a double-click, added at the foot. It lists pages only. While it is shut, the pages stand under the panel
  * button as round glass buttons holding their numbers, each widening into a pill with its page's name under the pointer.
  */
-import { Check, ChevronRight, House, Copy, FolderPlus, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, House, Copy, FolderClosed, FolderOpen, FolderPlus, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
 import { closestCenter, DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useSensor, useSensors, type DragMoveEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -246,7 +246,7 @@ function FolderRow({ id, title, open, holdsCurrent, locked, toggle, setRenaming 
           if (!READ_ONLY && !locked) setRenaming(true);
         }}
       >
-        <ChevronRight className="rail-chevron" size={14} strokeWidth={1.75} />
+        {open ? <FolderOpen className="rail-folder-icon" size={14} strokeWidth={1.75} /> : <FolderClosed className="rail-folder-icon" size={14} strokeWidth={1.75} />}
         <span className="rail-row-title">{title}</span>
       </button>
       <RowTools title={title} noun="folder" locked={locked} onRename={() => setRenaming(true)} onDelete={() => void deleteFolder(id)} />
@@ -475,7 +475,7 @@ export function Rail({ editor }: { editor: Editor }) {
               {lifted !== undefined ? (
                 <div className="rail-row-wrap lifted">
                   <span className={drag?.kind === "folder" ? "rail-row rail-folder" : "rail-row"}>
-                    {drag?.kind === "folder" ? <ChevronRight className="rail-chevron" size={14} strokeWidth={1.75} /> : null}
+                    {drag?.kind === "folder" ? <FolderClosed className="rail-folder-icon" size={14} strokeWidth={1.75} /> : null}
                     <span className="rail-row-title">{lifted}</span>
                   </span>
                 </div>
