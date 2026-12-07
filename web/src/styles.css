@@ -200,6 +200,8 @@ button { font: inherit; color: inherit; }
 .panel-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
 .rail-section { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 12px; overflow-y: auto; }
 .rail-title-row + .rail-section { padding-top: 0; }
+.rail > .rail-section { flex: 1; min-height: 0; }
+.rail-foot { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 8px; border-top: 1px solid var(--line); }
 .rail-title-row { position: relative; display: flex; align-items: center; }
 .rail-title-row .rail-title { flex: 1; min-width: 0; }
 .rail-title-edit { position: absolute; right: 10px; top: 4px; opacity: 0; color: var(--ink-faint); }

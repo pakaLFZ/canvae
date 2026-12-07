@@ -478,8 +478,8 @@ export function Rail({ editor }: { editor: Editor }) {
               ) : null}
             </DragOverlay>, document.body)}
           </DndContext>
-          {READ_ONLY || locked ? null : [newRow("page"), newRow("folder")]}
         </div>
+        {READ_ONLY || locked ? null : <footer className="rail-foot">{[newRow("page"), newRow("folder")]}</footer>}
       </aside>
       {open ? null : <PageDock editor={editor} tree={tree} pages={pages} current={currentPage} />}
       {open ? (
