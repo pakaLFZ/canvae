@@ -151,7 +151,7 @@ export class WorkspaceServer {
         seen.add(token);
         continue;
       }
-      const app = new BoardApp(dir, this.origin, { boards: () => [...this.boards.keys()], citations: this.citations, bibFiles: [join(this.root, "references.bib")] });
+      const app = new BoardApp(dir, this.origin, { boards: () => [...this.boards.keys()], citations: this.citations, bibFiles: [join(this.root, "references.bib")], netron: this.config().netron ?? process.env.TABULA_NETRON ?? null });
       const clash = this.boards.get(app.token);
       if (clash) throw new Refused(`${dir} and ${clash.dir} carry the same token ${app.token}`, `delete "token" from one of their board.json files`);
       this.boards.set(app.token, { app, dir, project });

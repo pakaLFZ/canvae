@@ -17,7 +17,7 @@ import { groupNumbers, numberLabel } from "../core/numbers.js";
 import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
 import { clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
-import { citationsIn, fillValues, footprint, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
+import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
 import { queueOrder, USER } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
@@ -35,6 +35,8 @@ export interface BoardAppOptions {
   citations: Citations | null;
   /** BibTeX files whose keys citations may use, besides the board's own references.bib. */
   bibFiles: string[];
+  /** The netron checkout whose `source/` folder shows model embeds, or null when none is configured. */
+  netron: string | null;
 }
 
 export interface Problem {
@@ -116,7 +118,7 @@ export class BoardApp {
   constructor(
     root: string,
     origin: () => string,
-    private readonly options: BoardAppOptions = { boards: () => [], citations: null, bibFiles: [] },
+    private readonly options: BoardAppOptions = { boards: () => [], citations: null, bibFiles: [], netron: null },
   ) {
     this.store = new BoardStore(root);
     this.token = this.store.ensureToken();
@@ -202,6 +204,8 @@ export class BoardApp {
     for (const file of [card.embed && !isUrl(card.embed) ? card.embed : null, card.source ?? null])
       if (file !== null && (!isAbsolute(file) || !existsSync(file) || !statSync(file).isFile()))
         throw new Refused(`${file} is neither a web address nor an existing file given by its absolute path`, "--url https://..., or --file <path to the file>");
+    if (card.embed && !isUrl(card.embed) && isModel(card.embed) && !this.options.netron)
+      throw new Refused(`${basename(card.embed)} is a model file, shown with netron, and this server has no netron`, `add "netron": "<netron checkout>" to the workspace's tabula.json (a lone board: its board.json), or set TABULA_NETRON, then tabula serve again`);
   }
 
   private linkProblem(card: Card): string | null {
@@ -1635,6 +1639,10 @@ export class BoardApp {
       if (!file || isUrl(file)) return false;
       const wanted = embed[3] || basename(file);
       return (sendFrameFile(res, dirname(file), wanted, "no-cache", shared, sharedFromFrame), true);
+    }
+    if (path.startsWith("/netron/")) {
+      if (!this.options.netron) return (notFound(res, path, req.method), true);
+      return (sendFile(res, join(this.options.netron, "source"), path.slice("/netron/".length)), true);
     }
     return false;
   }

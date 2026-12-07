@@ -22,7 +22,7 @@ import { ChevronDown, Link2, Play, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Grid } from "../../src/core/grid";
-import { embedSource, fillValues } from "../../src/core/refs";
+import { embedSource, fillValues, isModel, netronPage } from "../../src/core/refs";
 import { ChartView } from "./Chart";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
@@ -932,10 +932,11 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
       const name = card.embed.split("/").pop()!;
       const src = `${BASE}/embed/${card.page}/${card.id}/${encodeURIComponent(name)}?v=${card.version ?? 0}`;
       const extension = name.split(".").pop()!.toLowerCase();
-      if (extension === "html" || extension === "htm") {
+      const page = isModel(name) ? `${BASE}/${netronPage(card.page, card.id, name, card.version ?? 0)}` : extension === "html" || extension === "htm" ? src : null;
+      if (page) {
         const cover = coverOf(card, null, null, 0);
-        if (card.trigger) return <CoverFrame src={src} cover={cover ?? posterOf(card, src)} card={card} onRatio={ratio} />;
-        return <PosterFrame src={src} card={card} cover={cover} onHeight={onHeight} />;
+        if (card.trigger) return <CoverFrame src={page} cover={cover ?? posterOf(card, page)} card={card} onRatio={ratio} />;
+        return <PosterFrame src={page} card={card} cover={cover} onHeight={onHeight} />;
       }
       if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension))
         return <img className="card-image" src={src} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;

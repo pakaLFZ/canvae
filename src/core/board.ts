@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { isCssColour, SECTION_BORDER_FORMS, SECTION_FILL_FORMS } from "./colours.js";
 import { gridSpec } from "./grid.js";
-export { BARE_CITATION, canonicalKey, CITATION_GROUP, citationsIn, embedSource, fillValues, groupKeys, LINK_TARGETS, parseLink, type LinkTarget } from "./refs.js";
+export { BARE_CITATION, canonicalKey, CITATION_GROUP, citationsIn, embedSource, fillValues, groupKeys, isModel, LINK_TARGETS, netronPage, parseLink, type LinkTarget } from "./refs.js";
 
 export const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const id = z.string().regex(ID, "an id is lowercase letters, digits, _ or -, starting with a letter or digit");

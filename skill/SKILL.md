@@ -223,7 +223,7 @@ react-grid-layout's collision rules (https://github.com/react-grid-layout/react-
 | static page | `card add <id> --html page.html` | an HTML file, followed: the card reloads when the file changes |
 | text | `text add <id> --text "<markdown>"` or `--file notes.md` | Markdown with citations (below); `--file` follows the file, and a double-click edit on the board writes into it |
 | code | `code add <id> --file script.py` or `--text "<code>" --lang python` | the code highlighted under its file's name (highlight.js); `--file` follows the file; the language comes from the extension or `--lang` |
-| embed | `embed add <id> --file x.pdf` or `--url <address>` | a PDF, image, video, YouTube video, or a link preview of any page |
+| embed | `embed add <id> --file x.pdf` or `--url <address>` | a PDF, image, video, YouTube video, or a link preview of any page; a model file (`.onnx`, `.pt`, `.pth`, `.pt2`, `.tflite`, `.keras`, `.h5`, `.safetensors`, `.gguf` and the other formats netron reads) is drawn layer by layer in netron: every operation (convolution, ReLU, linear, ...) as a box with its weights' shapes, connections as arrows, a click on a box shows its attributes; the server needs `"netron": "<netron checkout>"` in tabula.json (a lone board: its board.json) or `TABULA_NETRON`, and refuses a model file by name without it |
 | paper | `paper add <id> --cite <any citation form>` | the full reference, its DOI and the library PDF |
 | button | `button add <id> --label "..." --link <target>` | one click goes to the target |
 | control | `var add` / `control add` | a variable's slider, segmented control (a choice whose options fit, up to five) or select (a longer list) |

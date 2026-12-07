@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Card } from "../core/board.js";
+import { isModel, netronPage, type Card } from "../core/board.js";
 import type { CommentStore } from "./comments.js";
 import type { Runner } from "./runner.js";
 import type { BoardStore } from "./store.js";
@@ -37,9 +37,10 @@ export class Posters {
     const height = Math.max(1, card.collapsed ? card.h : card.h - TITLE_BAR - (paper ? 0 : 3));
     const size = `${width}x${height}`;
     if (card.embed) {
-      if (isUrl(card.embed) || !/\.html?$/i.test(card.embed) || !existsSync(card.embed)) return null;
+      if (isUrl(card.embed) || !(/\.html?$/i.test(card.embed) || isModel(card.embed)) || !existsSync(card.embed)) return null;
       const version = Math.round(statSync(card.embed).mtimeMs);
-      const url = `${this.base()}/embed/${card.page}/${card.id}/${encodeURIComponent(basename(card.embed))}`;
+      const name = basename(card.embed);
+      const url = isModel(name) ? `${this.base()}/${netronPage(card.page, card.id, name, version)}` : `${this.base()}/embed/${card.page}/${card.id}/${encodeURIComponent(name)}`;
       return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
     }
     const state = this.runner.state(card);

@@ -23,6 +23,19 @@ export function parseLink(link: string, pages: string[]): LinkTarget | null {
   return { board: parts[0]!, page: parts[1] ?? null, card: parts[2] ?? null };
 }
 
+/** Model files an embed shows in netron: the extensions netron reads that mean nothing else to a board. */
+export const MODEL_EXTENSIONS = ["onnx", "ort", "pt", "pth", "pt2", "ptl", "pte", "torchscript", "tflite", "lite", "keras", "h5", "hdf5", "mlmodel", "safetensors", "gguf", "caffemodel", "prototxt", "pb", "pbtxt", "pdmodel", "mnn", "tnn", "rknn", "xmodel", "kmodel", "circle", "tosa", "dlc", "om", "engine", "plan", "mar", "nnef", "mlir"];
+
+export function isModel(file: string): boolean {
+  return MODEL_EXTENSIONS.includes(file.split(".").pop()!.toLowerCase());
+}
+
+/** The netron page that shows a model embed, relative to the board's address; netron fetches the model from the board's embed route. */
+export function netronPage(page: string, id: string, name: string, version: number): string {
+  const model = `../embed/${page}/${id}/${encodeURIComponent(name)}?v=${version}`;
+  return `netron/index.html?identifier=${encodeURIComponent(name)}&url=${encodeURIComponent(model)}`;
+}
+
 /** The address an embed shows: a YouTube watch, short or youtu.be link becomes its player; any other web address is kept; a file is served by the board. */
 export function embedSource(embed: string): string | null {
   if (!/^https?:\/\//.test(embed)) return null;
