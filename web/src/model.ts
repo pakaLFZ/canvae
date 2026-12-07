@@ -113,9 +113,17 @@ export interface Page {
   cards: Card[];
 }
 
+export interface Folder {
+  title: string;
+  pages: string[];
+}
+
 export interface Board {
   title: string;
   pages: Page[];
+  /** The rail's top level in order: loose page ids and folder ids. */
+  rail: string[];
+  folders: Record<string, Folder>;
   look?: "cards" | "paper";
   figureNumbers?: boolean;
   /** The page grid a drag or resize snaps to (src/core/grid.ts); null on a board placed freely. */
@@ -460,13 +468,23 @@ export const deleteCard = (page: string, card: string) => call("DELETE", `/api/p
 
 export const addCard = (page: string, fields: Record<string, unknown>) => call("POST", `/api/pages/${page}/cards`, fields) as Promise<Card>;
 
-export const addPage = (id: string, title: string) => call("POST", "/api/pages", { id, title });
+export const addPage = (id: string, title: string, folder: string | null = null) => call("POST", "/api/pages", { id, title, ...(folder ? { folder } : {}) });
+
+export const addFolder = (id: string, title: string) => call("POST", "/api/folders", { id, title });
+
+export const renameFolder = (id: string, title: string) => call("PATCH", `/api/folders/${id}`, { title });
+
+/** Take a folder off the rail; its pages stay where it stood. */
+export const deleteFolder = (id: string) => call("DELETE", `/api/folders/${id}`);
+
+export const moveFolder = (id: string, before: string | null) => call("POST", `/api/folders/${id}/move`, { before });
 
 export const renamePage = (id: string, title: string) => call("PATCH", `/api/pages/${id}`, { title });
 
 export const renameBoard = (title: string) => call("PATCH", `/workspace/api/boards/${TOKEN}`, { title });
 
-export const movePage = (id: string, before: string | null) => call("POST", `/api/pages/${id}/move`, { before });
+/** Put a page into a folder (null: the rail's top level), before an item of that list or last. */
+export const movePage = (id: string, folder: string | null, before: string | null) => call("POST", `/api/pages/${id}/move`, { folder, before });
 
 /** Show a comment at once, as sent by the user, and send it; the server's copy replaces it, and a refused send takes it away again. */
 export async function addComment(page: string, region: [number, number, number, number] | null, text: string, nonce: string, cards?: string[]): Promise<void> {

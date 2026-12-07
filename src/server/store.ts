@@ -28,6 +28,7 @@ import {
   type Variable,
 } from "../core/board.js";
 import { DEFAULT_GRID, type Grid } from "../core/grid.js";
+import { addFolder, folderOf, placeFolder, placePage, plant, removeFolder, renameFolder, reorder, takePage, treeOf, type Tree } from "../core/folders.js";
 import { reflowThreads, slotOf, withItemAt, withThreadAt } from "../core/layout.js";
 import { chainOf, dissolve, groupProblems, withGroup, withoutCards } from "../core/groups.js";
 
@@ -112,20 +113,50 @@ export class BoardStore {
     renameSync(this.pageDir(pageId), kept);
     this.pages.delete(pageId);
     this.cards.delete(pageId);
-    this.board.pages = this.board.pages.filter((p) => p !== pageId);
-    this.writeBoard();
+    this.growTree((tree) => takePage(tree, pageId));
     return kept;
   }
 
-  /** Put a page before another one, or last when `before` is null. */
-  movePage(pageId: string, before: string | null): void {
-    this.page(pageId);
-    if (before !== null) this.page(before);
-    if (before === pageId) return;
-    const order = this.board.pages.filter((p) => p !== pageId);
-    order.splice(before === null ? order.length : order.indexOf(before), 0, pageId);
-    this.board.pages = order;
+  /** The rail's folders and its top level (src/core/folders.ts). */
+  tree(): Tree {
+    return treeOf(this.board);
+  }
+
+  private growTree(change: (tree: Tree) => void): void {
+    const tree = treeOf(this.board);
+    change(tree);
+    plant(this.board, tree);
     this.writeBoard();
+  }
+
+  /**
+   * Put a page before another page or a folder, or last when `before` is null. With `folder` (a folder id, or null for the rail's top level) the page goes into that list, before one of its items or last; without it the page joins the list `before` stands in, and `before` null puts it last on the top level.
+   */
+  movePage(pageId: string, before: string | null, folder?: string | null): void {
+    this.page(pageId);
+    const tree = this.tree();
+    if (before !== null && !tree.folders[before]) this.page(before);
+    const into = folder !== undefined ? folder : before === null || tree.folders[before] ? null : folderOf(tree, before);
+    this.growTree((tree) => placePage(tree, pageId, into, before));
+  }
+
+  addFolder(id: string, title: string, before: string | null): void {
+    checkId("folder", id);
+    if (this.pages.has(id)) throw new Refused(`${id} is a page; a folder needs an id no page has`, `tabula folder add ${id}-folder --title "${title}"`);
+    this.growTree((tree) => addFolder(tree, id, title, before));
+  }
+
+  renameFolder(id: string, title: string): void {
+    this.growTree((tree) => renameFolder(tree, id, title));
+  }
+
+  /** Take a folder off the rail; its pages stay where it stood. */
+  removeFolder(id: string): void {
+    this.growTree((tree) => removeFolder(tree, id));
+  }
+
+  moveFolder(id: string, before: string | null): void {
+    this.growTree((tree) => placeFolder(tree, id, before));
   }
 
   /** Give the listed pages the order they are listed in, in the places they already hold among the board's pages. */
@@ -138,8 +169,7 @@ export class BoardStore {
     const order = [...this.board.pages];
     places.forEach((place, i) => (order[place] = wanted[i]!));
     if (order.join("\0") === this.board.pages.join("\0")) return;
-    this.board.pages = order;
-    this.writeBoard();
+    this.growTree((tree) => reorder(tree, order));
   }
 
   pageDir(page: string): string {
@@ -228,16 +258,17 @@ export class BoardStore {
     writeAtomic(join(this.cardDir(page, id), "card.json"), `${JSON.stringify(file, null, 2)}\n`);
   }
 
-  addPage(pageId: string, title: string): Page {
+  addPage(pageId: string, title: string, folder: string | null = null): Page {
     checkId("page", pageId);
     if (this.pages.has(pageId)) throw new Refused(`page ${pageId} exists`, `tabula page set ${pageId} --title "<title>"`);
+    if (this.board.folders?.[pageId]) throw new Refused(`${pageId} is a folder; a page needs an id no folder has`, `tabula page add ${pageId}-page --title "${title}"`);
+    if (folder !== null && !this.board.folders?.[folder]) throw new Refused(`no folder ${folder}; folders are ${Object.keys(this.board.folders ?? {}).join(", ") || "none yet"}`, `tabula folder add ${folder} --title "<title>"`);
     const page: Page = { id: pageId, ...parseRecord(pageFile, { title, variables: {} }, `page ${pageId}`, "give the page a title") };
     mkdirSync(join(this.pageDir(pageId), "cards"), { recursive: true });
     this.writePage(page);
     this.pages.set(pageId, page);
     this.cards.set(pageId, new Map());
-    this.board.pages.push(pageId);
-    this.writeBoard();
+    this.growTree((tree) => placePage(tree, pageId, folder, null));
     return page;
   }
 

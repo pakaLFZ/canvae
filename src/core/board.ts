@@ -33,6 +33,10 @@ export const boardFile = z
   .object({
     title: z.string().min(1),
     pages: z.array(id),
+    /** The rail's top level in order, loose pages and folders (src/core/folders.ts); written only while the board has a folder, and `pages` is then this order with each folder's pages in its place. */
+    rail: z.array(id).optional(),
+    /** Folders of pages by id, each with its title and its pages in order. */
+    folders: z.record(id, z.object({ title: z.string().min(1), pages: z.array(id) }).strict()).optional(),
     python: z.string().min(1).optional(),
     /** The board's address, `/<token>/`: 8 hex digits made once, kept when the board moves between projects. */
     token: z.string().regex(TOKEN).optional(),

@@ -4,19 +4,21 @@
  * renamed by a double-click, added at the foot. It lists pages only. While it is shut, the pages stand under the panel
  * button as round glass buttons holding their numbers, each widening into a pill with its page's name under the pointer.
  */
-import { Check, House, Copy, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { Check, ChevronRight, House, Copy, FolderPlus, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
+import { closestCenter, DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useSensor, useSensors, type DragMoveEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
-import { addPage, board, copyText, deletePage, movePage, READ_ONLY, renameBoard, renamePage, say, TOKEN, copyPageReference, viewOnly } from "./model";
+import { addFolder, addPage, board, copyText, deleteFolder, deletePage, moveFolder, movePage, READ_ONLY, renameBoard, renameFolder, renamePage, say, TOKEN, copyPageReference, viewOnly, type Folder } from "./model";
 
 const SLIDE = { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 
 const OPEN_KEY = "tabula.rail";
 const WIDTH_KEY = "tabula.rail.width";
+const SHUT_KEY = `tabula.rail.shut.${TOKEN}`;
 const MIN_W = 180;
 const MAX_W = 420;
 
@@ -88,18 +90,131 @@ function BoardTitle({ title }: { title: string | undefined }) {
   );
 }
 
-function PageRow({ editor, id, title, current, renaming, setRenaming }: { editor: Editor; id: string; title: string; current: boolean; renaming: boolean; setRenaming: (on: boolean) => void }) {
+/** One row of the rail as the drag sees it: a folder, or a page on the top level (folder null) or in a folder. */
+interface Row {
+  id: string;
+  kind: "page" | "folder";
+  folder: string | null;
+}
+
+interface Tree {
+  rail: string[];
+  folders: Record<string, Folder>;
+}
+
+/** How far right a page row stands in its folder, and how far a drag must go sideways to put a page in or take it out. */
+const INDENT = 20;
+
+function rowsOf(tree: Tree, open: (folder: string) => boolean): Row[] {
+  const rows: Row[] = [];
+  for (const item of tree.rail) {
+    const folder = tree.folders[item];
+    if (!folder) {
+      rows.push({ id: item, kind: "page", folder: null });
+      continue;
+    }
+    rows.push({ id: item, kind: "folder", folder: null });
+    if (open(item)) for (const page of folder.pages) rows.push({ id: page, kind: "page", folder: item });
+  }
+  return rows;
+}
+
+/**
+ * Where a dragged row would land: the rows in their new order and the folder the dragged page would join. A page goes into the folder of the row above it when it is dragged right, or when the row below it is in that folder; it leaves a folder when dragged left, unless the row below holds it in, after dnd-kit's sortable tree (https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree).
+ */
+function project(rows: Row[], active: string, over: string | null, offsetX: number): { rows: Row[]; folder: string | null } {
+  const from = rows.findIndex((r) => r.id === active);
+  const to = over === null ? from : rows.findIndex((r) => r.id === over);
+  if (from < 0 || to < 0) return { rows, folder: null };
+  const moved = arrayMove(rows, from, to);
+  const row = rows[from]!;
+  if (row.kind === "folder") return { rows: moved, folder: null };
+  const above = moved[to - 1];
+  const below = moved[to + 1];
+  const deepest = above && (above.kind === "folder" || above.folder !== null) ? 1 : 0;
+  const shallowest = below && below.kind === "page" && below.folder !== null ? 1 : 0;
+  const depth = Math.min(deepest, Math.max(shallowest, (row.folder ? 1 : 0) + Math.round(offsetX / INDENT)));
+  return { rows: moved, folder: depth === 0 || !above ? null : above.kind === "folder" ? above.id : above.folder };
+}
+
+/** The tree the rows make once the dragged row has landed; a folder whose pages are not among the rows keeps them. */
+function rebuild(tree: Tree, rows: Row[], active: string, folder: string | null, shown: (folder: string) => boolean): Tree {
+  const folders: Record<string, Folder> = {};
+  for (const [id, f] of Object.entries(tree.folders)) folders[id] = { title: f.title, pages: shown(id) ? [] : f.pages.filter((p) => p !== active) };
+  const top: string[] = [];
+  for (const row of rows) {
+    if (row.kind === "folder") {
+      top.push(row.id);
+      continue;
+    }
+    const parent = row.id === active ? folder : row.folder;
+    if (parent === null) top.push(row.id);
+    else folders[parent]!.pages.push(row.id);
+  }
+  return { rail: top, folders };
+}
+
+function nextIn(list: string[], id: string): string | null {
+  return list[list.indexOf(id) + 1] ?? null;
+}
+
+/** A row's hover tools: rename, then whatever else it offers, then delete with a confirmation in place. */
+function RowTools({ title, noun, locked, onRename, onDelete, children }: { title: string; noun: string; locked: boolean; onRename: () => void; onDelete: () => void; children?: React.ReactNode }) {
   const [confirming, setConfirming] = useState(false);
-  const locked = useValue(viewOnly);
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: READ_ONLY || locked || renaming, transition: SLIDE });
-  const place = { transform: transform ? CSS.Translate.toString({ ...transform, x: 0 }) : undefined, transition };
-  if (renaming) return <NameField value={title} label="Page title" className="rail-input" onSave={(name) => renamePage(id, name)} onDone={() => setRenaming(false)} />;
-  const remove = () => {
-    setConfirming(false);
-    void deletePage(id);
-  };
+  if (READ_ONLY) return <>{children}</>;
+  if (confirming)
+    return (
+      <span className="confirm" role="group" aria-label={`Delete the ${noun} ${title}?`}>
+        <button className="icon-button small" aria-label={`Keep the ${noun}`} onClick={() => setConfirming(false)}>
+          <X size={14} strokeWidth={1.75} />
+        </button>
+        <button
+          className="icon-button small danger-solid"
+          aria-label={`Delete the ${noun}`}
+          onClick={() => {
+            setConfirming(false);
+            onDelete();
+          }}
+          autoFocus
+        >
+          <Check size={14} strokeWidth={1.75} />
+        </button>
+      </span>
+    );
   return (
-    <div ref={setNodeRef} style={place} className={isDragging ? "rail-row-wrap lifted" : "rail-row-wrap"} {...attributes} {...listeners} tabIndex={-1}>
+    <>
+      {locked ? null : (
+        <button className="icon-button small rail-row-edit" aria-label={`Rename ${noun} ${title}`} onClick={onRename}>
+          <Pencil size={13} strokeWidth={1.75} />
+        </button>
+      )}
+      {children}
+      {locked ? null : (
+        <button className="icon-button small rail-row-delete" aria-label={`Delete ${noun} ${title}`} onClick={() => setConfirming(true)}>
+          <Trash2 size={13} strokeWidth={1.75} />
+        </button>
+      )}
+    </>
+  );
+}
+
+/** A sortable row: it slides aside while another row is dragged past, and stands as the landing place, indented as it will land, while it is itself dragged. */
+function SortableRow({ id, depth, landing, target, disabled, children }: { id: string; depth: number; landing: boolean; target: boolean; disabled: boolean; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id, disabled, transition: SLIDE });
+  const style = { transform: transform ? CSS.Translate.toString({ ...transform, x: 0 }) : undefined, transition, "--depth": depth } as React.CSSProperties;
+  const classes = ["rail-row-wrap"];
+  if (landing) classes.push("landing");
+  if (target) classes.push("drop-target");
+  return (
+    <div ref={setNodeRef} style={style} className={classes.join(" ")} {...attributes} {...listeners} tabIndex={-1}>
+      {children}
+    </div>
+  );
+}
+
+function PageRow({ editor, id, title, current, locked, setRenaming }: { editor: Editor; id: string; title: string; current: boolean; locked: boolean; setRenaming: (on: boolean) => void }) {
+  return (
+    <>
       <button
         className="rail-row"
         aria-current={current ? "page" : undefined}
@@ -110,62 +225,75 @@ function PageRow({ editor, id, title, current, renaming, setRenaming }: { editor
       >
         <span className="rail-row-title">{title}</span>
       </button>
-      {READ_ONLY ? null : confirming ? (
-        <span className="confirm" role="group" aria-label={`Delete the page ${title}?`}>
-          <button className="icon-button small" aria-label="Keep the page" onClick={() => setConfirming(false)}>
-            <X size={14} strokeWidth={1.75} />
-          </button>
-          <button className="icon-button small danger-solid" aria-label="Delete the page" onClick={remove} autoFocus>
-            <Check size={14} strokeWidth={1.75} />
-          </button>
-        </span>
-      ) : (
-        <>
-          {locked ? null : (
-            <button className="icon-button small rail-row-edit" aria-label={`Rename page ${title}`} onClick={() => setRenaming(true)}>
-              <Pencil size={13} strokeWidth={1.75} />
-            </button>
-          )}
-          <button
-            className="icon-button small rail-row-copy"
-            aria-label="Copy page reference"
-            data-tip="Copy page reference"
-            onClick={() => {
-              copyPageReference(id);
-            }}
-          >
-            <Copy size={13} strokeWidth={1.75} />
-          </button>
-          {locked ? null : <button className="icon-button small rail-row-delete" aria-label={`Delete page ${title}`} onClick={() => setConfirming(true)}>
-            <Trash2 size={13} strokeWidth={1.75} />
-          </button>}
-        </>
-      )}
-    </div>
+      <RowTools title={title} noun="page" locked={locked} onRename={() => setRenaming(true)} onDelete={() => void deletePage(id)}>
+        <button className="icon-button small rail-row-copy" aria-label="Copy page reference" data-tip="Copy page reference" onClick={() => copyPageReference(id)}>
+          <Copy size={13} strokeWidth={1.75} />
+        </button>
+      </RowTools>
+    </>
   );
 }
 
-/** The pages while the rail is shut: a round button per page, numbered in page order, that slides in after the one above it and widens into its page's name on hover. */
-function PageDock({ editor, pages, current }: { editor: Editor; pages: { id: string; title: string }[]; current: string }) {
-  const buttons = [];
-  for (const [index, page] of pages.entries()) {
-    buttons.push(
+function FolderRow({ id, title, open, holdsCurrent, locked, toggle, setRenaming }: { id: string; title: string; open: boolean; holdsCurrent: boolean; locked: boolean; toggle: () => void; setRenaming: (on: boolean) => void }) {
+  return (
+    <>
+      <button
+        className={holdsCurrent ? "rail-row rail-folder holds-current" : "rail-row rail-folder"}
+        aria-expanded={open}
+        aria-label={`Folder ${title}`}
+        onClick={toggle}
+        onDoubleClick={() => {
+          if (!READ_ONLY && !locked) setRenaming(true);
+        }}
+      >
+        <ChevronRight className="rail-chevron" size={14} strokeWidth={1.75} />
+        <span className="rail-row-title">{title}</span>
+      </button>
+      <RowTools title={title} noun="folder" locked={locked} onRename={() => setRenaming(true)} onDelete={() => void deleteFolder(id)} />
+    </>
+  );
+}
+
+/** The pages while the rail is shut: a round button per page, numbered in page order, that slides in after the one above it and widens into its page's name on hover; a folder's pages stand together, set apart from the rest by a little space. */
+function PageDock({ editor, tree, pages, current }: { editor: Editor; tree: Tree; pages: { id: string; title: string }[]; current: string }) {
+  let index = 0;
+  const button = (id: string) => {
+    const page = pages.find((p) => p.id === id);
+    if (!page) return null;
+    const number = ++index;
+    return (
       <button
         key={page.id}
         className="dock-page"
-        style={{ animationDelay: `${index * 30}ms` }}
+        style={{ animationDelay: `${(number - 1) * 30}ms` }}
         aria-label={page.title}
         aria-current={page.id === current ? "page" : undefined}
         onClick={() => editor.setCurrentPage(`page:${page.id}` as never)}
       >
-        <span className="dock-number">{index + 1}</span>
+        <span className="dock-number">{number}</span>
         <span className="dock-title">{page.title}</span>
-      </button>,
+      </button>
+    );
+  };
+  const items = [];
+  for (const item of tree.rail) {
+    const folder = tree.folders[item];
+    if (!folder) {
+      items.push(button(item));
+      continue;
+    }
+    if (!folder.pages.length) continue;
+    const buttons = [];
+    for (const page of folder.pages) buttons.push(button(page));
+    items.push(
+      <div key={item} className="dock-folder" role="group" aria-label={folder.title}>
+        {buttons}
+      </div>,
     );
   }
   return (
     <nav className="page-dock" aria-label="Pages">
-      {buttons}
+      {items}
     </nav>
   );
 }
@@ -173,35 +301,80 @@ function PageDock({ editor, pages, current }: { editor: Editor; pages: { id: str
 export function Rail({ editor }: { editor: Editor }) {
   const [open, setOpen] = useState(() => stored(OPEN_KEY) !== "shut");
   const [width, setWidth] = useState(() => Math.min(MAX_W, Math.max(MIN_W, Number(stored(WIDTH_KEY)) || 232)));
-  const [adding, setAdding] = useState(false);
-  const [renamingPage, setRenamingPage] = useState<string | null>(null);
+  const [adding, setAdding] = useState<"page" | "folder" | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [title, setTitle] = useState("");
+  const [shut, setShut] = useState<Set<string>>(() => new Set(JSON.parse(stored(SHUT_KEY) ?? "[]") as string[]));
   const loaded = useValue(board);
   const currentPage = useValue("page", () => editor.getCurrentPageId().slice("page:".length), [editor]);
   const locked = useValue(viewOnly);
-  const dragging = useRef(false);
-  const [order, setOrder] = useState<string[] | null>(null);
+  const resizing = useRef(false);
+  const [preview, setPreview] = useState<Tree | null>(null);
+  const [drag, setDrag] = useState<{ id: string; kind: Row["kind"]; over: string | null; offsetX: number } | null>(null);
+  const opening = useRef<{ folder: string; timer: number } | null>(null);
   const pointer = useSensor(PointerSensor, { activationConstraint: { distance: 4 } });
   const sensors = useSensors(...(READ_ONLY ? [] : [pointer]));
-  useEffect(() => setOrder(null), [loaded]);
+  useEffect(() => {
+    if (!drag) setPreview(null);
+  }, [loaded]);
   useEffect(() => {
     if (READ_ONLY || locked) return;
     const onKey = (event: KeyboardEvent) => {
       const active = document.activeElement;
       if (event.key !== "F2" || editor.getEditingShapeId() || (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || (active as HTMLElement).isContentEditable))) return;
       event.preventDefault();
-      setRenamingPage(currentPage);
+      setRenaming(currentPage);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [editor, currentPage, locked]);
   const pages = loaded?.pages ?? [];
-  const ids = order ?? pages.map((p) => p.id);
-  const drop = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    const moved = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
-    setOrder(moved);
-    void movePage(String(active.id), moved[moved.indexOf(String(active.id)) + 1] ?? null);
+  const tree: Tree = preview ?? { rail: loaded?.rail ?? pages.map((p) => p.id), folders: loaded?.folders ?? {} };
+  const shown = (folder: string) => !shut.has(folder) && drag?.kind !== "folder";
+  const rows = rowsOf(tree, shown);
+  const landing = drag ? project(rows, drag.id, drag.over, drag.offsetX) : null;
+  const setFolderShut = (folder: string, on: boolean) => {
+    const next = new Set(shut);
+    if (on) next.add(folder);
+    else next.delete(folder);
+    store(SHUT_KEY, JSON.stringify([...next]));
+    setShut(next);
+  };
+  const stopOpening = () => {
+    if (opening.current) window.clearTimeout(opening.current.timer);
+    opening.current = null;
+  };
+  const dragOver = (over: string | null) => {
+    if (opening.current?.folder === over) return;
+    stopOpening();
+    if (!over || drag?.kind !== "page" || !tree.folders[over] || !shut.has(over)) return;
+    opening.current = { folder: over, timer: window.setTimeout(() => setFolderShut(over, false), 600) };
+  };
+  const begin = ({ active }: DragStartEvent) => {
+    const id = String(active.id);
+    setPreview(tree);
+    setDrag({ id, kind: tree.folders[id] ? "folder" : "page", over: id, offsetX: 0 });
+  };
+  const moving = ({ over, delta }: DragMoveEvent) => {
+    const overId = over ? String(over.id) : null;
+    dragOver(overId);
+    setDrag((now) => (now && (now.over !== overId || now.offsetX !== delta.x) ? { ...now, over: overId, offsetX: delta.x } : now));
+  };
+  const cancel = () => {
+    stopOpening();
+    setDrag(null);
+    setPreview(null);
+  };
+  const drop = () => {
+    stopOpening();
+    if (!drag || !landing) return cancel();
+    const after = rebuild(tree, landing.rows, drag.id, landing.folder, shown);
+    setDrag(null);
+    if (JSON.stringify(after) === JSON.stringify(tree)) return setPreview(null);
+    setPreview(after);
+    if (landing.folder) setFolderShut(landing.folder, false);
+    const sent = drag.kind === "folder" ? moveFolder(drag.id, nextIn(after.rail, drag.id)) : movePage(drag.id, landing.folder, nextIn(landing.folder ? after.folders[landing.folder]!.pages : after.rail, drag.id));
+    sent.catch(() => setPreview(null));
   };
   useEffect(() => {
     document.documentElement.style.setProperty("--rail-w", `${open ? width : 0}px`);
@@ -211,19 +384,66 @@ export function Rail({ editor }: { editor: Editor }) {
     setOpen(!open);
   };
   const add = () => {
-    setAdding(false);
+    const kind = adding;
+    setAdding(null);
     const name = title.trim();
     setTitle("");
     if (!name || !loaded) return;
     const taken: string[] = [];
     for (const page of loaded.pages) taken.push(page.id);
-    void addPage(slug(name, taken), name);
+    for (const folder of Object.keys(loaded.folders ?? {})) taken.push(folder);
+    if (kind === "folder") void addFolder(slug(name, taken), name);
+    else void addPage(slug(name, taken), name);
   };
   const resize = (event: React.PointerEvent) => {
-    dragging.current = true;
+    resizing.current = true;
     (event.target as HTMLElement).setPointerCapture(event.pointerId);
     document.documentElement.dataset.resizing = "";
   };
+  const rowFor = (row: Row) => {
+    const folder = row.kind === "folder" ? tree.folders[row.id] : undefined;
+    const name = folder ? folder.title : (pages.find((p) => p.id === row.id)?.title ?? row.id);
+    const isLanding = drag?.id === row.id;
+    const depth = isLanding ? (landing?.folder ? 1 : 0) : row.folder ? 1 : 0;
+    const target = drag?.kind === "page" && landing?.folder === row.id;
+    const editing = renaming === row.id;
+    return (
+      <SortableRow key={row.id} id={row.id} depth={depth} landing={isLanding} target={target} disabled={READ_ONLY || locked || editing}>
+        {editing ? (
+          <NameField value={name} label={folder ? "Folder title" : "Page title"} className="rail-input" onSave={(next) => (folder ? renameFolder(row.id, next) : renamePage(row.id, next))} onDone={() => setRenaming(null)} />
+        ) : folder ? (
+          <FolderRow id={row.id} title={name} open={!shut.has(row.id)} holdsCurrent={shut.has(row.id) && folder.pages.includes(currentPage)} locked={locked} toggle={() => setFolderShut(row.id, !shut.has(row.id))} setRenaming={(on) => setRenaming(on ? row.id : null)} />
+        ) : (
+          <PageRow editor={editor} id={row.id} title={name} current={row.id === currentPage} locked={locked} setRenaming={(on) => setRenaming(on ? row.id : null)} />
+        )}
+      </SortableRow>
+    );
+  };
+  const lifted = drag ? (drag.kind === "folder" ? tree.folders[drag.id]?.title : pages.find((p) => p.id === drag.id)?.title) : undefined;
+  const newRow = (kind: "page" | "folder") =>
+    adding === kind ? (
+      <input
+        key={kind}
+        className="rail-input"
+        autoFocus
+        placeholder={kind === "folder" ? "Folder title" : "Page title"}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") add();
+          if (e.key === "Escape") {
+            setTitle("");
+            setAdding(null);
+          }
+        }}
+      />
+    ) : (
+      <button key={kind} className="rail-row quiet" onClick={() => setAdding(kind)}>
+        {kind === "folder" ? <FolderPlus size={14} strokeWidth={1.75} /> : <Plus size={14} strokeWidth={1.75} />}
+        <span className="rail-row-title">{kind === "folder" ? "New folder" : "New page"}</span>
+      </button>
+    );
   return (
     <>
       <button className={open ? "rail-toggle" : "rail-toggle shut"} aria-label={open ? "Hide pages" : "Show pages"} aria-expanded={open} onClick={toggle}>
@@ -247,39 +467,25 @@ export function Rail({ editor }: { editor: Editor }) {
         </header>
         <BoardTitle title={loaded?.title} />
         <div className="rail-section">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
-            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-              {ids.map((pid) => {
-                const p = pages.find((candidate) => candidate.id === pid);
-                return p ? <PageRow key={p.id} editor={editor} id={p.id} title={p.title} current={p.id === currentPage} renaming={renamingPage === p.id} setRenaming={(on) => setRenamingPage(on ? p.id : null)} /> : null;
-              })}
+          <DndContext sensors={sensors} collisionDetection={closestCenter} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} onDragStart={begin} onDragMove={moving} onDragEnd={drop} onDragCancel={cancel}>
+            <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+              {rows.map(rowFor)}
             </SortableContext>
+            {createPortal(<DragOverlay dropAnimation={{ duration: 200, easing: SLIDE.easing }}>
+              {lifted !== undefined ? (
+                <div className="rail-row-wrap lifted">
+                  <span className={drag?.kind === "folder" ? "rail-row rail-folder" : "rail-row"}>
+                    {drag?.kind === "folder" ? <ChevronRight className="rail-chevron" size={14} strokeWidth={1.75} /> : null}
+                    <span className="rail-row-title">{lifted}</span>
+                  </span>
+                </div>
+              ) : null}
+            </DragOverlay>, document.body)}
           </DndContext>
-          {READ_ONLY || locked ? null : adding ? (
-            <input
-              className="rail-input"
-              autoFocus
-              placeholder="Page title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={add}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") add();
-                if (e.key === "Escape") {
-                  setTitle("");
-                  setAdding(false);
-                }
-              }}
-            />
-          ) : (
-            <button className="rail-row quiet" onClick={() => setAdding(true)}>
-              <Plus size={14} strokeWidth={1.75} />
-              <span className="rail-row-title">New page</span>
-            </button>
-          )}
+          {READ_ONLY || locked ? null : [newRow("page"), newRow("folder")]}
         </div>
       </aside>
-      {open ? null : <PageDock editor={editor} pages={pages} current={currentPage} />}
+      {open ? null : <PageDock editor={editor} tree={tree} pages={pages} current={currentPage} />}
       {open ? (
         <div
           className="rail-resizer"
@@ -289,10 +495,10 @@ export function Rail({ editor }: { editor: Editor }) {
           aria-label="Resize the pages panel"
           onPointerDown={resize}
           onPointerMove={(event) => {
-            if (dragging.current) setWidth(Math.min(MAX_W, Math.max(MIN_W, event.clientX - 12)));
+            if (resizing.current) setWidth(Math.min(MAX_W, Math.max(MIN_W, event.clientX - 12)));
           }}
           onPointerUp={() => {
-            dragging.current = false;
+            resizing.current = false;
             delete document.documentElement.dataset.resizing;
             store(WIDTH_KEY, String(width));
           }}

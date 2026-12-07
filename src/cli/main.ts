@@ -38,10 +38,17 @@ const HELP = `tabula: a canvas of live cards driven by page variables
   tabula board set --figure-numbers | --no-figure-numbers   captions of figure cards read "Fig. 1. <title>", in page order
   tabula show                                  the board as JSON: pages, variables, cards and their state
 
-  tabula page add <id> --title <title>
+  tabula page add <id> --title <title> [--into <folder>]
   tabula page set <id> --title <title>
   tabula page rm <id>                          take the page off the board (its folder goes to .tabula/trash/)
-  tabula page move <id> --before <id> | --last put a page before another one, or last (a plan's page order also sets it)
+  tabula page move <id> --before <id> | --last put a page before another page or a folder, or last (a plan's page order also sets it);
+                                               before a page in a folder puts it in that folder
+  tabula page move <id> --into <folder> [--before <page>]   into a folder of the rail, before one of its pages or last
+  tabula page move <id> --out [--before <id>]  out of its folder, onto the rail's top level, before a page or folder or last
+  tabula folder add <id> --title <title> [--before <page or folder>]   a folder of pages in the rail (one level: no folder in a folder)
+  tabula folder set <id> --title <title>
+  tabula folder move <id> --before <page or folder> | --last
+  tabula folder rm <id>                        take the folder off the rail; its pages stay where it stood
   tabula var add <name> --number MIN,MAX[,STEP] --value V [--page P] [--x X --y Y --w W --h H | --no-control]
   tabula var add <name> --choice A,B,C --value V [--page P] [...]
                                                a variable and its control (slider or select) as a card on the canvas;
@@ -810,12 +817,24 @@ async function main(argv: string[]): Promise<void> {
     const id = need(rest[0], "the page id", `tabula page ${sub ?? "add"} <id> --title <title>`);
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${id}`));
     if (sub === "move") {
-      if (!values.before && !values.last) throw new Refused("say where: --before <page> or --last", `tabula page move ${id} --before <page>`);
-      return print(await call(board, "POST", `/api/pages/${id}/move`, { before: values.last ? null : values.before }));
+      if (!values.before && !values.last && !values.into && !values.out) throw new Refused("say where: --before <page or folder>, --last, --into <folder> or --out", `tabula page move ${id} --before <page>`);
+      const folder = values.into ? { folder: values.into } : values.out ? { folder: null } : {};
+      return print(await call(board, "POST", `/api/pages/${id}/move`, { before: values.last ? null : (values.before ?? null), ...folder }));
     }
     const title = need(values.title, "--title", `tabula page ${sub} ${id} --title <title>`);
-    if (sub === "add") return print(await call(board, "POST", "/api/pages", { id, title }));
+    if (sub === "add") return print(await call(board, "POST", "/api/pages", { id, title, ...(values.into ? { folder: values.into } : {}) }));
     if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${id}`, { title }));
+  }
+  if (verb === "folder") {
+    const id = need(rest[0], "the folder id", `tabula folder ${sub ?? "add"} <id> --title <title>`);
+    if (sub === "rm") return print(await call(board, "DELETE", `/api/folders/${id}`));
+    if (sub === "move") {
+      if (!values.before && !values.last) throw new Refused("say where: --before <page or folder> or --last", `tabula folder move ${id} --before <page or folder>`);
+      return print(await call(board, "POST", `/api/folders/${id}/move`, { before: values.last ? null : values.before }));
+    }
+    const title = need(values.title, "--title", `tabula folder ${sub} ${id} --title <title>`);
+    if (sub === "add") return print(await call(board, "POST", "/api/folders", { id, title, before: values.before ?? null }));
+    if (sub === "set") return print(await call(board, "PATCH", `/api/folders/${id}`, { title }));
   }
   if (verb === "var") {
     const name = need(rest[0], "the variable name", `tabula var ${sub ?? "add"} <name> ...`);

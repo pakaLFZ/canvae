@@ -162,7 +162,8 @@ export class BoardApp {
       const state = this.threadState(id);
       pages.push({ ...page, ...(state ? { threads: state.threads, layout: { origin: state.origin, threads: state.layout.threads } } : {}), cards });
     }
-    return { title: this.store.board.title, token: this.token, root: this.store.root, look: this.store.board.look ?? "cards", figureNumbers: this.store.board.figureNumbers ?? false, grid: this.store.board.grid ?? null, pages };
+    const tree = this.store.tree();
+    return { title: this.store.board.title, token: this.token, root: this.store.root, look: this.store.board.look ?? "cards", figureNumbers: this.store.board.figureNumbers ?? false, grid: this.store.board.grid ?? null, rail: tree.rail, folders: tree.folders, pages };
   }
 
   emit(event: Record<string, unknown>): void {
@@ -931,7 +932,7 @@ export class BoardApp {
   /** Apply a whole board plan in one call: pages, their variables, cards (made or changed), stacks, arrows and groups. With `prune`, cards a listed page holds but the plan does not go to the trash, and groups it does not list are dissolved. */
   private apply(plan: Body): Record<string, unknown> {
     const pages = Array.isArray(plan.pages) ? (plan.pages as Body[]) : null;
-    if (!pages) throw new Refused("a plan is {\"pages\": [{\"id\", \"title\", \"variables\", \"stacks\", \"cards\": [...], \"arrows\": [...], \"groups\": [...], \"threads\": [...]}]}", "tabula apply --help");
+    if (!pages) throw new Refused("a plan is {\"pages\": [{\"id\", \"title\", \"variables\", \"stacks\", \"cards\": [...], \"arrows\": [...], \"groups\": [...], \"threads\": [...]}], \"folders\": [{\"id\", \"title\", \"pages\": [...]}]}", "tabula apply --help");
     const made: string[] = [];
     const changed: string[] = [];
     const removed: string[] = [];
@@ -943,6 +944,14 @@ export class BoardApp {
     }
     this.precheck(pages, plan.prune === true);
     this.store.orderPages(planned);
+    for (const raw of Array.isArray(plan.folders) ? (plan.folders as Body[]) : []) {
+      const folderId = text(raw.id, "folder id", "a folder in a plan is {id, title, pages: [page ids]}");
+      const title = typeof raw.title === "string" ? raw.title : folderId;
+      const existing = this.store.tree().folders[folderId];
+      if (!existing) this.store.addFolder(folderId, title, null);
+      else if (existing.title !== title) this.store.renameFolder(folderId, title);
+      for (const pageId of Array.isArray(raw.pages) ? raw.pages.map(String) : []) this.store.movePage(pageId, null, folderId);
+    }
     for (const page of pages) {
       const pageId = page.id as string;
       if (typeof page.title === "string" && page.title !== this.store.page(pageId).title) this.store.setPageTitle(pageId, page.title);
@@ -1110,7 +1119,18 @@ export class BoardApp {
     const numbered: { id: string; cards: Card[] }[] = [];
     for (const pageId of this.store.board.pages) numbered.push({ id: pageId, cards: this.store.cardsOf(pageId) });
     const numbers = groupNumbers(numbered);
-    for (const pageId of this.store.board.pages) {
+    const tree = this.store.tree();
+    const steps: string[] = [];
+    for (const item of tree.rail) {
+      steps.push(item);
+      for (const pageId of tree.folders[item]?.pages ?? []) steps.push(pageId);
+    }
+    for (const pageId of steps) {
+      const folder = tree.folders[pageId];
+      if (folder) {
+        lines.push(`folder ${pageId} "${folder.title}"  ${folder.pages.length ? `pages ${folder.pages.join(", ")}` : "empty"}`);
+        continue;
+      }
       const page = this.store.page(pageId);
       const variables = Object.entries(page.variables).map(([name, v]) => `${name}=${v.value}`);
       lines.push(`page ${pageId} "${page.title}"${variables.length ? `  variables ${variables.join(" ")}` : ""}`);
@@ -1175,7 +1195,7 @@ export class BoardApp {
     this.routes.on("POST", "/api/pages/([^/]+)/space", ([page], body) => this.space(page!, body));
     this.routes.on("POST", "/api/migrate-grid", () => this.migrateGrid());
     this.routes.on("POST", "/api/pages", (_p, body) => {
-      const page = this.store.addPage(text(body.id, "id", "tabula page add <id> --title <title>"), text(body.title, "title", "tabula page add <id> --title <title>"));
+      const page = this.store.addPage(text(body.id, "id", "tabula page add <id> --title <title>"), text(body.title, "title", "tabula page add <id> --title <title>"), typeof body.folder === "string" ? body.folder : null);
       this.emit({ type: "board" });
       return page;
     });
@@ -1185,9 +1205,30 @@ export class BoardApp {
       return updated;
     });
     this.routes.on("POST", "/api/pages/([^/]+)/move", ([page], body) => {
-      this.store.movePage(page!, typeof body.before === "string" ? body.before : null);
+      this.store.movePage(page!, typeof body.before === "string" ? body.before : null, "folder" in body ? (typeof body.folder === "string" ? body.folder : null) : undefined);
       this.emit({ type: "board" });
-      return { pages: this.store.board.pages };
+      return { pages: this.store.board.pages, ...this.store.tree() };
+    });
+    this.routes.on("POST", "/api/folders", (_p, body) => {
+      const id = text(body.id, "id", "tabula folder add <id> --title <title>");
+      this.store.addFolder(id, text(body.title, "title", `tabula folder add ${id} --title <title>`), typeof body.before === "string" ? body.before : null);
+      this.emit({ type: "board" });
+      return this.store.tree();
+    });
+    this.routes.on("PATCH", "/api/folders/([^/]+)", ([folder], body) => {
+      this.store.renameFolder(folder!, text(body.title, "title", `tabula folder set ${folder} --title <title>`));
+      this.emit({ type: "board" });
+      return this.store.tree();
+    });
+    this.routes.on("POST", "/api/folders/([^/]+)/move", ([folder], body) => {
+      this.store.moveFolder(folder!, typeof body.before === "string" ? body.before : null);
+      this.emit({ type: "board" });
+      return this.store.tree();
+    });
+    this.routes.on("DELETE", "/api/folders/([^/]+)", ([folder]) => {
+      this.store.removeFolder(folder!);
+      this.emit({ type: "board" });
+      return this.store.tree();
     });
     this.routes.on("GET", "/api/trace", () => {
       const cards: Record<string, unknown>[] = [];
