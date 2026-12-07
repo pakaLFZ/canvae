@@ -261,8 +261,8 @@ function FolderRow({ id, title, open, holdsCurrent, locked, toggle, setRenaming 
   );
 }
 
-/** The pages while the rail is shut: a round button per page, numbered in page order, that slides in after the one above it and widens into its page's name on hover; a folder's pages stand together, set apart from the rest by a little space. */
-function PageDock({ editor, tree, pages, current }: { editor: Editor; tree: Tree; pages: { id: string; title: string }[]; current: string }) {
+/** The pages while the rail is shut: a round button per page, numbered in page order, that slides in after the one above it and widens into its page's name on hover; an open folder's pages stand together, set apart from the rest by a little space, and a shut folder's pages are not shown (the numbers stay the pages' places in reading order). */
+function PageDock({ editor, tree, shut, pages, current }: { editor: Editor; tree: Tree; shut: Set<string>; pages: { id: string; title: string }[]; current: string }) {
   let index = 0;
   const button = (id: string) => {
     const page = pages.find((p) => p.id === id);
@@ -287,6 +287,10 @@ function PageDock({ editor, tree, pages, current }: { editor: Editor; tree: Tree
     const folder = tree.folders[item];
     if (!folder) {
       items.push(button(item));
+      continue;
+    }
+    if (shut.has(item)) {
+      index += folder.pages.length;
       continue;
     }
     if (!folder.pages.length) continue;
@@ -481,7 +485,7 @@ export function Rail({ editor }: { editor: Editor }) {
         </div>
         {READ_ONLY || locked ? null : <footer className="rail-foot">{[newRow("page"), newRow("folder")]}</footer>}
       </aside>
-      {open ? null : <PageDock editor={editor} tree={tree} pages={pages} current={currentPage} />}
+      {open ? null : <PageDock editor={editor} tree={tree} shut={shut} pages={pages} current={currentPage} />}
       {open ? (
         <div
           className="rail-resizer"
