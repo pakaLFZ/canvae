@@ -16,6 +16,8 @@ const RENDERS_AT_ONCE = 2;
 const SETTLE_MS = 500;
 const POSTER_DENSITY = 2;
 const isUrl = (value: string) => /^https?:\/\//.test(value);
+/** What netron shows once a model is drawn: the poster of a model embed waits for it instead of catching netron's loading logo. */
+const NETRON_DRAWN = "#canvas g.node";
 
 export class Posters {
   private pending = new Map<string, Promise<string | null>>();
@@ -30,7 +32,7 @@ export class Posters {
   ) {}
 
   /** What a card's poster shows and where it is kept; null for a card that is not a same-site HTML frame, or one whose cover stands in for it. */
-  private target(card: Card): { url: string; file: string; width: number; height: number } | null {
+  private target(card: Card): { url: string; file: string; width: number; height: number; ready?: string } | null {
     if (card.cover) return null;
     const paper = this.store.board.look === "paper";
     const width = Math.max(1, card.w - (paper ? 0 : 2));
@@ -41,7 +43,7 @@ export class Posters {
       const version = Math.round(statSync(card.embed).mtimeMs);
       const name = basename(card.embed);
       const url = isModel(name) ? `${this.base()}/${netronPage(card.page, card.id, name, version)}` : `${this.base()}/embed/${card.page}/${card.id}/${encodeURIComponent(name)}`;
-      return { url, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
+      return { url, ready: isModel(name) ? NETRON_DRAWN : undefined, file: join(this.store.root, ".tabula", "posters", `${card.page}-${card.id}-${version}-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
     }
     const state = this.runner.state(card);
     if (!state.output || !("html" in state.output) || state.output.cover !== undefined || !state.outputKey) return null;
@@ -73,14 +75,14 @@ export class Posters {
     }, SETTLE_MS);
   }
 
-  private async render(card: Card, target: { url: string; file: string; width: number; height: number }): Promise<string | null> {
+  private async render(card: Card, target: { url: string; file: string; width: number; height: number; ready?: string }): Promise<string | null> {
     await this.slot();
     try {
       mkdirSync(dirname(target.file), { recursive: true });
       const held = this.store.page(card.page).variables;
       const values: Record<string, number | string> = {};
       for (const name of card.bind) if (name in held) values[name] = held[name]!.value;
-      const made = await this.comments.frameShot(target.url, target.width, target.height, target.file, values, POSTER_DENSITY);
+      const made = await this.comments.frameShot(target.url, target.width, target.height, target.file, values, POSTER_DENSITY, target.ready);
       if (made && card.embed) this.dropStale(target.file, `${card.page}-${card.id}-`);
       return made ? target.file : null;
     } finally {

@@ -174,8 +174,8 @@ export class CommentStore {
     }
   }
 
-  /** A PNG of one HTML frame loaded alone at `width` x `height`, with the bound variables posted in as the board does; false when none could be taken. */
-  async frameShot(url: string, width: number, height: number, file: string, values: Record<string, number | string>, density = 1): Promise<boolean> {
+  /** A PNG of one HTML frame loaded alone at `width` x `height`, with the bound variables posted in as the board does, taken once `ready` (a CSS selector) matches when one is given; false when none could be taken. */
+  async frameShot(url: string, width: number, height: number, file: string, values: Record<string, number | string>, density = 1, ready?: string): Promise<boolean> {
     this.browser ??= this.launch();
     const browser = await this.browser;
     if (!browser) return false;
@@ -184,6 +184,7 @@ export class CommentStore {
     try {
       await page.goto(url, { waitUntil: "load" });
       if (Object.keys(values).length) await page.evaluate((held) => window.postMessage({ board: "variables", values: held }, "*"), values);
+      if (ready) await page.waitForSelector(ready, { timeout: 30_000 });
       await page.waitForTimeout(1500);
       await page.screenshot({ path: temporary, omitBackground: true });
       renameSync(temporary, file);
