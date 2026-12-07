@@ -5,7 +5,7 @@
  * button as round glass buttons holding their numbers, each widening into a pill with its page's name under the pointer.
  */
 import { Check, House, Copy, FolderClosed, FolderOpen, FolderPlus, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
-import { closestCenter, DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useSensor, useSensors, type DragMoveEvent, type DragStartEvent } from "@dnd-kit/core";
+import { closestCenter, DndContext, DragOverlay, MeasuringStrategy, pointerWithin, PointerSensor, useSensor, useSensors, type CollisionDetection, type DragMoveEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState } from "react";
@@ -102,9 +102,6 @@ interface Tree {
   folders: Record<string, Folder>;
 }
 
-/** How far right a page row stands in its folder, and how far a drag must go sideways to put a page in or take it out. */
-const INDENT = 20;
-
 function rowsOf(tree: Tree, open: (folder: string) => boolean): Row[] {
   const rows: Row[] = [];
   for (const item of tree.rail) {
@@ -120,23 +117,26 @@ function rowsOf(tree: Tree, open: (folder: string) => boolean): Row[] {
 }
 
 /**
- * Where a dragged row would land: the rows in their new order and the folder the dragged page would join. A page goes into the folder of the row above it when it is dragged right, or when the row below it is in that folder; it leaves a folder when dragged left, unless the row below holds it in, after dnd-kit's sortable tree (https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree).
+ * Where a dragged row would land: the rows in their new order and the folder the dragged page would join. A page held over a folder's title goes into that folder, last (over the top quarter of the title it goes before the folder instead); a page held over another page takes that page's place and joins its folder, or the top level; a folder moves on the top level only. As in a file tree (VS Code's explorer, macOS Finder's list view).
  */
-function project(rows: Row[], active: string, over: string | null, offsetX: number): { rows: Row[]; folder: string | null } {
+function project(rows: Row[], active: string, over: string | null, zone: Zone): { rows: Row[]; folder: string | null; into: boolean } {
   const from = rows.findIndex((r) => r.id === active);
-  const to = over === null ? from : rows.findIndex((r) => r.id === over);
-  if (from < 0 || to < 0) return { rows, folder: null };
-  const moved = arrayMove(rows, from, to);
-  const row = rows[from]!;
-  if (row.kind === "folder") return { rows: moved, folder: null };
-  const above = moved[to - 1];
-  const below = moved[to + 1];
-  const deepest = above && (above.kind === "folder" || above.folder !== null) ? 1 : 0;
-  const shallowest = below && below.kind === "page" && below.folder !== null ? 1 : 0;
-  const depth = Math.min(deepest, Math.max(shallowest, (row.folder ? 1 : 0) + Math.round(offsetX / INDENT)));
-  return { rows: moved, folder: depth === 0 || !above ? null : above.kind === "folder" ? above.id : above.folder };
+  const row = rows[from];
+  const target = rows.find((r) => r.id === over);
+  if (!row || !target || target.id === active) return { rows, folder: row?.folder ?? null, into: false };
+  if (row.kind === "page" && target.kind === "folder") {
+    const rest = rows.filter((r) => r.id !== active);
+    let at = rest.findIndex((r) => r.id === target.id);
+    if (zone === "into") while (rest[at + 1]?.folder === target.id) at += 1;
+    rest.splice(zone === "into" ? at + 1 : at, 0, { ...row, folder: zone === "into" ? target.id : null });
+    return { rows: rest, folder: zone === "into" ? target.id : null, into: zone === "into" };
+  }
+  const to = rows.indexOf(row.kind === "folder" && target.folder ? rows.find((r) => r.id === target.folder)! : target);
+  return { rows: arrayMove(rows, from, to), folder: row.kind === "folder" ? null : target.folder, into: false };
 }
 
+/** Over a folder's title: its top quarter puts a page before the folder, the rest into it. */
+type Zone = "before" | "into";
 /** The tree the rows make once the dragged row has landed; a folder whose pages are not among the rows keeps them. */
 function rebuild(tree: Tree, rows: Row[], active: string, folder: string | null, shown: (folder: string) => boolean): Tree {
   const folders: Record<string, Folder> = {};
@@ -153,6 +153,12 @@ function rebuild(tree: Tree, rows: Row[], active: string, folder: string | null,
   }
   return { rail: top, folders };
 }
+
+/** The row under the pointer, else the nearest one. */
+const underPointer: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  return hits.length ? hits : closestCenter(args);
+};
 
 function nextIn(list: string[], id: string): string | null {
   return list[list.indexOf(id) + 1] ?? null;
@@ -199,12 +205,13 @@ function RowTools({ title, noun, locked, onRename, onDelete, children }: { title
 }
 
 /** A sortable row: it slides aside while another row is dragged past, and stands as the landing place, indented as it will land, while it is itself dragged. */
-function SortableRow({ id, depth, landing, target, disabled, children }: { id: string; depth: number; landing: boolean; target: boolean; disabled: boolean; children: React.ReactNode }) {
+function SortableRow({ id, depth, landing, target, disabled, children }: { id: string; depth: number; landing: boolean; target: Zone | null; disabled: boolean; children: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id, disabled, transition: SLIDE });
   const style = { transform: transform ? CSS.Translate.toString({ ...transform, x: 0 }) : undefined, transition, "--depth": depth } as React.CSSProperties;
   const classes = ["rail-row-wrap"];
   if (landing) classes.push("landing");
-  if (target) classes.push("drop-target");
+  if (target === "into") classes.push("drop-target");
+  if (target === "before") classes.push("drop-before");
   return (
     <div ref={setNodeRef} style={style} className={classes.join(" ")} {...attributes} {...listeners} tabIndex={-1}>
       {children}
@@ -310,8 +317,7 @@ export function Rail({ editor }: { editor: Editor }) {
   const locked = useValue(viewOnly);
   const resizing = useRef(false);
   const [preview, setPreview] = useState<Tree | null>(null);
-  const [drag, setDrag] = useState<{ id: string; kind: Row["kind"]; over: string | null; offsetX: number } | null>(null);
-  const opening = useRef<{ folder: string; timer: number } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; kind: Row["kind"]; over: string | null; zone: Zone } | null>(null);
   const pointer = useSensor(PointerSensor, { activationConstraint: { distance: 4 } });
   const sensors = useSensors(...(READ_ONLY ? [] : [pointer]));
   useEffect(() => {
@@ -332,7 +338,7 @@ export function Rail({ editor }: { editor: Editor }) {
   const tree: Tree = preview ?? { rail: loaded?.rail ?? pages.map((p) => p.id), folders: loaded?.folders ?? {} };
   const shown = (folder: string) => !shut.has(folder) && drag?.kind !== "folder";
   const rows = rowsOf(tree, shown);
-  const landing = drag ? project(rows, drag.id, drag.over, drag.offsetX) : null;
+  const landing = drag ? project(rows, drag.id, drag.over, drag.zone) : null;
   const setFolderShut = (folder: string, on: boolean) => {
     const next = new Set(shut);
     if (on) next.add(folder);
@@ -340,33 +346,22 @@ export function Rail({ editor }: { editor: Editor }) {
     store(SHUT_KEY, JSON.stringify([...next]));
     setShut(next);
   };
-  const stopOpening = () => {
-    if (opening.current) window.clearTimeout(opening.current.timer);
-    opening.current = null;
-  };
-  const dragOver = (over: string | null) => {
-    if (opening.current?.folder === over) return;
-    stopOpening();
-    if (!over || drag?.kind !== "page" || !tree.folders[over] || !shut.has(over)) return;
-    opening.current = { folder: over, timer: window.setTimeout(() => setFolderShut(over, false), 600) };
-  };
   const begin = ({ active }: DragStartEvent) => {
     const id = String(active.id);
     setPreview(tree);
-    setDrag({ id, kind: tree.folders[id] ? "folder" : "page", over: id, offsetX: 0 });
+    setDrag({ id, kind: tree.folders[id] ? "folder" : "page", over: id, zone: "into" });
   };
-  const moving = ({ over, delta }: DragMoveEvent) => {
+  const moving = ({ over, activatorEvent, delta }: DragMoveEvent) => {
     const overId = over ? String(over.id) : null;
-    dragOver(overId);
-    setDrag((now) => (now && (now.over !== overId || now.offsetX !== delta.x) ? { ...now, over: overId, offsetX: delta.x } : now));
+    const pointerY = (activatorEvent as PointerEvent).clientY + delta.y;
+    const zone: Zone = over && pointerY < over.rect.top + over.rect.height / 4 ? "before" : "into";
+    setDrag((now) => (now && (now.over !== overId || now.zone !== zone) ? { ...now, over: overId, zone } : now));
   };
   const cancel = () => {
-    stopOpening();
     setDrag(null);
     setPreview(null);
   };
   const drop = () => {
-    stopOpening();
     if (!drag || !landing) return cancel();
     const after = rebuild(tree, landing.rows, drag.id, landing.folder, shown);
     setDrag(null);
@@ -404,8 +399,9 @@ export function Rail({ editor }: { editor: Editor }) {
     const folder = row.kind === "folder" ? tree.folders[row.id] : undefined;
     const name = folder ? folder.title : (pages.find((p) => p.id === row.id)?.title ?? row.id);
     const isLanding = drag?.id === row.id;
-    const depth = isLanding ? (landing?.folder ? 1 : 0) : row.folder ? 1 : 0;
-    const target = drag?.kind === "page" && landing?.folder === row.id;
+    const depth = isLanding && !landing?.into ? (landing?.folder ? 1 : 0) : row.folder ? 1 : 0;
+    const overTitle = drag?.kind === "page" && drag.over === row.id && row.kind === "folder";
+    const target = overTitle ? drag.zone : null;
     const editing = renaming === row.id;
     return (
       <SortableRow key={row.id} id={row.id} depth={depth} landing={isLanding} target={target} disabled={READ_ONLY || locked || editing}>
@@ -467,8 +463,8 @@ export function Rail({ editor }: { editor: Editor }) {
         </header>
         <BoardTitle title={loaded?.title} />
         <div className="rail-section">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} onDragStart={begin} onDragMove={moving} onDragEnd={drop} onDragCancel={cancel}>
-            <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+          <DndContext sensors={sensors} collisionDetection={underPointer} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} onDragStart={begin} onDragMove={moving} onDragEnd={drop} onDragCancel={cancel}>
+            <SortableContext items={rows.map((r) => r.id)} strategy={drag?.kind === "page" && drag.over && tree.folders[drag.over] ? () => null : verticalListSortingStrategy}>
               {rows.map(rowFor)}
             </SortableContext>
             {createPortal(<DragOverlay dropAnimation={{ duration: 200, easing: SLIDE.easing }}>

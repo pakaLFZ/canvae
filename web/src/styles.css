@@ -568,7 +568,8 @@ button { font: inherit; color: inherit; }
 /* Where a dragged row will land: its own place in the list, indented as it will stand, while the row itself follows the pointer. */
 .rail-row-wrap.landing { background: var(--whisper); box-shadow: inset 0 0 0 1px var(--line); }
 .rail-row-wrap.landing > * { opacity: 0.35; }
-.rail-row-wrap.drop-target .rail-row { background: var(--whisper); color: var(--ink); }
+.rail-row-wrap.drop-target .rail-row { background: var(--ash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.rail-row-wrap.drop-before::before { content: ""; position: absolute; left: 6px; right: 6px; top: -2px; height: 2px; border-radius: 1px; background: var(--ink); }
 .rail-folder-icon { flex: none; }
 .rail-folder.holds-current { color: var(--ink); font-weight: 500; }
 .dock-folder { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-block: 6px; }
