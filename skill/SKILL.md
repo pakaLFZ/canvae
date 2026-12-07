@@ -150,8 +150,8 @@ measured when a browser loads a page. Read `outline` and `check`, not `show`, un
 `shot` of every page before telling the user a board is done. `tabula page move <id> --before <id> | --last` reorders
 pages. Folders group pages in the rail (one level): `tabula folder add <id> --title T`, `folder set | move | rm` (its pages
 stay), `tabula page add <id> --title T --into <folder>`, `tabula page move <id> --into <folder> | --out`; a plan takes
-`"folders": [{"id", "title", "pages": [...]}]` beside `"pages"`. In the browser a page is dragged into a folder by
-dropping it under the folder's title or another of its pages, or by dragging it right; dragging it left takes it out. A page must fit one screen: `"screen": {"w": 1440, "h": 810}` in `board.json` is the default `check` uses.
+`"folders": [{"id", "title", "pages": [...]}]` beside `"pages"`. In the browser a page dropped on a folder's title goes into
+that folder, and dropped among loose pages it leaves its folder. A page must fit one screen: `"screen": {"w": 1440, "h": 810}` in `board.json` is the default `check` uses.
 
 ## Placing cards: the page grid
 
