@@ -30,30 +30,62 @@ function text(parent, x, y, value, cls, anchor) {
   return node;
 }
 
+/* SVG text keeps its CSS size at any panel width: --k is viewBox units per CSS pixel, and a chart's margins grow with it */
+function unitsPerPixel(svg) {
+  const view = svg.viewBox.baseVal;
+  const shown = svg.getBoundingClientRect();
+  if (!shown.width || !view.width) return 1;
+  const scale = Math.min(shown.width / view.width, shown.height ? shown.height / view.height : Infinity);
+  return 1 / scale;
+}
+
+const redraws = new Map();
+const fitText = new ResizeObserver((entries) => {
+  for (const entry of entries) {
+    const svg = entry.target;
+    const k = unitsPerPixel(svg);
+    const before = +svg.dataset.k || 0;
+    if (Math.abs(k - before) < 0.03) continue;
+    svg.dataset.k = k.toFixed(3);
+    svg.style.setProperty("--k", k.toFixed(3));
+    if (redraws.has(svg)) redraws.get(svg)();
+  }
+});
+
+function keepTextSize(svg, redraw) {
+  const k = unitsPerPixel(svg);
+  svg.dataset.k = k.toFixed(3);
+  svg.style.setProperty("--k", k.toFixed(3));
+  if (redraw) redraws.set(svg, redraw);
+  fitText.observe(svg);
+}
+
 function energyChart(svg, width, height) {
-  const box = { left: 56, right: width - 14, top: 14, bottom: height - 46 };
+  svg.replaceChildren();
+  const k = +svg.dataset.k || 1;
+  const box = { left: 56 * k, right: width - 14, top: 16 * k, bottom: height - 46 * k };
   const ymin = -0.1, ymax = 0.45;
   const x = (i) => box.left + (i / (IMAGES - 1)) * (box.right - box.left);
   const y = (v) => box.bottom - ((v - ymin) / (ymax - ymin)) * (box.bottom - box.top);
   el("path", { class: "axis", d: `M${box.left} ${box.top}V${box.bottom}H${box.right}` }, svg);
   for (const tick of [0, 5, 10, 15, 20]) {
-    el("line", { class: "tick", x1: x(tick), x2: x(tick), y1: box.bottom, y2: box.bottom + 5 }, svg);
-    text(svg, x(tick), box.bottom + 19, String(tick), "tl");
+    el("line", { class: "tick", x1: x(tick), x2: x(tick), y1: box.bottom, y2: box.bottom + 5 * k }, svg);
+    text(svg, x(tick), box.bottom + 19 * k, String(tick), "tl");
   }
   for (const tick of [-0.1, 0, 0.1, 0.2, 0.3, 0.4]) {
-    el("line", { class: "tick", x1: box.left - 5, x2: box.left, y1: y(tick), y2: y(tick) }, svg);
-    text(svg, box.left - 9, y(tick) + 4, tick.toFixed(1).replace("-", "−"), "tl", "end");
+    el("line", { class: "tick", x1: box.left - 5 * k, x2: box.left, y1: y(tick), y2: y(tick) }, svg);
+    text(svg, box.left - 9 * k, y(tick) + 4 * k, tick.toFixed(1).replace("-", "−"), "tl", "end");
   }
-  text(svg, (box.left + box.right) / 2, height - 6, "NEB image", "al");
+  text(svg, (box.left + box.right) / 2, height - 6 * k, "NEB image", "al");
   const yLabel = text(svg, 0, 0, "", "al");
-  yLabel.setAttribute("transform", `translate(14 ${(box.top + box.bottom) / 2}) rotate(-90)`);
-  yLabel.innerHTML = 'E − E<tspan baseline-shift="sub" font-size="9">0</tspan> (eV)';
+  yLabel.setAttribute("transform", `translate(${14 * k} ${(box.top + box.bottom) / 2}) rotate(-90)`);
+  yLabel.innerHTML = 'E − E<tspan baseline-shift="sub" font-size="0.72em">0</tspan> (eV)';
   let d = "";
   for (let i = 0; i < IMAGES; i++) d += `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(energies[i]).toFixed(1)}`;
   el("path", { class: "series", d }, svg);
   const points = [];
-  for (let i = 0; i < IMAGES; i++) points.push(el("circle", { class: "pt", cx: x(i), cy: y(energies[i]), r: 2.6 }, svg));
-  return { box, x, y, points };
+  for (let i = 0; i < IMAGES; i++) points.push(el("circle", { class: "pt", cx: x(i), cy: y(energies[i]), r: 2.6 * k }, svg));
+  return { box, x, y, points, k };
 }
 
 /* Figure 1: a variable, a chart whose line follows it, a table that reruns, an HTML card bound to it */
@@ -61,9 +93,24 @@ const slider = document.getElementById("var-image");
 if (slider) {
   const out = document.getElementById("var-out");
   const chartSvg = document.getElementById("chart");
-  const chart = energyChart(chartSvg, 520, 300);
-  const ref = el("line", { class: "ref", x1: 0, x2: 0, y1: chart.box.top, y2: chart.box.bottom }, chartSvg);
-  const refLabel = text(chartSvg, 0, chart.box.top + 2, "", "ref-label", "start");
+  let chart, ref, refLabel;
+
+  function drawChart() {
+    chart = energyChart(chartSvg, 520, 270);
+    ref = el("line", { class: "ref", x1: 0, x2: 0, y1: chart.box.top, y2: chart.box.bottom }, chartSvg);
+    refLabel = text(chartSvg, 0, chart.box.top - 4 * chart.k, "", "ref-label", "start");
+    paintChart(+slider.value);
+  }
+
+  function paintChart(i) {
+    const px = chart.x(i);
+    ref.style.transform = `translateX(${px}px)`;
+    refLabel.textContent = `image = ${i}`;
+    const flip = i > 14;
+    refLabel.setAttribute("text-anchor", flip ? "end" : "start");
+    refLabel.style.transform = `translateX(${px + (flip ? -6 : 6) * chart.k}px)`;
+    chart.points.forEach((point, n) => point.classList.toggle("on", n === i));
+  }
 
   const panelC = document.querySelector(".p-c");
   const runLabel = document.querySelector("#run-state span");
@@ -142,13 +189,7 @@ if (slider) {
     out.value = String(i);
     out.textContent = String(i);
     slider.style.setProperty("--fill", `${(i / (IMAGES - 1)) * 100}%`);
-    const px = chart.x(i);
-    ref.style.transform = `translateX(${px}px)`;
-    refLabel.textContent = `image = ${i}`;
-    const flip = i > 14;
-    refLabel.setAttribute("text-anchor", flip ? "end" : "start");
-    refLabel.style.transform = `translateX(${px + (flip ? -6 : 6)}px)`;
-    chart.points.forEach((point, n) => point.classList.toggle("on", n === i));
+    paintChart(i);
     moveHop(i);
     tblImage.textContent = String(i);
 
@@ -174,6 +215,9 @@ if (slider) {
     }, 380 + Math.random() * 220);
   }
 
+  keepTextSize(chartSvg, drawChart);
+  keepTextSize(hop);
+  drawChart();
   slider.addEventListener("input", () => update(+slider.value, true));
   update(+slider.value, false);
 }
@@ -182,10 +226,16 @@ if (slider) {
 const loop = document.getElementById("loop");
 if (loop) {
   const chartSvg = document.getElementById("chart2");
-  const chart = energyChart(chartSvg, 520, 280);
   const top = topImage;
-  el("circle", { class: "mark", cx: chart.x(top), cy: chart.y(energies[top]), r: 9 }, chartSvg);
-  text(chartSvg, chart.x(top), chart.y(energies[top]) - 16, `${Math.round(energies[top] * 1000)} meV`, "mark-label");
+
+  function drawChart() {
+    const chart = energyChart(chartSvg, 520, 280);
+    el("circle", { class: "mark", cx: chart.x(top), cy: chart.y(energies[top]), r: 9 * chart.k }, chartSvg);
+    text(chartSvg, chart.x(top) + 15 * chart.k, chart.y(energies[top]) + 5 * chart.k, `${Math.round(energies[top] * 1000)} meV`, "mark-label", "start");
+  }
+
+  keepTextSize(chartSvg, drawChart);
+  drawChart();
 
   const ticket = loop.querySelector(".ticket");
   const queueSlot = loop.querySelector('[data-col="queue"] .slot');
@@ -233,8 +283,19 @@ if (loop) {
 /* Figure 3: a parity chart and a small lattice */
 const parity = document.getElementById("parity");
 if (parity) {
-  const box = { left: 40, right: 290, top: 8, bottom: 160 };
+  keepTextSize(parity);
+  const box = { left: 46, right: 290, top: 8, bottom: 150 };
   el("path", { class: "axis", d: `M${box.left} ${box.top}V${box.bottom}H${box.right}` }, parity);
+  const low = -8, high = -2;
+  for (const tick of [-8, -6, -4, -2]) {
+    const along = (tick - low) / (high - low);
+    const tx = box.left + along * (box.right - box.left);
+    const ty = box.bottom - along * (box.bottom - box.top);
+    el("line", { class: "axis", x1: tx, x2: tx, y1: box.bottom, y2: box.bottom + 4 }, parity);
+    el("line", { class: "axis", x1: box.left - 4, x2: box.left, y1: ty, y2: ty }, parity);
+    text(parity, tx, box.bottom + 16, String(tick).replace("-", "−"), "tl");
+    text(parity, box.left - 7, ty + 4, String(tick).replace("-", "−"), "tl", "end");
+  }
   el("line", { class: "diag", x1: box.left, y1: box.bottom, x2: box.right, y2: box.top }, parity);
   let seed = 7;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -246,10 +307,10 @@ if (parity) {
     el("circle", { class: n % 5 === 0 ? "dot b" : "dot", cx: px, cy: py, r: 3 }, parity);
   }
   const xl = text(parity, (box.left + box.right) / 2, 192, "", "al");
-  xl.innerHTML = 'E<tspan baseline-shift="sub" font-size="8">DFT</tspan> (eV atom<tspan baseline-shift="super" font-size="8">−1</tspan>)';
+  xl.innerHTML = 'E<tspan baseline-shift="sub" font-size="0.72em">DFT</tspan><tspan baseline-shift="0"> (eV atom</tspan><tspan baseline-shift="super" font-size="0.72em">−1</tspan><tspan baseline-shift="0">)</tspan>';
   const yl = text(parity, 0, 0, "", "al");
-  yl.setAttribute("transform", `translate(14 ${(box.top + box.bottom) / 2}) rotate(-90)`);
-  yl.innerHTML = 'E<tspan baseline-shift="sub" font-size="8">MLIP</tspan>';
+  yl.setAttribute("transform", `translate(11 ${(box.top + box.bottom) / 2}) rotate(-90)`);
+  yl.innerHTML = 'E<tspan baseline-shift="sub" font-size="0.72em">MLIP</tspan><tspan baseline-shift="0"> (eV atom</tspan><tspan baseline-shift="super" font-size="0.72em">−1</tspan><tspan baseline-shift="0">)</tspan>';
 }
 
 const lattice = document.getElementById("lattice");
@@ -268,8 +329,8 @@ if (lattice) {
       if (length > 1 && length < 54 && (bx > ax || (bx === ax && by > ay))) el("line", { class: "bondl", x1: ax, y1: ay, x2: bx, y2: by }, lattice);
     }
   }
-  nodes.forEach(([x, y], n) => el("circle", { class: "atom", cx: x, cy: y, r: n % 3 === 0 ? 8 : 6, fill: n % 3 === 0 ? "#0072b2" : "#5c6570" }, lattice));
-  el("circle", { cx: 150, cy: 97, r: 22, fill: "none", stroke: "#d55e00", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, lattice);
+  nodes.forEach(([x, y], n) => el("circle", { class: n % 3 === 0 ? "atom atom-a" : "atom", cx: x, cy: y, r: n % 3 === 0 ? 8 : 6 }, lattice));
+  el("circle", { class: "probe", cx: 150, cy: 97, r: 22 }, lattice);
 }
 
 for (const group of document.querySelectorAll(".seg")) {
@@ -281,7 +342,7 @@ for (const group of document.querySelectorAll(".seg")) {
 }
 
 /* the prompt names this page's own address, and every copy button says when it copied */
-const origin = location.protocol.startsWith("http") ? location.origin : "https://tabula";
+const origin = location.protocol.startsWith("http") ? location.origin : location.href.replace(/\/[^/]*$/, "");
 for (const node of document.querySelectorAll("[data-origin]")) node.textContent = origin;
 
 const toast = document.getElementById("toast");
@@ -295,7 +356,10 @@ function say(message) {
 
 function copyText(kind, button) {
   if (kind === "prompt") return document.getElementById("prompt-text").textContent.trim();
-  return button.closest("pre").querySelector("code").textContent.replace(/\s+#.*$/gm, "").trim();
+  const lines = button.parentElement.querySelector("code").textContent.split("\n");
+  const commands = [];
+  for (const line of lines) if (line.trim() && !line.trim().startsWith("#")) commands.push(line);
+  return commands.join("\n");
 }
 
 function copyBySelection(value) {

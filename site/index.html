@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tabula</title>
 <meta name="description" content="tabula is a research board of live cards: every card is a script that runs again when a variable it depends on moves, and your agent builds the board and answers your comments from the command line.">
-<meta name="theme-color" content="#e8ebee">
+<meta name="theme-color" content="#e7eaed">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
@@ -49,7 +49,7 @@
 
     <article class="panel p-b" aria-labelledby="pb-t">
       <header class="panel-head"><b class="letter">b</b><h2 id="pb-t" class="panel-title">Energy along the band</h2></header>
-      <svg class="chart" id="chart" viewBox="0 0 520 300" role="img" aria-label="Line chart of energy against NEB image, with a reference line at the chosen image"></svg>
+      <svg class="chart" id="chart" viewBox="0 0 520 270" role="img" aria-label="Line chart of energy against NEB image, with a reference line at the chosen image"></svg>
     </article>
 
     <article class="panel p-c" aria-labelledby="pc-t" data-state="cached">
@@ -125,7 +125,7 @@
     <article class="panel k k-viewer"><header class="panel-head"><b class="letter">c</b><h3 class="panel-title">Live viewer</h3></header>
       <svg class="mini" viewBox="0 0 300 200" aria-hidden="true" id="lattice"></svg></article>
     <article class="panel k k-text"><header class="panel-head"><b class="letter">d</b><h3 class="panel-title">Text with citations</h3></header>
-      <div class="md"><p>The guest crosses the window end-on, as the cavity sizes suggest <a class="cite" href="#fig3" aria-label="Citation: Willighagen 2019">(Willighagen, 2019)</a>.</p><p class="md-math"><i>E</i><sub>a</sub> = 0.41 eV</p><ol class="refs"><li>Willighagen, L. G. Citation.js: a format-independent, modular bibliography tool for the browser and command line. <i>PeerJ Comput. Sci.</i> 5, e214 (2019).</li></ol></div></article>
+      <div class="md"><p>References are resolved and formatted with Citation.js <a class="cite" href="#fig3" aria-label="Citation: Willighagen 2019">(Willighagen, 2019)</a>, from a DOI, arXiv, PubMed or a BibTeX key.</p><p class="md-math"><i>E</i><sub>a</sub> = 0.41 eV</p><ol class="refs"><li>Willighagen, L. G. Citation.js: a format-independent, modular bibliography tool for the browser and command line. <i>PeerJ Comput. Sci.</i> 5, e214 (2019).</li></ol></div></article>
     <article class="panel k k-code"><header class="panel-head"><b class="letter">e</b><h3 class="panel-title">Code</h3></header>
       <pre class="code"><code><span class="c-cap">energy.py</span>
 <span class="k">import</span> json, sys
@@ -140,7 +140,7 @@ print(json.dumps({<span class="s">"table"</span>: rows_for(image)}))</code></pre
         <label class="ctl-row"><span>T (K)</span><input class="slider slider-s" type="range" min="200" max="400" value="300" aria-label="Temperature in kelvin"></label>
       </div></article>
     <article class="panel k k-paper"><header class="panel-head"><b class="letter">g</b><h3 class="panel-title">Paper, PDF, video</h3></header>
-      <div class="paper"><div class="pdf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><p>Paste a DOI, an arXiv or PubMed address and the paper lands as a card; drop a PDF and it opens in place.</p></div></article>
+      <div class="paper"><div class="pdf" aria-hidden="true"><span class="pdf-j">PeerJ Computer Science 5:e214</span><span class="pdf-t">Citation.js</span><span class="pdf-a">Lars G. Willighagen</span><span class="pdf-y">2019</span></div><p>Paste a DOI, an arXiv or PubMed address and the paper lands as a card; drop a PDF and it opens in place.</p></div></article>
     <article class="panel k k-draw"><header class="panel-head"><b class="letter">h</b><h3 class="panel-title">Pen over everything</h3></header>
       <svg class="mini" viewBox="0 0 300 200" aria-hidden="true"><path class="ink-stroke" d="M40 140c30-58 62-86 96-84s50 40 82 34 30-38 46-52"/><path class="ink-stroke hl" d="M30 168h220"/><ellipse class="ink-stroke red" cx="188" cy="90" rx="34" ry="24"/></svg></article>
   </div>
@@ -190,20 +190,23 @@ print(json.dumps({<span class="s">"table"</span>: rows_for(image)}))</code></pre
   <div class="methods-grid">
     <div class="m-block">
       <h3>Install from a checkout</h3>
-      <pre class="code code-copy"><code>cd tabula &amp;&amp; bun install &amp;&amp; (cd web &amp;&amp; bun install &amp;&amp; bunx vite build)
-ln -s "$PWD/bin/tabula" ~/.local/bin/tabula</code><button class="btn btn-icon" type="button" data-copy="install" aria-label="Copy the install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></pre>
+      <div class="code-wrap"><pre class="code code-copy"><code>cd tabula &amp;&amp; bun install
+(cd web &amp;&amp; bun install &amp;&amp; bunx vite build)
+ln -s "$PWD/bin/tabula" ~/.local/bin/tabula</code></pre><button class="btn btn-icon" type="button" data-copy="install" aria-label="Copy the install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
       <p>Needs <a href="https://bun.sh">bun</a>, and any Python 3 for card scripts. Comment screenshots use Playwright's Chromium; without it a comment is kept without one.</p>
     </div>
     <div class="m-block">
       <h3>Give your agent the manual</h3>
-      <pre class="code code-copy"><code>tabula skill install          # Claude Code: ~/.claude/skills/tabula
-tabula skill install --agents # Codex and others: ~/.agents/skills/tabula</code><button class="btn btn-icon" type="button" data-copy="skill" aria-label="Copy the skill install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></pre>
+      <div class="code-wrap"><pre class="code code-copy"><code><span class="c-cap"># Claude Code: ~/.claude/skills/tabula</span>
+tabula skill install
+<span class="c-cap"># Codex and others: ~/.agents/skills/tabula</span>
+tabula skill install --agents</code></pre><button class="btn btn-icon" type="button" data-copy="skill" aria-label="Copy the skill install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
       <p>The same manual is published beside this page as <a href="skill.md">skill.md</a>, for an agent that has no checkout yet.</p>
     </div>
     <div class="m-block">
       <h3>Open a board</h3>
-      <pre class="code code-copy"><code>tabula new boards/neb --title "NEB bands"
-cd boards/neb &amp;&amp; tabula serve --open</code><button class="btn btn-icon" type="button" data-copy="serve" aria-label="Copy the commands that open a board"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></pre>
+      <div class="code-wrap"><pre class="code code-copy"><code>tabula new boards/neb --title "NEB bands"
+cd boards/neb &amp;&amp; tabula serve --open</code></pre><button class="btn btn-icon" type="button" data-copy="serve" aria-label="Copy the commands that open a board"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
       <p>On a cluster, <code>--open</code> opens the board on your own machine through VS Code's port forwarding. <code>tabula link</code> prints a read-only address to share.</p>
     </div>
   </div>
