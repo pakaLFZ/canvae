@@ -5,12 +5,14 @@
  *
  * The wheel, the pinch and a right-button drag belong to the board: over any card they move and zoom the canvas, also
  * over an HTML frame, whose wheel events are passed up to the canvas and whose right-button drags pan it. A smart card
- * is the exception: over a drawing surface in a frame (a canvas: a cavitas viewer, a WebGL plot), or wherever the
- * frame's page takes the wheel itself, the wheel, the pinch and the right button belong to the card, so rotating,
- * panning and zooming a structure never moves the board. A wheel gesture that began on the board stays the board's
- * while it lasts, even as a smart card slides under the pointer. Clicking into a card hands it the wheel (a blue outline shows it)
- * until the pointer leaves the card or Escape is pressed; clicks always reach the content, so links and buttons work
- * at once. A frame from another site (YouTube, a PDF viewer) cannot pass its wheel up, so a clear shield lies over it
+ * is the exception only where its page keeps a gesture: over a drawing surface in a frame (a canvas: a cavitas viewer,
+ * a WebGL plot), inside an element marked data-tabula-gestures="wheel right", or wherever the frame's page prevents the
+ * wheel itself, the wheel, the pinch and the right button belong to the card, so rotating, panning and zooming a
+ * structure never moves the board. A wheel gesture that began on the board stays the board's while it lasts, even as a
+ * smart card slides under the pointer. Clicking into a card hands it the scroll where its content can still scroll (a
+ * blue outline shows it) until the pointer leaves the card or Escape is pressed; a gesture the card does not use (Ctrl +
+ * scroll over a diagram, a scroll past the end of a list) still reaches the board. Clicks always reach the content, so
+ * links and buttons work at once. A frame from another site (YouTube, a PDF viewer) cannot pass its wheel up, so a clear shield lies over it
  * until it is clicked.
  *
  * A card takes the height of its content: the browser measures it and the server stores it and moves the cards below.
@@ -23,6 +25,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useValue } from "@tldraw/state-react";
 import type { Grid } from "../../src/core/grid";
 import { embedSource, fillValues, isModel, netronPage } from "../../src/core/refs";
+import { boardPoint, pinchTracker } from "./camera";
 import { ChartView } from "./Chart";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
@@ -85,21 +88,40 @@ const RIGHT_PAN_START = 4;
 /** How long (ms) after the board's last wheel event a wheel gesture still belongs to the board. */
 const WHEEL_LATCH = 250;
 
-/** Whether a point of a frame's page lies over a drawing surface (a canvas), which takes the wheel and the right button itself; a canvas inside an open shadow root (a cavitas viewer draws there) counts too. */
-function overDrawing(root: Document | ShadowRoot, x: number, y: number, seen: Set<Document | ShadowRoot> = new Set()): boolean {
+/**
+ * Whether a frame's page keeps a gesture ("wheel" or "right") at a point: over a drawing surface (a canvas, also inside an open shadow root, where a cavitas viewer draws), or inside an element whose data-tabula-gestures names it (data-tabula-gestures="wheel right"), for a page that draws with SVG or HTML and turns or zooms it itself. Everywhere else a smart card's page leaves the gesture to the board.
+ */
+function pageKeeps(root: Document | ShadowRoot, x: number, y: number, gesture: "wheel" | "right", seen: Set<Document | ShadowRoot> = new Set()): boolean {
   seen.add(root);
   for (const element of root.elementsFromPoint(x, y)) {
     if (element.tagName === "CANVAS") return true;
+    const marked = element.closest("[data-tabula-gestures]")?.getAttribute("data-tabula-gestures") ?? "";
+    if (marked.split(/\s+/).includes(gesture)) return true;
     const shadow = element.shadowRoot;
-    if (shadow && !seen.has(shadow) && overDrawing(shadow, x, y, seen)) return true;
+    if (shadow && !seen.has(shadow) && pageKeeps(shadow, x, y, gesture, seen)) return true;
+  }
+  return false;
+}
+
+/** Whether a plain scroll at a point would move something: an element under the pointer (up to `within`, else up to the page itself) that can still scroll that way. */
+function scrollsAt(doc: Document, x: number, y: number, dx: number, dy: number, within?: Element): boolean {
+  for (let element = doc.elementFromPoint(x, y); element; element = element === within ? null : element.parentElement) {
+    const style = doc.defaultView!.getComputedStyle(element);
+    const root = element === doc.scrollingElement;
+    const canY = (root || /auto|scroll|overlay/.test(style.overflowY)) && element.scrollHeight > element.clientHeight + 1;
+    const canX = (root || /auto|scroll|overlay/.test(style.overflowX)) && element.scrollWidth > element.clientWidth + 1;
+    if (canY && ((dy > 0 && element.scrollTop + element.clientHeight < element.scrollHeight - 1) || (dy < 0 && element.scrollTop > 0))) return true;
+    if (canX && ((dx > 0 && element.scrollLeft + element.clientWidth < element.scrollWidth - 1) || (dx < 0 && element.scrollLeft > 0))) return true;
   }
   return false;
 }
 
 /**
- * Pass a same-site frame's wheel to the canvas unless its card is the active one or the wheel is the smart card's own,
- * keep its scrolls from reaching the page, make a click in it activate the card, and let a right-button drag in it pan
- * the board as it does on the canvas, except over a drawing surface, where the card's page gets the right button.
+ * Every smart card (a same-site HTML frame) gets the board's gestures by default: its wheel and pinch move and zoom the
+ * canvas, a right-button drag pans it, and the browser never zooms or shows its context menu. A gesture stays in the
+ * card only where its page keeps it (pageKeeps: a canvas, an element marked data-tabula-gestures, or a wheel the page
+ * itself prevented); a card clicked into also keeps a plain scroll where its content can still scroll. A gesture the
+ * page does not use is never swallowed, so a card whose content ignores the wheel still lets Ctrl + scroll zoom the board.
  */
 function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): (() => void) | null {
   let doc: Document | null = null;
@@ -113,9 +135,11 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
   doc.documentElement.style.overscrollBehavior = "none";
   const onWheel = (event: WheelEvent) => {
     const latched = performance.now() - boardWheel.at < WHEEL_LATCH;
-    const own = !latched && smartGestures.get().wheel && (event.defaultPrevented || overDrawing(doc!, event.clientX, event.clientY));
-    if (event.ctrlKey || event.metaKey) event.preventDefault();
-    if (own || (!latched && activeCard.get() === key)) return;
+    const pinch = event.ctrlKey || event.metaKey;
+    const own = !latched && smartGestures.get().wheel && (event.defaultPrevented || pageKeeps(doc!, event.clientX, event.clientY, "wheel"));
+    const scrolls = !latched && !pinch && activeCard.get() === key && scrollsAt(doc!, event.clientX, event.clientY, event.deltaX, event.deltaY);
+    if (pinch) event.preventDefault();
+    if (own || scrolls) return;
     event.preventDefault();
     boardWheel.at = performance.now();
     const rect = frame.getBoundingClientRect();
@@ -140,7 +164,7 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
   let rightPanned = false;
   const onDown = (event: PointerEvent) => {
     if (event.button !== 2) return activeCard.set(key);
-    if (smartGestures.get().right && overDrawing(doc!, event.clientX, event.clientY)) return;
+    if (smartGestures.get().right && pageKeeps(doc!, event.clientX, event.clientY, "right")) return;
     event.stopPropagation();
     rightFrom = { x: event.screenX, y: event.screenY };
     rightPanned = false;
@@ -150,8 +174,12 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
       return;
     }
   };
+  const endRight = () => {
+    rightFrom = null;
+  };
   const onMove = (event: PointerEvent) => {
     if (!rightFrom) return;
+    if ((event.buttons & 2) === 0) return endRight();
     event.stopPropagation();
     const dx = event.screenX - rightFrom.x;
     const dy = event.screenY - rightFrom.y;
@@ -164,7 +192,7 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
   const onUp = (event: PointerEvent) => {
     if (!rightFrom || event.button !== 2) return;
     event.stopPropagation();
-    rightFrom = null;
+    endRight();
   };
   const onMenu = (event: MouseEvent) => {
     event.preventDefault();
@@ -179,20 +207,89 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
       searching.set(true);
     }
   };
+  const tracker = pinchTracker(boardPoint);
+  let touching = false;
+  const fingers = (event: TouchEvent) => {
+    const [a, b] = [event.touches[0]!, event.touches[1]!];
+    return { middle: { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }, distance: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) };
+  };
+  const onTouchStart = (event: TouchEvent) => {
+    if (event.touches.length !== 2) return;
+    const { middle, distance } = fingers(event);
+    touching = !(smartGestures.get().wheel && pageKeeps(doc!, middle.x, middle.y, "wheel"));
+    if (!touching) return;
+    event.preventDefault();
+    tracker.begin(toFrameScreen(middle), distance);
+  };
+  const toFrameScreen = (point: { x: number; y: number }) => {
+    const rect = frame.getBoundingClientRect();
+    const scale = rect.width / (frame.clientWidth || rect.width);
+    return { x: rect.left + point.x * scale, y: rect.top + point.y * scale };
+  };
+  const onTouchMove = (event: TouchEvent) => {
+    if (!touching || event.touches.length < 2) return;
+    event.preventDefault();
+    const { middle, distance } = fingers(event);
+    tracker.setSpread(distance);
+    tracker.step(toFrameScreen(middle), tracker.zoomFor(distance));
+  };
+  const onTouchEnd = (event: TouchEvent) => {
+    if (event.touches.length < 2) touching = false;
+  };
+  const onGestureStart = (event: Event) => {
+    const gesture = event as Event & { clientX: number; clientY: number };
+    touching = !(smartGestures.get().wheel && pageKeeps(doc!, gesture.clientX, gesture.clientY, "wheel"));
+    event.preventDefault();
+    if (!touching) return;
+    tracker.begin(toFrameScreen({ x: gesture.clientX, y: gesture.clientY }), 1);
+    tracker.zooming();
+  };
+  const onGestureChange = (event: Event) => {
+    const gesture = event as Event & { clientX: number; clientY: number; scale: number };
+    event.preventDefault();
+    if (!touching) return;
+    tracker.setSpread(gesture.scale);
+    tracker.step(toFrameScreen({ x: gesture.clientX, y: gesture.clientY }), tracker.zoomFor(gesture.scale));
+  };
+  const onGestureEnd = (event: Event) => {
+    event.preventDefault();
+    touching = false;
+    tracker.end();
+  };
+  win.addEventListener("touchstart", onTouchStart, { passive: false });
+  win.addEventListener("touchmove", onTouchMove, { passive: false });
+  win.addEventListener("touchend", onTouchEnd);
+  win.addEventListener("touchcancel", onTouchEnd);
+  win.addEventListener("gesturestart", onGestureStart);
+  win.addEventListener("gesturechange", onGestureChange);
+  win.addEventListener("gestureend", onGestureEnd);
   win.addEventListener("wheel", onWheel, { passive: false });
   win.addEventListener("pointerdown", onDown, true);
   win.addEventListener("pointermove", onMove, true);
   win.addEventListener("pointerup", onUp, true);
   win.addEventListener("contextmenu", onMenu, true);
   win.addEventListener("keydown", onKey, true);
+  win.addEventListener("pointercancel", endRight, true);
+  win.addEventListener("lostpointercapture", endRight, true);
+  win.addEventListener("blur", endRight);
   return () => {
     try {
       win.removeEventListener("wheel", onWheel);
+      win.removeEventListener("touchstart", onTouchStart);
+      win.removeEventListener("touchmove", onTouchMove);
+      win.removeEventListener("touchend", onTouchEnd);
+      win.removeEventListener("touchcancel", onTouchEnd);
+      win.removeEventListener("gesturestart", onGestureStart);
+      win.removeEventListener("gesturechange", onGestureChange);
+      win.removeEventListener("gestureend", onGestureEnd);
       win.removeEventListener("pointerdown", onDown, true);
       win.removeEventListener("pointermove", onMove, true);
       win.removeEventListener("pointerup", onUp, true);
       win.removeEventListener("contextmenu", onMenu, true);
       win.removeEventListener("keydown", onKey, true);
+      win.removeEventListener("pointercancel", endRight, true);
+      win.removeEventListener("lostpointercapture", endRight, true);
+      win.removeEventListener("blur", endRight);
     } catch {
       return;
     }
@@ -1272,7 +1369,8 @@ function FramedView({ shape, card }: { shape: CardShape; card: Card }) {
     const element = body.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
-      if (activeCard.get() === key) event.stopPropagation();
+      if (activeCard.get() !== key || event.ctrlKey || event.metaKey || (event.target as Element).tagName === "IFRAME") return;
+      if (scrollsAt(document, event.clientX, event.clientY, event.deltaX, event.deltaY, element)) event.stopPropagation();
     };
     element.addEventListener("wheel", onWheel, { passive: true });
     return () => element.removeEventListener("wheel", onWheel);

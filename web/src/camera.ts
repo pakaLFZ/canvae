@@ -63,35 +63,13 @@ interface GestureEvent extends UIEvent {
   clientY: number;
 }
 
-/** Take the wheel, Safari's pinch and two-finger touches on `canvas` for the camera. */
-export function cameraGestures(canvas: HTMLElement): () => void {
-  const local = (clientX: number, clientY: number) => {
-    const screen = editor.screen.get();
-    return { x: clientX - screen.x, y: clientY - screen.y };
-  };
 
-  const onWheel = (event: WheelEvent) => {
-    if ((event.target as Element | null)?.closest?.(".nowheel")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    let dx = Number.isFinite(event.deltaX) ? event.deltaX : 0;
-    let dy = Number.isFinite(event.deltaY) ? event.deltaY : 0;
-    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
-      dx *= 16;
-      dy *= 16;
-    }
-    if (event.ctrlKey || event.metaKey || event.altKey) {
-      const dz = -(Math.abs(dy) > MAX_ZOOM_STEP ? MAX_ZOOM_STEP * Math.sign(dy) : dy) / 100;
-      if (dz) wait({ kind: "zoom", ...local(event.clientX, event.clientY), dz });
-      return;
-    }
-    if (event.shiftKey && !/mac|iphone|ipad/i.test(navigator.userAgent)) {
-      dx = dy;
-      dy = 0;
-    }
-    if (dx || dy) wait({ kind: "pan", dx: -dx, dy: -dy });
-  };
-
+/**
+ * Two fingers (or Safari's pinch) on the board: a tracker that decides whether they zoom or pan and moves the camera.
+ * `local` turns a window point into a point of the board's screen. The board's canvas and every card frame use it,
+ * so a pinch or a two-finger pan over a card moves the board exactly as it does over empty canvas.
+ */
+export function pinchTracker(local: (clientX: number, clientY: number) => { x: number; y: number }) {
   let pinch: "not sure" | "zooming" | "panning" = "not sure";
   let startSpread = 1;
   let spread = 0;
@@ -126,6 +104,60 @@ export function cameraGestures(canvas: HTMLElement): () => void {
     else if (pinch === "panning") wait({ kind: "pinch", ...at, dx, dy, z: startZoom });
   };
 
+  return {
+    begin,
+    step,
+    setSpread: (next: number) => {
+      spread = next;
+    },
+    zoomFor: (next: number) => clampZoom(startZoom * (next / startSpread)),
+    zooming: () => {
+      pinch = "zooming";
+    },
+    end: () => {
+      pinch = "not sure";
+    },
+  };
+}
+
+/** A window point as a point of the board's screen. */
+export function boardPoint(clientX: number, clientY: number): { x: number; y: number } {
+  const screen = editor.screen.get();
+  return { x: clientX - screen.x, y: clientY - screen.y };
+}
+
+/** Take the wheel, Safari's pinch and two-finger touches on `canvas` for the camera. */
+export function cameraGestures(canvas: HTMLElement): () => void {
+  const local = (clientX: number, clientY: number) => {
+    const screen = editor.screen.get();
+    return { x: clientX - screen.x, y: clientY - screen.y };
+  };
+
+  const onWheel = (event: WheelEvent) => {
+    if ((event.target as Element | null)?.closest?.(".nowheel")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    let dx = Number.isFinite(event.deltaX) ? event.deltaX : 0;
+    let dy = Number.isFinite(event.deltaY) ? event.deltaY : 0;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      dx *= 16;
+      dy *= 16;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      const dz = -(Math.abs(dy) > MAX_ZOOM_STEP ? MAX_ZOOM_STEP * Math.sign(dy) : dy) / 100;
+      if (dz) wait({ kind: "zoom", ...local(event.clientX, event.clientY), dz });
+      return;
+    }
+    if (event.shiftKey && !/mac|iphone|ipad/i.test(navigator.userAgent)) {
+      dx = dy;
+      dy = 0;
+    }
+    if (dx || dy) wait({ kind: "pan", dx: -dx, dy: -dy });
+  };
+
+  const tracker = pinchTracker(local);
+  const { begin, step } = tracker;
+  const setSpread = tracker.setSpread;
   const fingers = (event: TouchEvent) => {
     const [a, b] = [event.touches[0], event.touches[1]];
     return { middle: { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }, distance: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) };
@@ -138,8 +170,8 @@ export function cameraGestures(canvas: HTMLElement): () => void {
   const onTouchMove = (event: TouchEvent) => {
     if (event.touches.length < 2) return;
     const { middle, distance } = fingers(event);
-    spread = distance;
-    step(middle, clampZoom(startZoom * (distance / startSpread)));
+    setSpread(distance);
+    step(middle, tracker.zoomFor(distance));
   };
 
   const onGestureStart = (event: Event) => {
@@ -147,19 +179,19 @@ export function cameraGestures(canvas: HTMLElement): () => void {
     event.preventDefault();
     event.stopPropagation();
     begin({ x: gesture.clientX, y: gesture.clientY }, 1);
-    pinch = "zooming";
+    tracker.zooming();
   };
   const onGestureChange = (event: Event) => {
     const gesture = event as GestureEvent;
     event.preventDefault();
     event.stopPropagation();
-    spread = gesture.scale;
-    step({ x: gesture.clientX, y: gesture.clientY }, clampZoom(startZoom * gesture.scale));
+    setSpread(gesture.scale);
+    step({ x: gesture.clientX, y: gesture.clientY }, tracker.zoomFor(gesture.scale));
   };
   const onGestureEnd = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();
-    pinch = "not sure";
+    tracker.end();
   };
 
   const gestures = !/iphone|ipad/i.test(navigator.userAgent) && "GestureEvent" in window;
