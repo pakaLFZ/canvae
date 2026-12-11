@@ -12,6 +12,31 @@ import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
 
 type Browser = import("playwright").Browser;
+type Page = import("playwright").Page;
+
+/** Wait (at most 20 s) until every same-site card frame that names a `tabula-ready` selector shows it, so a screenshot or a height measure sees what the page draws after it loads. */
+async function framesReady(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      () => {
+        for (const frame of document.querySelectorAll("iframe")) {
+          let doc: Document | null = null;
+          try {
+            doc = frame.contentDocument;
+          } catch {
+            continue;
+          }
+          const meta = doc?.querySelector('meta[name="tabula-ready"]');
+          const selector = meta?.getAttribute("content");
+          if (doc && selector && !doc.querySelector(selector)) return false;
+        }
+        return true;
+      },
+      null,
+      { timeout: 20_000 },
+    )
+    .catch(() => undefined);
+}
 
 export class CommentStore {
   private comments = new Map<string, BoardComment>();
@@ -164,6 +189,7 @@ export class CommentStore {
     try {
       await page.goto(`${this.base()}/?shot=${encodeURIComponent(pageId)}&region=${x},${y},${w},${h}`, { waitUntil: "load" });
       await page.waitForFunction(() => (window as unknown as { __TABULA_READY__?: boolean }).__TABULA_READY__ === true, null, { timeout: 30_000 });
+      await framesReady(page);
       await page.screenshot({ path: file });
       return true;
     } catch (error) {
@@ -210,6 +236,7 @@ export class CommentStore {
     try {
       await page.goto(`${this.base()}/?shot=${encodeURIComponent(pageId)}&region=${x},${y},${w},${h}&settle=1`, { waitUntil: "load" });
       await page.waitForFunction(() => (window as unknown as { __TABULA_READY__?: boolean }).__TABULA_READY__ === true, null, { timeout: 30_000 });
+      await framesReady(page);
       let last = heights();
       for (let quiet = 0, i = 0; quiet < 3 && i < 40; i++) {
         await page.waitForTimeout(500);
