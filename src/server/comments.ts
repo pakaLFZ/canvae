@@ -17,7 +17,7 @@ type Browser = import("playwright").Browser;
 type Pictures = { view: string; region: string | null } | { failed: string };
 
 /** How long the server waits for the browser's pictures of a message before rendering them itself. */
-const BROWSER_PICTURES_WAIT = 20_000;
+const BROWSER_PICTURES_WAIT = 45_000;
 const PNG = "data:image/png;base64,";
 const PICTURE_DENSITY_MAX = 2;
 type Page = import("playwright").Page;
