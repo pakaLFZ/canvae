@@ -12,7 +12,7 @@ interface Message { text: string; capture?: string; captureNote?: string; shot?:
 interface Comment { id: string; region: Rect | null; thread: Message[] }
 interface Context { browser: Browser; origin: string; token: string; board: string; dir: string; tabula: (...args: string[]) => string; check: (name: string, ok: boolean, detail?: string) => void; bin: string; errors: string[] }
 
-const PROBE = `<!doctype html><body style="margin:0;background:#fff"><div id="target" style="position:absolute;left:100px;top:50px;width:80px;height:40px;background:#0000ff">B</div><canvas id="flat" width="200" height="60" style="position:absolute;left:0;top:120px;width:200px;height:60px"></canvas><canvas id="gl" width="200" height="60" style="position:absolute;left:220px;top:120px;width:200px;height:60px"></canvas><script>document.getElementById("target").addEventListener("click", (e) => { e.target.style.background = "#ff8800"; e.target.textContent = "folded"; }); const flat = document.getElementById("flat").getContext("2d"); flat.fillStyle = "#00aa00"; flat.fillRect(0, 0, 200, 60); const gl = document.getElementById("gl").getContext("webgl"); gl.clearColor(0.8, 0, 0.8, 1); gl.clear(gl.COLOR_BUFFER_BIT);</script></body>`;
+const PROBE = `<!doctype html><body style="margin:0;background:#fff"><div id="target" style="position:absolute;left:100px;top:50px;width:80px;height:40px;background:#0000ff">B</div><canvas id="flat" width="200" height="60" style="position:absolute;left:0;top:120px;width:200px;height:60px"></canvas><canvas id="gl" width="200" height="60" style="position:absolute;left:220px;top:120px;width:200px;height:60px"></canvas><div id="edge" style="position:absolute;top:10px;width:40px;height:40px;background:#0000aa"></div><script>window.resized = 0; new ResizeObserver(() => { window.resized += 1; document.getElementById("edge").style.left = (innerWidth - 60) + "px"; }).observe(document.documentElement);document.getElementById("target").addEventListener("click", (e) => { e.target.style.background = "#ff8800"; e.target.textContent = "folded"; }); const flat = document.getElementById("flat").getContext("2d"); flat.fillStyle = "#00aa00"; flat.fillRect(0, 0, 200, 60); const gl = document.getElementById("gl").getContext("webgl"); gl.clearColor(0.8, 0, 0.8, 1); gl.clear(gl.COLOR_BUFFER_BIT);</script></body>`;
 
 const near = (a: number[] | null | undefined, b: number[], within = 1.5) => !!a && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) <= within);
 
@@ -52,7 +52,7 @@ async function pictured(base: string, text: string, index = 0): Promise<Comment 
 }
 
 /** Open the page at a known camera, change the probe's state with a click, and draw a comment box exactly over its target. */
-async function commentOnTarget(page: Page, base: string, text: string): Promise<{ target: Rect; flat: Rect; gl: Rect }> {
+async function commentOnTarget(page: Page, base: string, text: string): Promise<{ target: Rect; flat: Rect; gl: Rect; edge: Rect; resized: number }> {
   await page.goto(`${base}/?page=main`);
   await page.locator("[data-card=probe]").waitFor({ timeout: 20_000 });
   await page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { setCamera(c: object, m: object): void } }).__TABULA_EDITOR__.setCamera({ x: -2300, y: 40, z: 1.5 }, { immediate: true }));
@@ -65,7 +65,7 @@ async function commentOnTarget(page: Page, base: string, text: string): Promise<
     const b = (await frame.locator(selector).boundingBox())!;
     return [b.x, b.y, b.width, b.height];
   };
-  const shown = { target: await box("#target"), flat: await box("#flat"), gl: await box("#gl") };
+  const shown = { target: await box("#target"), flat: await box("#flat"), gl: await box("#gl"), edge: await box("#edge") };
   await page.getByRole("button", { name: "Comment", exact: true }).click();
   const [x, y, w, h] = shown.target;
   await page.mouse.move(x, y);
@@ -74,8 +74,9 @@ async function commentOnTarget(page: Page, base: string, text: string): Promise<
   await page.mouse.move(x + w, y + h, { steps: 3 });
   await page.mouse.up();
   await page.locator(".composer textarea").fill(text);
+  const resized = await frame.locator("body").evaluate(() => (window as unknown as { resized: number }).resized);
   await page.keyboard.press("Enter");
-  return shown;
+  return { ...shown, resized };
 }
 
 export async function commentViewChecks({ browser, origin, token, board, dir, tabula, check, bin, errors }: Context): Promise<void> {
@@ -103,6 +104,9 @@ export async function commentViewChecks({ browser, origin, token, board, dir, ta
     const flat = await pixel(page, view, ...middle(shown.flat));
     const gl = await pixel(page, view, ...middle(shown.gl));
     check("the view shows a frame's 2D canvas and its WebGL canvas as drawn", close(flat, [0, 170, 0]) && close(gl, [204, 0, 204]), `2d ${flat} webgl ${gl}`);
+    const edge = await pixel(page, view, ...middle(shown.edge));
+    const resizedAfter = await page.frameLocator("[data-card=probe] iframe.card-frame:not(.incoming)").locator("body").evaluate(() => (window as unknown as { resized: number }).resized);
+    check("a zoomed frame is pictured at its own size: its page is never resized and what it lays out to its width stands where it is shown", close(edge, [0, 0, 170]) && resizedAfter === shown.resized, `edge ${edge}, resized ${shown.resized} -> ${resizedAfter}`);
     const where = message?.where;
     check("where holds the camera, the window and its density", where?.camera.z === 1.5 && where.camera.x === -2300 && where.viewport.width === 1400 && where.viewport.height === 800 && where.devicePixelRatio === 2, JSON.stringify(where && { camera: where.camera, viewport: where.viewport, dpr: where.devicePixelRatio }));
     check("the region in window pixels is the box drawn", near(where?.regionPx, shown.target), `${where?.regionPx} vs ${shown.target}`);
