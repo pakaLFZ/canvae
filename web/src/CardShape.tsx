@@ -317,9 +317,11 @@ function SwapFrame({ src, sandbox, onFrame, title }: { src: string; sandbox?: st
           src={next}
           sandbox={sandbox}
           aria-hidden="true"
-          onLoad={() => {
+          onLoad={(e) => {
+            const element = e.currentTarget;
             setShown(next);
             setNext(null);
+            onFrame(element);
           }}
         />
       ) : null}
