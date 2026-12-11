@@ -474,7 +474,11 @@ function GridGuides() {
  * that card; a press elsewhere ends text editing; the right and middle buttons pan; a drag on empty canvas selects.
  */
 function canvasGestures(container: HTMLElement): () => void {
-  let pan: { x: number; y: number; moved: boolean } | null = null;
+  let pan: { x: number; y: number; moved: boolean; buttons: number } | null = null;
+  const endPan = () => {
+    pan = null;
+    document.documentElement.classList.remove("board-panning");
+  };
   let panned = false;
   const onDownFirst = (event: PointerEvent) => {
     editor.syncViewport();
@@ -491,8 +495,9 @@ function canvasGestures(container: HTMLElement): () => void {
   const onDown = (event: PointerEvent) => {
     const target = event.target as Element;
     if (event.button === 1 || event.button === 2 || (event.button === 0 && editor.tool.get() === "hand")) {
-      pan = { x: event.clientX, y: event.clientY, moved: false };
+      pan = { x: event.clientX, y: event.clientY, moved: false, buttons: 1 << [0, 2, 1][event.button]! };
       panned = false;
+      document.documentElement.classList.add("board-panning");
       return;
     }
     if (event.button !== 0 || !target.classList?.contains("react-flow__pane") || editor.tool.get() !== "select") return;
@@ -502,15 +507,16 @@ function canvasGestures(container: HTMLElement): () => void {
     editor.pointerScreen.set({ x: event.clientX, y: event.clientY });
     snapOff = event.metaKey || event.ctrlKey;
     if (!pan) return;
+    if ((event.buttons & pan.buttons) === 0) return endPan();
     const dx = event.clientX - pan.x;
     const dy = event.clientY - pan.y;
     if (!pan.moved && Math.hypot(dx, dy) < CLICK_PX) return;
-    pan = { x: event.clientX, y: event.clientY, moved: true };
+    pan = { ...pan, x: event.clientX, y: event.clientY, moved: true };
     panned = true;
     const camera = editor.getCamera();
     editor.setCamera({ x: camera.x + dx / camera.z, y: camera.y + dy / camera.z, z: camera.z }, { immediate: true });
   };
-  const onUp = () => (pan = null);
+  const onUp = () => endPan();
   const onMenu = (event: MouseEvent) => {
     event.preventDefault();
     panned = false;
@@ -521,6 +527,8 @@ function canvasGestures(container: HTMLElement): () => void {
   container.addEventListener("pointerdown", onDown);
   addEventListener("pointermove", onMove, true);
   addEventListener("pointerup", onUp, true);
+  addEventListener("pointercancel", onUp, true);
+  addEventListener("blur", onUp);
   addEventListener("contextmenu", onMenu, true);
   addEventListener("keydown", onKey, true);
   addEventListener("keyup", onKey, true);
@@ -530,6 +538,8 @@ function canvasGestures(container: HTMLElement): () => void {
     container.removeEventListener("pointerdown", onDown);
     removeEventListener("pointermove", onMove, true);
     removeEventListener("pointerup", onUp, true);
+    removeEventListener("pointercancel", onUp, true);
+    removeEventListener("blur", onUp);
     removeEventListener("contextmenu", onMenu, true);
     removeEventListener("keydown", onKey, true);
     removeEventListener("keyup", onKey, true);
