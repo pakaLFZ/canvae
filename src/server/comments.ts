@@ -1,17 +1,25 @@
 /**
- * Comments on disk, one folder each under `.tabula/comments/<id>/`: `comment.json` and the region screenshots taken
- * as messages arrive. Screenshots need Playwright; without it a comment is kept without them and the reason is said once.
- * A message is saved and answered at once; its screenshot is taken after, saved into the message and announced through
- * `shotTaken`, so sending a comment never waits for the browser.
+ * Comments on disk, one folder each under `.tabula/comments/<id>/`: `comment.json` and the pictures of each message.
+ * A message is saved and answered at once; its pictures come after, are saved into the message and announced through
+ * `shotTaken`, so sending a comment never waits for them. A message sent from the board carries `where` and its
+ * pictures are the user's own view, captured in their browser and uploaded (`pictures`); when none arrives, or the
+ * browser says its capture failed, the server renders the region and the user's view headless instead (Playwright's
+ * Chromium; without it a comment is kept without pictures and the reason is said once).
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { coveredCards, Refused, type Region } from "../core/board.js";
-import { commentId, statusAfter, USER, type BoardComment, type CommentMessage, type CommentStatus } from "../core/comments.js";
+import { commentId, statusAfter, USER, type BoardComment, type CommentMessage, type CommentStatus, type Where } from "../core/comments.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
 
 type Browser = import("playwright").Browser;
+type Pictures = { view: string; region: string | null } | { failed: string };
+
+/** How long the server waits for the browser's pictures of a message before rendering them itself. */
+const BROWSER_PICTURES_WAIT = 20_000;
+const PNG = "data:image/png;base64,";
+const PICTURE_DENSITY_MAX = 2;
 type Page = import("playwright").Page;
 
 /** Wait (at most 20 s) until every same-site card frame that names a `tabula-ready` selector shows it, so a screenshot or a height measure sees what the page draws after it loads. */
@@ -43,6 +51,8 @@ export class CommentStore {
   private browser: Promise<Browser | null> | null = null;
   /** The comment each client nonce made, so a send repeated by a double Enter or a retry makes one comment. */
   private sent = new Map<string, Promise<BoardComment>>();
+  /** The messages whose browser pictures are awaited, by `<comment>/<index>`. */
+  private awaited = new Map<string, (pictures: Pictures) => void>();
 
   constructor(
     private readonly store: BoardStore,
@@ -78,18 +88,18 @@ export class CommentStore {
     this.comments.set(comment.id, comment);
   }
 
-  add(page: string, region: Region | null, text: string, author = USER, nonce?: string, cards?: string[]): Promise<BoardComment> {
-    if (!nonce) return this.create(page, region, text, author, cards);
+  add(page: string, region: Region | null, text: string, author = USER, nonce?: string, cards?: string[], where?: Where | null): Promise<BoardComment> {
+    if (!nonce) return this.create(page, region, text, author, cards, where);
     const earlier = this.sent.get(nonce);
     if (earlier) return earlier;
-    const made = this.create(page, region, text, author, cards);
+    const made = this.create(page, region, text, author, cards, where);
     this.sent.set(nonce, made);
     made.catch(() => this.sent.delete(nonce));
     return made;
   }
 
   /** `cards`, when given, names the cards the comment is about (a click on one card); otherwise they are the cards the region overlaps, or none for a comment on the whole page. */
-  private async create(page: string, region: Region | null, text: string, author: string, cards?: string[]): Promise<BoardComment> {
+  private async create(page: string, region: Region | null, text: string, author: string, cards?: string[], where?: Where | null): Promise<BoardComment> {
     this.store.page(page);
     if (!text.trim()) throw new Refused("a comment needs a message", 'tabula comment add --page <page> --region x,y,w,h --text "<message>"');
     if (region !== null && (!Array.isArray(region) || region.length !== 4 || region.some((v) => !Number.isFinite(v)) || region[2] <= 0 || region[3] <= 0))
@@ -101,28 +111,27 @@ export class CommentStore {
       page,
       region,
       cards: cards ?? (region ? coveredCards(region, this.store.cardsOf(page)) : []),
-      thread: [{ author, at: now, text }],
+      thread: [{ author, at: now, text, ...(where ? { where } : {}) }],
       status: statusAfter(author),
       createdAt: now,
       updatedAt: now,
     };
     this.save(comment);
-    this.shootLater(comment, comment.thread[0]!, "shot-0.png");
+    this.pictureLater(comment, 0);
     return comment;
   }
 
-  async reply(id: string, text: string, author: string): Promise<BoardComment> {
+  async reply(id: string, text: string, author: string, where?: Where | null): Promise<BoardComment> {
     const comment = this.get(id);
     if (!text.trim()) throw new Refused("a reply needs a message", `tabula comment reply ${id} --text "<message>"`);
     if ((comment.status === "resolved" || comment.status === "held") && author !== USER)
       throw new Refused(`comment ${id} is ${comment.status}; agents leave it until the user moves it back to the queue`, "tabula comments --open");
-    const shotName = `shot-${comment.thread.length}.png`;
-    const message: CommentMessage = { author, at: new Date().toISOString(), text };
+    const message: CommentMessage = { author, at: new Date().toISOString(), text, ...(where ? { where } : {}) };
     comment.thread.push(message);
     comment.status = statusAfter(author);
     comment.updatedAt = new Date().toISOString();
     this.save(comment);
-    if (author === USER) this.shootLater(comment, message, shotName);
+    if (author === USER) this.pictureLater(comment, comment.thread.length - 1);
     return comment;
   }
 
@@ -162,22 +171,66 @@ export class CommentStore {
     }
   }
 
-  /** Take a message's screenshot after it has been saved and answered, then save it into the message and announce it. */
-  private shootLater(comment: BoardComment, message: CommentMessage, name: string): void {
-    void this.shoot(comment, name).then((shot) => {
-      if (shot) message.shot = shot;
+  /** Picture a message after it has been saved and answered, then save the pictures into the message and announce it. */
+  private pictureLater(comment: BoardComment, index: number): void {
+    const message = comment.thread[index]!;
+    void this.picture(comment, message, index).then(() => {
       this.save(comment);
       this.shotTaken(comment, message);
     });
   }
 
-  /** The region as the board shows it now, rendered by the board's own page in shot mode. */
-  private async shoot(comment: BoardComment, name: string): Promise<string | null> {
-    return (await this.shot(comment.page, comment.region, join(this.dir(comment.id), name))) ? name : null;
+  /** The browser's own pictures of the message when it sends them in time, else the region and the user's view rendered here. */
+  private async picture(comment: BoardComment, message: CommentMessage, index: number): Promise<void> {
+    const folder = this.dir(comment.id);
+    const viewName = `view-${index}.png`;
+    const shotName = `shot-${index}.png`;
+    if (message.where) {
+      const key = `${comment.id}/${index}`;
+      const sent = await new Promise<Pictures>((done) => {
+        const timer = setTimeout(() => done({ failed: `no picture came from the browser within ${BROWSER_PICTURES_WAIT / 1000} s` }), BROWSER_PICTURES_WAIT);
+        this.awaited.set(key, (pictures) => {
+          clearTimeout(timer);
+          done(pictures);
+        });
+      });
+      this.awaited.delete(key);
+      if ("view" in sent) {
+        writeAtomic(join(folder, viewName), Buffer.from(sent.view.slice(PNG.length), "base64"));
+        if (sent.region) writeAtomic(join(folder, shotName), Buffer.from(sent.region.slice(PNG.length), "base64"));
+        message.capture = "browser";
+        message.view = viewName;
+        message.shot = sent.region ? shotName : viewName;
+        return;
+      }
+      message.captureNote = sent.failed;
+    }
+    const shot = await this.shot(comment.page, comment.region, join(folder, shotName));
+    const where = message.where;
+    if (where) {
+      const [, , width, height] = where.canvas;
+      const shown: Region = [-where.camera.x, -where.camera.y, width / where.camera.z, height / where.camera.z];
+      const size = { width, height, density: Math.min(PICTURE_DENSITY_MAX, where.devicePixelRatio) };
+      if (await this.shot(where.page ?? comment.page, shown, join(folder, viewName), size)) message.view = viewName;
+    }
+    if (shot) message.shot = shotName;
+    message.capture = "server";
   }
 
-  /** A screenshot of a region of a page (the whole page when none is given) into `file`; false when none could be taken. */
-  async shot(pageId: string, region: Region | null, file: string): Promise<boolean> {
+  /** The browser's pictures of message `index` of comment `id`: data URLs of PNGs, or `failed` with the reason; refused when that message waits for none. */
+  pictures(id: string, index: number, body: Record<string, unknown>): { taken: true } {
+    const take = this.awaited.get(`${id}/${index}`);
+    if (!take) throw new Refused(`message ${index} of comment ${id} waits for no pictures`, "pictures are sent once, right after the message");
+    if (typeof body.failed === "string") return (take({ failed: body.failed }), { taken: true });
+    const region = body.region === null || body.region === undefined ? null : body.region;
+    if (typeof body.view !== "string" || !body.view.startsWith(PNG) || (region !== null && (typeof region !== "string" || !region.startsWith(PNG))))
+      throw new Refused("pictures are PNG data URLs: {view, region}", '{"view": "data:image/png;base64,...", "region": null}');
+    take({ view: body.view, region });
+    return { taken: true };
+  }
+
+  /** A screenshot of a region of a page (the whole page when none is given) into `file`, by default fitted to about 1600 x 1200; `size` gives the window (CSS pixels) and its density instead, so a region of that window's shape is shown at the zoom the window had. False when none could be taken. */
+  async shot(pageId: string, region: Region | null, file: string, size?: { width: number; height: number; density: number }): Promise<boolean> {
     this.browser ??= this.launch();
     const browser = await this.browser;
     if (!browser) return false;
@@ -185,7 +238,8 @@ export class CommentStore {
     if (!box) return false;
     const [x, y, w, h] = box;
     const scale = Math.min(2, 1600 / w, 1200 / h);
-    const page = await browser.newPage({ viewport: { width: Math.ceil(w * scale), height: Math.ceil(h * scale) } });
+    const viewport = size ? { width: Math.round(size.width), height: Math.round(size.height) } : { width: Math.ceil(w * scale), height: Math.ceil(h * scale) };
+    const page = await browser.newPage({ viewport, deviceScaleFactor: size?.density ?? 1 });
     try {
       await page.goto(`${this.base()}/?shot=${encodeURIComponent(pageId)}&region=${x},${y},${w},${h}`, { waitUntil: "load" });
       await page.waitForFunction(() => (window as unknown as { __TABULA_READY__?: boolean }).__TABULA_READY__ === true, null, { timeout: 30_000 });

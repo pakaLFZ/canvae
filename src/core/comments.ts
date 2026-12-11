@@ -13,8 +13,35 @@ export interface CommentMessage {
   author: string;
   at: string;
   text: string;
-  /** The region's screenshot when this message was written, a file in the comment's folder. */
+  /** The region's screenshot when this message was written (the whole view for a comment on the whole page), a file in the comment's folder. */
   shot?: string;
+  /** The picture of the user's whole window when this message was written (the region outlined), a file in the comment's folder. */
+  view?: string;
+  /** Who made the pictures: "browser", the user's own view captured in their browser at the moment of sending, or "server", the board rendered again headless. */
+  capture?: "browser" | "server";
+  /** Why the browser's own capture was not used, when it was expected and failed. */
+  captureNote?: string;
+  /** Where things stood in the user's browser when the message was sent: only a message sent from the board carries it. */
+  where?: Where;
+}
+
+/** Measured in the user's browser at the moment of sending (web/src/commentView.ts, web/src/commentPlaces.ts); the server keeps it as sent. */
+export interface Where {
+  camera: { x: number; y: number; z: number };
+  viewport: { width: number; height: number };
+  devicePixelRatio: number;
+  canvas: [number, number, number, number];
+  page: string;
+  regionPx: [number, number, number, number] | null;
+  cards: unknown[];
+}
+
+/** A `where` as the browser sent it, or null when it is missing or not one. */
+export function whereOf(value: unknown): Where | null {
+  const where = value as Where | null;
+  if (!where || typeof where !== "object" || !where.camera || !where.viewport || !Array.isArray(where.canvas) || !Array.isArray(where.cards)) return null;
+  const numbers = [where.camera.x, where.camera.y, where.camera.z, where.viewport.width, where.viewport.height, where.devicePixelRatio, ...where.canvas];
+  return numbers.every((n) => typeof n === "number" && Number.isFinite(n)) && where.camera.z > 0 ? where : null;
 }
 
 export interface BoardComment {

@@ -9,6 +9,7 @@ import { useValue } from "@tldraw/state-react";
 import { useEditor, type Editor } from "./editor";
 import { CARD, type CardShape } from "./CardShape";
 import { addComment, comments, openComment, tool } from "./model";
+import { seeNow } from "./commentView";
 
 type Box = [number, number, number, number];
 
@@ -48,7 +49,8 @@ export function CommentLayer() {
   };
   const send = async (text: string) => {
     if (!box) return;
-    const sent = addComment(page, box, text, `${Date.now()}-${Math.random().toString(36).slice(2)}`, picked ? [picked] : undefined);
+    const named = picked ? [picked] : [];
+    const sent = addComment(page, box, text, `${Date.now()}-${Math.random().toString(36).slice(2)}`, picked ? [picked] : undefined, seeNow(page, box, named));
     discard();
     tool.set("select");
     await sent;

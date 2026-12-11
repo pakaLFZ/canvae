@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
 import { pushUndo } from "./undo";
+import { seeNow } from "./commentView";
 import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, say, type BoardComment, type CommentStatus, copyPageReference, alignPage, saveCard, setSmartGesture, setViewOnly, setWarmAll, setWrapCode, smartGestures, viewOnly, warmsAll, wrapsCode } from "./model";
 
 /** Auto align the page once, undoable: the cards that moved go back where they were. */
@@ -171,7 +172,7 @@ function Thread({ editor, comment }: { editor: Editor; comment: BoardComment }) 
         </button>
       ) : null}
       {open && comment.status !== "resolved" && !READ_ONLY ? (
-        <CommentInput placeholder="Reply" label="Reply" onSend={(text) => replyComment(comment.id, text)} />
+        <CommentInput placeholder="Reply" label="Reply" onSend={(text) => replyComment(comment.id, text, seeNow(comment.page, comment.region, comment.cards))} />
       ) : null}
     </article>
   );
@@ -204,7 +205,7 @@ function CommentsTab({ editor }: { editor: Editor }) {
     </div>
     {READ_ONLY ? null : (
       <div className="comments-foot">
-        <CommentInput placeholder="Comment on this page" label="Comment on this page" onSend={(text) => addComment(page, null, text, `${Date.now()}-${Math.random().toString(36).slice(2)}`)} />
+        <CommentInput placeholder="Comment on this page" label="Comment on this page" onSend={(text) => addComment(page, null, text, `${Date.now()}-${Math.random().toString(36).slice(2)}`, undefined, seeNow(page, null, []))} />
       </div>
     )}
     </div>
