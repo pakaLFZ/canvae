@@ -4,6 +4,7 @@
  */
 import { atom } from "@tldraw/state";
 import type { PageId, ShapeId } from "./editor";
+import type { Seen } from "./commentView";
 import type { Grid } from "../../src/core/grid";
 import type { Stroke, TableStyle } from "../../src/core/board";
 import { groupNumbers } from "../../src/core/numbers";
@@ -487,7 +488,7 @@ export const renameBoard = (title: string) => call("PATCH", `/workspace/api/boar
 export const movePage = (id: string, folder: string | null, before: string | null) => call("POST", `/api/pages/${id}/move`, { folder, before });
 
 /** Show a comment at once, as sent by the user, and send it; the server's copy replaces it, and a refused send takes it away again. */
-export async function addComment(page: string, region: [number, number, number, number] | null, text: string, nonce: string, cards?: string[]): Promise<void> {
+export async function addComment(page: string, region: [number, number, number, number] | null, text: string, nonce: string, cards?: string[], seen?: Seen | null): Promise<void> {
   const now = new Date().toISOString();
   const shown: BoardComment = {
     id: `sending-${nonce}`,
@@ -501,9 +502,10 @@ export async function addComment(page: string, region: [number, number, number, 
   };
   comments.set([...comments.get(), shown]);
   try {
-    const saved = (await call("POST", "/api/comments", { page, region, text, nonce, cards })) as BoardComment;
+    const saved = (await call("POST", "/api/comments", { page, region, text, nonce, cards, where: seen?.where })) as BoardComment;
     const others = comments.get().filter((comment) => comment.id !== shown.id && comment.id !== saved.id);
     comments.set([...others, saved]);
+    void seen?.send(saved.id, 0);
   } catch {
     comments.set(comments.get().filter((comment) => comment.id !== shown.id));
   }
@@ -512,13 +514,14 @@ export async function addComment(page: string, region: [number, number, number, 
 export const moveComment = (id: string, change: { status?: CommentStatus; rank?: number }) => call("PATCH", `/api/comments/${id}`, change);
 
 /** Show a reply at once, as sent by the user, and send it; a refused send takes it away again. */
-export async function replyComment(id: string, text: string): Promise<void> {
+export async function replyComment(id: string, text: string, seen?: Seen | null): Promise<void> {
   const message = { author: "user", at: new Date().toISOString(), text };
   const withMessage = (comment: BoardComment): BoardComment => ({ ...comment, thread: [...comment.thread, message], status: "open", updatedAt: message.at });
   comments.set(comments.get().map((comment) => (comment.id === id ? withMessage(comment) : comment)));
   try {
-    const saved = (await call("POST", `/api/comments/${id}/messages`, { text })) as BoardComment;
+    const saved = (await call("POST", `/api/comments/${id}/messages`, { text, where: seen?.where })) as BoardComment;
     comments.set(comments.get().map((comment) => (comment.id === id ? saved : comment)));
+    void seen?.send(id, saved.thread.length - 1);
   } catch {
     comments.set(comments.get().map((comment) => (comment.id === id ? { ...comment, thread: comment.thread.filter((m) => m !== message) } : comment)));
   }

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { commentViewChecks } from "./commentview";
 
 const TABULA = fileURLToPath(new URL("../bin/tabula", import.meta.url));
 const PYTHON = process.env.TABULA_PYTHON ?? "python3";
@@ -460,6 +461,7 @@ try {
   await page.getByLabel("Reply").press("Enter");
   await page.waitForFunction(() => [...document.querySelectorAll(".message")].some((m) => m.textContent?.includes("and the chart axis")), null, { timeout: 30_000 });
   check("the shared input sends a reply", true);
+  await commentViewChecks({ browser, origin, token, board, dir, tabula, check, bin: TABULA, errors });
 
   writeFileSync(join(board, "references.bib"), "@article{smith2020, title={A band}, author={Smith, Jane}, year={2020}, journal={J. Tests}}\n");
   tabula("text", "add", "notes", "--page", "main", "--text", "# Notes\n- one [@smith2020, p. 2]\n  - nested $E_\\mathrm{a}$\n\nSee [the table](main/table).", "--x", "0", "--y", "900", "--w", "400");

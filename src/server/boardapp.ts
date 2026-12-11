@@ -18,7 +18,7 @@ import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
 import { clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
 import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
-import { queueOrder, USER } from "../core/comments.js";
+import { queueOrder, USER, whereOf } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
 import { InvitationStore } from "./invitations.js";
@@ -1564,16 +1564,17 @@ export class BoardApp {
     this.routes.on("GET", "/api/queue", () => queueOrder(this.comments.list()));
     this.routes.on("POST", "/api/comments", async (_p, body) => {
       const region = body.region === undefined || body.region === null ? null : (body.region as Region);
-      const comment = await this.comments.add(text(body.page, "page", "--page <page>"), region, text(body.text, "text", '--text "<message>"'), typeof body.author === "string" ? body.author : USER, typeof body.nonce === "string" ? body.nonce : undefined, Array.isArray(body.cards) ? body.cards.map(String) : undefined);
+      const comment = await this.comments.add(text(body.page, "page", "--page <page>"), region, text(body.text, "text", '--text "<message>"'), typeof body.author === "string" ? body.author : USER, typeof body.nonce === "string" ? body.nonce : undefined, Array.isArray(body.cards) ? body.cards.map(String) : undefined, whereOf(body.where));
       this.emit({ type: "comment", comment, message: comment.thread[0], shotPending: comment.thread[0]!.author === USER });
       return comment;
     });
     this.routes.on("POST", "/api/comments/([^/]+)/messages", async ([id], body) => {
-      const comment = await this.comments.reply(id!, text(body.text, "text", '--text "<message>"'), typeof body.author === "string" ? body.author : USER);
+      const comment = await this.comments.reply(id!, text(body.text, "text", '--text "<message>"'), typeof body.author === "string" ? body.author : USER, whereOf(body.where));
       const message = comment.thread[comment.thread.length - 1]!;
       this.emit({ type: "comment", comment, message, shotPending: message.author === USER });
       return comment;
     });
+    this.routes.on("POST", "/api/comments/([^/]+)/messages/(\\d+)/pictures", ([id, index], body) => this.comments.pictures(id!, Number(index), body));
     this.routes.on("POST", "/api/comments/([^/]+)/resolve", ([id], body) => {
       const comment = this.comments.resolve(id!, typeof body.author === "string" ? body.author : USER);
       this.emit({ type: "comment", comment, message: null });

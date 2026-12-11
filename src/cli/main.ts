@@ -708,7 +708,27 @@ async function watch(board: string, once: boolean): Promise<void> {
     if (event.type === "comment" && !event.shotPending && event.comment && event.message && event.message.author === "user") {
       const comment = event.comment;
       const shot = event.message.shot ? join(board, ".tabula", "comments", comment.id, event.message.shot) : null;
-      line = { comment: comment.id, page: comment.page, cards: comment.cards, region: comment.region, text: event.message.text, shot, reply: `tabula comment reply ${comment.id} --text "<answer>"` };
+      const where = event.message.where;
+      const view = event.message.view ? join(board, ".tabula", "comments", comment.id, event.message.view) : null;
+      line = {
+        comment: comment.id,
+        page: comment.page,
+        cards: comment.cards,
+        region: comment.region,
+        text: event.message.text,
+        shot,
+        view,
+        capture: event.message.capture ?? null,
+        ...(event.message.captureNote ? { captureNote: event.message.captureNote } : {}),
+        regionPx: where?.regionPx ?? null,
+        camera: where?.camera ?? null,
+        viewport: where?.viewport ?? null,
+        devicePixelRatio: where?.devicePixelRatio ?? null,
+        canvas: where?.canvas ?? null,
+        shownPage: where?.page ?? null,
+        inCards: where?.cards ?? [],
+        reply: `tabula comment reply ${comment.id} --text "<answer>"`,
+      };
     }
     if (!line) return false;
     process.stdout.write(`${JSON.stringify(line)}\n`);

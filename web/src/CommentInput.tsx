@@ -6,6 +6,7 @@
  */
 import { ArrowUp } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { preloadCapture } from "./commentView";
 
 const MAX_LINES = 6;
 
@@ -43,6 +44,7 @@ export function CommentInput({ placeholder, label, onSend, onCancel, autoFocus, 
         value={text}
         placeholder={placeholder}
         aria-label={label}
+        onFocus={preloadCapture}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();

@@ -345,9 +345,18 @@ tabula search "barrier"                             # cards of every board by th
 ## The user's comments
 
 The user draws a box over cards, clicks one card (the comment is then about that card alone), or writes on the whole
-page from the panel (its `region` is null and its screenshot shows every card of the page). Keep `tabula watch` running while you work on a board: it prints
-one JSON line per comment or reply the user writes, with the page, the cards the box covers, the text and the path of a
-screenshot of the box. Read the screenshot, do the work, then answer in the thread:
+page from the panel (its `region` is null). Keep `tabula watch` running while you work on a board: it prints one JSON
+line per comment or reply the user writes, once its pictures are in. The pictures are taken in the user's own browser at
+the moment of sending, so they show what the user saw: their camera and zoom, every live frame in the state they left it
+(groups folded, nodes dragged, a structure turned), canvases and WebGL included. The line holds:
+
+- `comment`, `page`, `cards` (the cards the box covers), `region` (the box in board units), `text`, `reply` (the command to answer);
+- `shot`: the region cut from the user's view (the whole view for a comment on the whole page); `view`: the user's whole window, the region outlined in red. Read the view to see the context and the shot to see the detail;
+- `capture`: `browser` (the user's own view) or `server` (the browser's capture failed, `captureNote` says why, and the server rendered the region and the view afresh: same camera and window, but frames reloaded, so a state the user reached by clicking is missing from it);
+- `camera` {x, y, z}: a board point (x, y) shows at ((x + camera.x) * z + canvas[0], (y + camera.y) * z + canvas[1]) in window CSS pixels; `viewport` {width, height} and `devicePixelRatio` of the window; `canvas` (the board's canvas in the window); `shownPage` (the page the window showed); `regionPx` (the box in window CSS pixels, null for the whole page);
+- `inCards`, one entry per card the box touches: `card`, `box` (board units), `part` (the box's part of the card, from the card's top-left corner, board units), `partPx` (window pixels), `shows` (`live` frame, `picture` of a sleeping card, or `board` for tables, charts, text and controls). A live HTML card adds `frame`: `src`, `part` (the box in the frame document's CSS pixels, scroll included), `centre` (the elements under the box's centre, topmost first) and `inside` (up to 20 elements the box overlaps, the most covered first), each `{tag, id, class, text, box, path}`. Other cards give `centre` and `inside` with boxes in card units. To find what the user pointed at inside an HTML card, search your page's source for the `id`, `class` or `path` of `centre[0]` and the first `inside` entries; a frame from another site says `unreadable`.
+
+The capture is made with SnapDOM (https://github.com/zumerlab/snapdom, MIT): it copies the rendered page, same-site frames and readable canvases into a picture; card pages are served with WebGL's `preserveDrawingBuffer` on, so a viewer's canvas reads back. A frame from another site, a PDF in the browser's viewer and a WebGPU canvas are not in the picture. Do the work, then answer in the thread:
 
 ```bash
 tabula watch                                        # blocks; --once returns after the first line
