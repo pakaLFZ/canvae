@@ -4,12 +4,25 @@
  * the card's body has, with a transparent background where the page has none, whenever the card's output (or its file) or its size changes, and kept beside the output:
  * `.tabula/cache/<key>/poster-clear-<w>x<h>@2x.png` for a script card, `.tabula/posters/` for a local HTML embed. A poster holds two device pixels per CSS pixel of the card, a retina screen's at zoom 1, so it is as sharp as the live frame it stands in for there.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isModel, netronPage, type Card } from "../core/board.js";
 import type { CommentStore } from "./comments.js";
 import type { Runner } from "./runner.js";
 import type { BoardStore } from "./store.js";
+
+/** The CSS selector a card page names in `<meta name="tabula-ready" content="...">` (within its first 16 KB): its poster, `tabula shot` and `settle` wait until the selector matches, for a page that draws after it loads (a layout computed in the browser). */
+export function readySelector(file: string): string | undefined {
+  try {
+    const descriptor = openSync(file, "r");
+    const buffer = Buffer.alloc(16_384);
+    const read = readSync(descriptor, buffer, 0, buffer.length, 0);
+    closeSync(descriptor);
+    return /<meta\s+name=["']tabula-ready["']\s+content=["']([^"']+)["']/i.exec(buffer.toString("utf8", 0, read))?.[1];
+  } catch {
+    return undefined;
+  }
+}
 
 const TITLE_BAR = 26;
 const RENDERS_AT_ONCE = 2;
@@ -48,7 +61,7 @@ export class Posters {
     const state = this.runner.state(card);
     if (!state.output || !("html" in state.output) || state.output.cover !== undefined || !state.outputKey) return null;
     const url = `${this.base()}/cache/${state.outputKey}/${state.output.html}`;
-    return { url, file: join(this.runner.cacheDir(state.outputKey), `poster-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
+    return { url, ready: readySelector(join(this.runner.cacheDir(state.outputKey), state.output.html)), file: join(this.runner.cacheDir(state.outputKey), `poster-clear-${size}@${POSTER_DENSITY}x.png`), width, height };
   }
 
   /** The poster's file, rendered now when it does not exist yet; null when the card has none or no browser started. */
