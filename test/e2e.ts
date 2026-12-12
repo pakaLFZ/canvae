@@ -1167,7 +1167,7 @@ try {
   check("the right panel opens from its toggle", (await sorter.locator(".panel-toggle").getAttribute("aria-expanded")) === "true" && (await sorter.locator(".panel-lock").count()) === 1, `expanded ${await sorter.locator(".panel-toggle").getAttribute("aria-expanded")}, locks ${await sorter.locator(".panel-lock").count()}, stored ${await sorter.evaluate(() => localStorage.getItem("tabula.panel"))}`);
   await sorter.getByRole("button", { name: "Read only" }).click();
   await sorter.waitForTimeout(300);
-  const lockedState = await sorter.evaluate(() => ({ toolbar: document.querySelectorAll(".toolbar").length, readonly: (window as unknown as { __TABULA_EDITOR__: { getInstanceState(): { isReadonly: boolean } } }).__TABULA_EDITOR__.getInstanceState().isReadonly, newPage: [...document.querySelectorAll(".rail-row")].some((row) => row.textContent === "New page") }));
+  const lockedState = await sorter.evaluate(() => ({ toolbar: document.querySelectorAll(".toolbar").length, readonly: (window as unknown as { __TABULA_EDITOR__: { getInstanceState(): { isReadonly: boolean } } }).__TABULA_EDITOR__.getInstanceState().isReadonly, newPage: document.querySelectorAll('[aria-label="New page"]').length > 0 }));
   check("Read only hides the tool row and locks the canvas and the page list", lockedState.toolbar === 0 && lockedState.readonly && !lockedState.newPage, JSON.stringify(lockedState));
   await sorter.getByRole("button", { name: "Read only" }).click();
   await sorter.waitForTimeout(300);

@@ -193,7 +193,7 @@ button { font: inherit; color: inherit; }
 .rail-toggle.shut, .panel-toggle.shut, .panel-copy.shut, .panel-lock.shut { background: var(--glass-fill); border-color: var(--glass-edge); box-shadow: var(--glass-lift); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); backdrop-filter: blur(var(--glass-blur)) saturate(180%); }
 .rail-toggle:hover, .panel-toggle:hover, .panel-copy:hover, .panel-lock:hover { color: var(--ink); background: var(--whisper); }
 .rail-toggle.shut:hover, .panel-toggle.shut:hover, .panel-copy.shut:hover, .panel-lock.shut:hover { background: var(--raised); }
-.rail-head { display: flex; align-items: center; gap: var(--corner-gap); min-height: calc(var(--corner-btn) + 2 * var(--header-pad)); padding: var(--header-pad) var(--header-pad) var(--header-pad) calc(var(--header-pad) + var(--corner-btn) + var(--corner-gap)); box-sizing: border-box; }
+.rail-head { display: flex; align-items: center; gap: 2px; min-height: calc(var(--corner-btn) + 2 * var(--header-pad)); padding: var(--header-pad) var(--header-pad) var(--header-pad) calc(var(--header-pad) + var(--corner-btn) + 2px); box-sizing: border-box; }
 .rail-head .icon-button, .panel-head .icon-button { width: var(--corner-btn); height: var(--corner-btn); border-radius: var(--radius-xl); }
 .rail-title { margin: 0; padding: 6px 18px 14px; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-home { flex: none; }
@@ -201,7 +201,7 @@ button { font: inherit; color: inherit; }
 .rail-section { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 12px; overflow-y: auto; }
 .rail-title-row + .rail-section { padding-top: 0; }
 .rail > .rail-section { flex: 1; min-height: 0; }
-.rail-foot { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 8px; border-top: 1px solid var(--line); }
+.rail-adder { flex: none; padding: 0 8px 8px; }
 .rail-title-row { position: relative; display: flex; align-items: center; }
 .rail-title-row .rail-title { flex: 1; min-width: 0; }
 .rail-title-edit { position: absolute; right: 10px; top: 4px; opacity: 0; color: var(--ink-faint); }
