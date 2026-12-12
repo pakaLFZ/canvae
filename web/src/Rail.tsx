@@ -19,7 +19,7 @@ const SLIDE = { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 const OPEN_KEY = "tabula.rail";
 const WIDTH_KEY = "tabula.rail.width";
 const SHUT_KEY = `tabula.rail.shut.${TOKEN}`;
-const MIN_W = 180;
+const MIN_W = 220;
 const MAX_W = 420;
 
 function stored(key: string): string | null {
@@ -420,30 +420,28 @@ export function Rail({ editor }: { editor: Editor }) {
     );
   };
   const lifted = drag ? (drag.kind === "folder" ? tree.folders[drag.id]?.title : pages.find((p) => p.id === drag.id)?.title) : undefined;
-  const newRow = (kind: "page" | "folder") =>
-    adding === kind ? (
-      <input
-        key={kind}
-        className="rail-input"
-        autoFocus
-        placeholder={kind === "folder" ? "Folder title" : "Page title"}
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onBlur={add}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") add();
-          if (e.key === "Escape") {
-            setTitle("");
-            setAdding(null);
-          }
-        }}
-      />
-    ) : (
-      <button key={kind} className="rail-row quiet" onClick={() => setAdding(kind)}>
-        {kind === "folder" ? <FolderPlus size={14} strokeWidth={1.75} /> : <Plus size={14} strokeWidth={1.75} />}
-        <span className="rail-row-title">{kind === "folder" ? "New folder" : "New page"}</span>
-      </button>
-    );
+  const adder = READ_ONLY || locked || !adding ? null : (
+    <input
+      className="rail-input"
+      autoFocus
+      placeholder={adding === "folder" ? "Folder title" : "Page title"}
+      value={title}
+      onChange={(e) => setTitle(e.target.value)}
+      onBlur={add}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") add();
+        if (e.key === "Escape") {
+          setTitle("");
+          setAdding(null);
+        }
+      }}
+    />
+  );
+  const addButton = (kind: "page" | "folder") => (
+    <button key={kind} className="icon-button rail-home" aria-label={kind === "folder" ? "New folder" : "New page"} aria-pressed={adding === kind} onClick={() => setAdding(kind)}>
+      {kind === "folder" ? <FolderPlus size={16} strokeWidth={1.75} /> : <Plus size={16} strokeWidth={1.75} />}
+    </button>
+  );
   return (
     <>
       <button className={open ? "rail-toggle" : "rail-toggle shut"} aria-label={open ? "Hide pages" : "Show pages"} aria-expanded={open} onClick={toggle}>
@@ -464,7 +462,9 @@ export function Rail({ editor }: { editor: Editor }) {
           >
             <Copy size={16} strokeWidth={1.75} />
           </button>
+          {READ_ONLY || locked ? null : [addButton("page"), addButton("folder")]}
         </header>
+        {adder ? <div className="rail-adder">{adder}</div> : null}
         <BoardTitle title={loaded?.title} />
         <div className="rail-section">
           <DndContext sensors={sensors} collisionDetection={underPointer} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} onDragStart={begin} onDragMove={moving} onDragEnd={drop} onDragCancel={cancel}>
@@ -483,7 +483,6 @@ export function Rail({ editor }: { editor: Editor }) {
             </DragOverlay>, document.body)}
           </DndContext>
         </div>
-        {READ_ONLY || locked ? null : <footer className="rail-foot">{[newRow("page"), newRow("folder")]}</footer>}
       </aside>
       {open ? null : <PageDock editor={editor} tree={tree} shut={shut} pages={pages} current={currentPage} />}
       {open ? (
