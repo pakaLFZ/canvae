@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T04:00:00Z",
+  "title": "Design System: tabula",
+  "extensions": {
+    "colorMeta": {
+      "desk": {
+        "role": "neutral",
+        "displayName": "Desk",
+        "canonical": "oklch(93.6% 0.005 247.9)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414244",
+          "#5f6163",
+          "#808385",
+          "#a3a5a7",
+          "#c7c9cb",
+          "#edeef0"
+        ]
+      },
+      "plate": {
+        "role": "neutral",
+        "displayName": "Plate",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414243",
+          "#606163",
+          "#818284",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(18.5% 0.009 255.6)",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242527",
+          "#404245",
+          "#5e6166",
+          "#7f8388",
+          "#a2a5aa",
+          "#c7c9cd",
+          "#edeff1"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "canonical": "oklch(37.6% 0.018 254.7)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#222529",
+          "#3e4248",
+          "#5c626a",
+          "#7b838d",
+          "#9fa6ae",
+          "#c4cad0",
+          "#ebeff4"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "canonical": "oklch(50.3% 0.021 253.5)",
+        "tonalRamp": [
+          "#090b0e",
+          "#222529",
+          "#3d4349",
+          "#5b626b",
+          "#7a838f",
+          "#9ea6af",
+          "#c4cad1",
+          "#ebeff4"
+        ]
+      },
+      "ink-hover": {
+        "role": "neutral",
+        "displayName": "Ink Hover",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242527",
+          "#404245",
+          "#5e6166",
+          "#7f8388",
+          "#a2a5aa",
+          "#c7c9cd",
+          "#edeff1"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "oklch(90.8% 0.008 253.9)",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242527",
+          "#404245",
+          "#5f6165",
+          "#7f8387",
+          "#a2a5a9",
+          "#c7c9cc",
+          "#edeff1"
+        ]
+      },
+      "wash": {
+        "role": "neutral",
+        "displayName": "Wash",
+        "canonical": "oklch(96.9% 0.003 247.9)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414243",
+          "#606163",
+          "#818284",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "blue": {
+        "role": "primary",
+        "displayName": "Variable Blue",
+        "canonical": "oklch(53.2% 0.131 244.0)",
+        "tonalRamp": [
+          "#000c19",
+          "#06273f",
+          "#10466a",
+          "#1c669a",
+          "#2d89ca",
+          "#69ace2",
+          "#9dd0fa",
+          "#e2f1fe"
+        ]
+      },
+      "blue-ink": {
+        "role": "primary",
+        "displayName": "Deep Variable Blue",
+        "canonical": "oklch(45.7% 0.113 244.0)",
+        "tonalRamp": [
+          "#010c18",
+          "#0d273b",
+          "#1c4665",
+          "#2c6692",
+          "#3f89c0",
+          "#73acda",
+          "#a4cff3",
+          "#e1f1ff"
+        ]
+      },
+      "sky": {
+        "role": "primary",
+        "displayName": "Sky",
+        "canonical": "oklch(73.5% 0.117 236.2)",
+        "tonalRamp": [
+          "#000d17",
+          "#05283b",
+          "#0e4764",
+          "#196990",
+          "#2a8cbe",
+          "#68aed8",
+          "#9dd1f2",
+          "#dff2fe"
+        ]
+      },
+      "sky-wash": {
+        "role": "primary",
+        "displayName": "Sky Wash",
+        "tonalRamp": [
+          "#000d17",
+          "#05283b",
+          "#0e4764",
+          "#196990",
+          "#2a8cbe",
+          "#68aed8",
+          "#9dd1f2",
+          "#dff2fe"
+        ]
+      },
+      "verm": {
+        "role": "secondary",
+        "displayName": "Vermillion",
+        "canonical": "oklch(62.1% 0.170 47.5)",
+        "tonalRamp": [
+          "#180500",
+          "#3e1803",
+          "#6a2e09",
+          "#984611",
+          "#c96020",
+          "#e98855",
+          "#fcb795",
+          "#fdeae1"
+        ]
+      },
+      "verm-ink": {
+        "role": "secondary",
+        "displayName": "Deep Vermillion",
+        "canonical": "oklch(51.9% 0.143 45.4)",
+        "tonalRamp": [
+          "#190500",
+          "#3d1907",
+          "#683013",
+          "#964820",
+          "#c56330",
+          "#e08d67",
+          "#f9b89a",
+          "#feeae1"
+        ]
+      },
+      "green": {
+        "role": "tertiary",
+        "displayName": "Bluish Green",
+        "canonical": "oklch(62.0% 0.130 165.5)",
+        "tonalRamp": [
+          "#000f08",
+          "#042d1f",
+          "#0c4e38",
+          "#167254",
+          "#269872",
+          "#5fba95",
+          "#98dabd",
+          "#cefbe6"
+        ]
+      },
+      "green-ink": {
+        "role": "tertiary",
+        "displayName": "Deep Green",
+        "canonical": "oklch(45.9% 0.095 166.6)",
+        "tonalRamp": [
+          "#010f09",
+          "#0d2b21",
+          "#1d4c3b",
+          "#2e6f57",
+          "#429476",
+          "#76b59b",
+          "#a6d6c1",
+          "#d7f7e9"
+        ]
+      },
+      "green-wash": {
+        "role": "tertiary",
+        "displayName": "Green Wash",
+        "tonalRamp": [
+          "#000f08",
+          "#042d1f",
+          "#0c4e38",
+          "#167254",
+          "#269872",
+          "#5fba95",
+          "#98dabd",
+          "#cefbe6"
+        ]
+      },
+      "orange": {
+        "role": "tertiary",
+        "displayName": "Orange",
+        "canonical": "oklch(75.3% 0.158 76.8)",
+        "tonalRamp": [
+          "#120900",
+          "#332104",
+          "#573c0b",
+          "#7f5915",
+          "#ac7604",
+          "#d19a3d",
+          "#edc181",
+          "#feecd2"
+        ]
+      },
+      "orange-ink": {
+        "role": "tertiary",
+        "displayName": "Deep Orange",
+        "canonical": "oklch(47.9% 0.100 76.2)",
+        "tonalRamp": [
+          "#120900",
+          "#312209",
+          "#553d16",
+          "#7c5a25",
+          "#a47a37",
+          "#c29f6b",
+          "#e0c49d",
+          "#fdecd3"
+        ]
+      },
+      "term": {
+        "role": "neutral",
+        "displayName": "Terminal",
+        "canonical": "oklch(20.8% 0.009 255.6)",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242527",
+          "#404245",
+          "#5e6166",
+          "#7f8388",
+          "#a2a5aa",
+          "#c7c9cd",
+          "#edeff1"
+        ]
+      },
+      "term-ink": {
+        "role": "neutral",
+        "displayName": "Terminal Text",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242527",
+          "#404245",
+          "#5e6166",
+          "#7f8388",
+          "#a2a5aa",
+          "#c7c9cd",
+          "#edeff1"
+        ]
+      },
+      "term-dim": {
+        "role": "neutral",
+        "displayName": "Terminal Output",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#222529",
+          "#3e4248",
+          "#5c626a",
+          "#7b838d",
+          "#9fa6ae",
+          "#c4cad0",
+          "#ebeff4"
+        ]
+      },
+      "term-keyword": {
+        "role": "neutral",
+        "displayName": "Terminal Keyword",
+        "tonalRamp": [
+          "#000c19",
+          "#06273f",
+          "#10466a",
+          "#1c669a",
+          "#2d89ca",
+          "#69ace2",
+          "#9dd0fa",
+          "#e2f1fe"
+        ]
+      },
+      "term-string": {
+        "role": "neutral",
+        "displayName": "Terminal String",
+        "tonalRamp": [
+          "#120900",
+          "#332104",
+          "#573c0b",
+          "#7f5915",
+          "#ac7604",
+          "#d19a3d",
+          "#edc181",
+          "#feecd2"
+        ]
+      },
+      "term-error": {
+        "role": "neutral",
+        "displayName": "Terminal Error",
+        "tonalRamp": [
+          "#180500",
+          "#3e1803",
+          "#6a2e09",
+          "#984611",
+          "#c96020",
+          "#e98855",
+          "#fcb795",
+          "#fdeae1"
+        ]
+      },
+      "term-fix": {
+        "role": "neutral",
+        "displayName": "Terminal Fix",
+        "tonalRamp": [
+          "#000f08",
+          "#042d1f",
+          "#0c4e38",
+          "#167254",
+          "#269872",
+          "#5fba95",
+          "#98dabd",
+          "#cefbe6"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The page headline above Fig. 1 (to 3.3rem, max width 25em, 2rem on phones); the closing band line uses the same style."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The one-sentence claim above each figure plate."
+      },
+      "variable": {
+        "displayName": "Variable",
+        "purpose": "The monumental current value of the hero variable, in Variable Blue."
+      },
+      "letter": {
+        "displayName": "Panel letter",
+        "purpose": "Bold lower-case letter at a panel's top left."
+      },
+      "title": {
+        "displayName": "Panel title",
+        "purpose": "The panel's plain name beside its letter."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running copy and Methods text; 16 px on phones."
+      },
+      "legend": {
+        "displayName": "Legend",
+        "purpose": "Figure legends, max 75ch, opening with 'Fig. N | Title.' in bold."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Run state, column heads and chart ticks; inside SVGs held at CSS size by the --k counter-scale."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Pill and outline button labels."
+      },
+      "mono-prompt": {
+        "displayName": "Mono prompt",
+        "purpose": "The agent prompt the reader copies."
+      },
+      "mono-code": {
+        "displayName": "Mono code",
+        "purpose": "Terminals, code blocks and folder trees."
+      }
+    },
+    "shadows": [
+      {
+        "name": "lift",
+        "value": "0 1px 2px rgb(16 19 23 / 0.06), 0 18px 40px -22px rgb(16 19 23 / 0.28)",
+        "purpose": "Every figure plate on the desk. The only surface elevation."
+      },
+      {
+        "name": "thumb",
+        "value": "0 1px 3px rgb(16 19 23 / 0.35)",
+        "purpose": "The slider thumb, with a 3 px white ring."
+      },
+      {
+        "name": "selected-segment",
+        "value": "0 1px 2px rgb(16 19 23 / 0.12), 0 2px 6px -2px rgb(16 19 23 / 0.12)",
+        "purpose": "The chosen option of a segmented control."
+      },
+      {
+        "name": "focus",
+        "value": "outline: 2px solid #0072b2; outline-offset: 2px",
+        "purpose": "Keyboard focus on every control."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing for every transition and sequence."
+      },
+      {
+        "name": "control",
+        "value": "160ms",
+        "purpose": "Button colour and press, table value fades."
+      },
+      {
+        "name": "follow",
+        "value": "220ms",
+        "purpose": "The reference line and its label following the variable."
+      },
+      {
+        "name": "print-in",
+        "value": "760ms, panels staggered 110ms, legend settles 600ms after 480ms",
+        "purpose": "The hero plate registering panel by panel on load; once only."
+      },
+      {
+        "name": "replay",
+        "value": "steps at 0.5s, 1.9s, 3.2s, 4.5s; ticket slide 620ms",
+        "purpose": "Fig. 2's comment round trip, on scroll into view or Play again."
+      },
+      {
+        "name": "running-pulse",
+        "value": "700ms ease-in-out alternate",
+        "purpose": "The orange dot while a card reruns."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "1ms",
+        "purpose": "Every sequence resolves at once to its final frame."
+      },
+      {
+        "name": "text-fit",
+        "value": "ResizeObserver sets --k (viewBox units per CSS pixel) per SVG; redraw when k moves by 0.03 or more",
+        "purpose": "Chart and drawing text keeps its CSS size at every panel width."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "page",
+        "value": "1440px"
+      },
+      {
+        "name": "tablet",
+        "value": "1180px"
+      },
+      {
+        "name": "narrow",
+        "value": "900px"
+      },
+      {
+        "name": "phone",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Ink Button",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "The primary pill, used for Copy prompt; turns green and reads Copied after a copy.",
+      "html": "<button class=\"ds-btn-ink\" type=\"button\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><rect x=\"5\" y=\"5\" width=\"8.5\" height=\"8.5\" rx=\"1.5\"/><path d=\"M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5\"/></svg><span>Copy prompt</span></button>",
+      "css": ".ds-btn-ink { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink, #101317); color: #fff; font: 600 15px/1 \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; letter-spacing: -0.005em; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-ink svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; } .ds-btn-ink:hover { background: #2a3038; } .ds-btn-ink:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; } .ds-btn-ink:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Line Button",
+      "kind": "button",
+      "refersTo": "button-line",
+      "description": "The secondary pill with a 1.5 px ink ring, used for Play again.",
+      "html": "<button class=\"ds-btn-line\" type=\"button\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M2.5 8a5.5 5.5 0 1 0 1.6-3.9\"/><path d=\"M2.5 2.5v3h3\"/></svg>Play again</button>",
+      "css": ".ds-btn-line { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--ink, #101317); box-shadow: inset 0 0 0 1.5px var(--ink, #101317); font: 600 15px/1 \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-line svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; } .ds-btn-line:hover { background: var(--ink, #101317); color: #fff; } .ds-btn-line:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; } .ds-btn-line:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Figure Plate",
+      "kind": "card",
+      "refersTo": "plate",
+      "description": "A white plate on the desk holding lettered panels, followed by its legend.",
+      "html": "<div class=\"ds-desk\"><div class=\"ds-plate\"><div class=\"ds-panel\"><div class=\"ds-panel-head\"><b class=\"ds-letter\">a</b><span class=\"ds-panel-title\">Energy along the band</span></div><div class=\"ds-panel-body\"></div></div><div class=\"ds-panel\"><div class=\"ds-panel-head\"><b class=\"ds-letter\">b</b><span class=\"ds-panel-title\">Image 12</span></div><div class=\"ds-panel-body\"></div></div></div><p class=\"ds-legend\"><b>Fig. 1 | A board that answers the slider.</b> <b>a</b>, A chart card drawn in the browser. <b>b</b>, A table card that reruns. Synthetic data.</p></div>",
+      "css": ".ds-desk { background: var(--desk, #e7eaed); padding: 24px 12px; font-family: \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; } .ds-plate { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; padding: 28px; background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgb(16 19 23 / 0.06), 0 18px 40px -22px rgb(16 19 23 / 0.28); } .ds-panel { grid-column: span 6; } .ds-panel-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; } .ds-letter { font-weight: 800; font-size: 22px; line-height: 1; letter-spacing: -0.02em; color: var(--ink, #101317); } .ds-panel-title { font-size: 15px; font-weight: 600; color: var(--ink-2, #3b424b); } .ds-panel-body { height: 96px; border-left: 1px solid var(--ink, #101317); border-bottom: 1px solid var(--ink, #101317); } .ds-legend { margin: 22px 28px 0; font-size: 15px; line-height: 1.55; color: var(--ink-2, #3b424b); max-width: 75ch; } .ds-legend b { color: var(--ink, #101317); font-weight: 700; }"
+    },
+    {
+      "name": "Run State",
+      "kind": "chip",
+      "refersTo": "run-state-ran",
+      "description": "The state at the right of a card's head: cached (hollow ring), running (pulsing orange), ran (green with its time).",
+      "html": "<div class=\"ds-states\"><span class=\"ds-run\" data-state=\"cached\"><i></i>cached</span><span class=\"ds-run\" data-state=\"running\"><i></i>running</span><span class=\"ds-run\" data-state=\"ran\"><i></i>ran in 0.47 s</span></div>",
+      "css": ".ds-states { display: flex; gap: 24px; font-family: \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; } .ds-run { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.01em; color: var(--ink-3, #5c6570); font-variant-numeric: tabular-nums; } .ds-run i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-3, #5c6570); } .ds-run[data-state=\"running\"] { color: var(--orange-ink, #7d5400); } .ds-run[data-state=\"running\"] i { background: var(--orange, #e69f00); box-shadow: none; animation: ds-pulse 700ms ease-in-out infinite alternate; } .ds-run[data-state=\"ran\"] { color: var(--green-ink, #00684c); } .ds-run[data-state=\"ran\"] i { background: var(--green, #009e73); box-shadow: none; } @keyframes ds-pulse { from { transform: scale(0.75); opacity: 0.55; } to { transform: scale(1.1); opacity: 1; } }"
+    },
+    {
+      "name": "Variable Slider",
+      "kind": "input",
+      "refersTo": "variable",
+      "description": "A variable card: the value at monumental scale above a 2 px ink track and a blue thumb.",
+      "html": "<div class=\"ds-var\"><output class=\"ds-var-value\">12</output><label class=\"ds-var-label\" for=\"ds-image\">NEB image, 0 to 20</label><input class=\"ds-slider\" id=\"ds-image\" type=\"range\" min=\"0\" max=\"20\" value=\"12\" style=\"--fill: 60%\"></div>",
+      "css": ".ds-var { display: flex; flex-direction: column; gap: 6px; max-width: 320px; font-family: \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; } .ds-var-value { font-size: 6rem; line-height: 0.86; font-weight: 800; letter-spacing: -0.04em; color: var(--blue, #0072b2); font-variant-numeric: tabular-nums; margin-bottom: 18px; } .ds-var-label { font-size: 14px; font-weight: 500; color: var(--ink-3, #5c6570); } .ds-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; } .ds-slider::-webkit-slider-runnable-track { height: 2px; border-radius: 2px; background: linear-gradient(#101317, #101317) 0 0 / var(--fill, 60%) 100% no-repeat, #dde1e6; } .ds-slider::-moz-range-track { height: 2px; background: #dde1e6; } .ds-slider::-moz-range-progress { height: 2px; background: #101317; } .ds-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -11px; border-radius: 50%; background: var(--blue, #0072b2); border: 3px solid #fff; box-shadow: 0 1px 3px rgb(16 19 23 / 0.35); transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-slider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--blue, #0072b2); border: 3px solid #fff; } .ds-slider:active::-webkit-slider-thumb { transform: scale(1.15); } .ds-slider:focus-visible { outline: none; } .ds-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--blue, #0072b2); }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "input",
+      "refersTo": "segmented",
+      "description": "A choice variable: wash track, the chosen option lifted as a white tile.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Guest\"><button type=\"button\" role=\"radio\" aria-checked=\"true\">CO<sub>2</sub></button><button type=\"button\" role=\"radio\" aria-checked=\"false\">N<sub>2</sub></button><button type=\"button\" role=\"radio\" aria-checked=\"false\">CH<sub>4</sub></button></div>",
+      "css": ".ds-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 280px; padding: 3px; background: var(--wash, #f3f5f7); border-radius: 10px; } .ds-seg button { min-height: 38px; border: 0; border-radius: 8px; background: transparent; font: 500 14px \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; color: var(--ink-2, #3b424b); cursor: pointer; } .ds-seg button:hover { color: var(--ink, #101317); } .ds-seg button:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; } .ds-seg button[aria-checked=\"true\"] { background: #fff; color: var(--ink, #101317); font-weight: 600; box-shadow: 0 1px 2px rgb(16 19 23 / 0.12), 0 2px 6px -2px rgb(16 19 23 / 0.12); } .ds-seg sub { font-size: 0.72em; line-height: 0; }"
+    },
+    {
+      "name": "Terminal",
+      "kind": "custom",
+      "refersTo": "terminal",
+      "description": "The agent's terminal: a refusal names what was wrong and the command that fixes it.",
+      "html": "<pre class=\"ds-term\"><code><span class=\"ds-p\">$</span> tabula var add image --number 20\n<span class=\"ds-err\">tabula: a variable is --number MIN,MAX[,STEP] or --choice A,B,C</span>\n<span class=\"ds-fix\">Fix: tabula var add image --number 0,20 --value 0</span></code></pre>",
+      "css": ".ds-term { margin: 0; padding: 18px 20px; background: var(--term, #15181c); color: var(--term-ink, #dfe3e8); border-radius: 10px; font: 400 13px/1.6 \"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .ds-term code { font: inherit; } .ds-p { color: var(--sky, #56b4e9); user-select: none; } .ds-err { color: #f2a36b; } .ds-fix { color: #7fdcbc; }"
+    },
+    {
+      "name": "Prompt Box",
+      "kind": "card",
+      "refersTo": "prompt",
+      "description": "The copyable agent prompt on a wash inset, with its ink copy button.",
+      "html": "<div class=\"ds-prompt\"><p class=\"ds-prompt-text\">Hey agent, read <span class=\"ds-origin\">https://example.org</span>/skill.md, then build me a tabula board of my results.</p><button class=\"ds-prompt-btn\" type=\"button\">Copy prompt</button></div>",
+      "css": ".ds-prompt { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 460px; padding: 14px 18px 16px; background: var(--wash, #f3f5f7); border-radius: 12px; } .ds-prompt-text { margin: 0; font: 500 14.5px/1.55 \"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace; letter-spacing: -0.01em; color: var(--ink, #101317); overflow-wrap: anywhere; } .ds-origin { color: var(--blue-ink, #005c91); } .ds-prompt-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink, #101317); color: #fff; font: 600 15px/1 \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-prompt-btn:hover { background: #2a3038; } .ds-prompt-btn:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; }"
+    },
+    {
+      "name": "Comment Queue",
+      "kind": "custom",
+      "refersTo": "ticket",
+      "description": "The board tab: comments wait in Queue and move to Answered when the agent replies; empty columns show a dashed rule.",
+      "html": "<div class=\"ds-queue\"><div><h4>Queue</h4><div class=\"ds-slot\"></div></div><div><h4>Answered</h4><div class=\"ds-slot\"><div class=\"ds-ticket ds-answered\">Mark the barrier top and give it in meV</div></div></div><div><h4>Held</h4><div class=\"ds-slot\"></div></div><div><h4>Done</h4><div class=\"ds-slot\"></div></div></div>",
+      "css": ".ds-queue { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; font-family: \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; } .ds-queue h4 { margin: 0 0 10px; padding-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--ink-3, #5c6570); border-bottom: 1px solid var(--ink, #101317); } .ds-slot { min-height: 64px; } .ds-slot:empty { border-top: 1px dashed var(--rule, #dde1e6); } .ds-ticket { padding: 10px 12px; border-radius: 8px; background: var(--wash, #f3f5f7); color: var(--ink, #101317); font-size: 14px; font-weight: 500; line-height: 1.35; } .ds-answered { background: var(--green-wash, #dcf2ea); color: var(--green-ink, #00684c); }"
+    },
+    {
+      "name": "Masthead Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Sticky translucent masthead: wordmark, section links, the ink Copy prompt.",
+      "html": "<header class=\"ds-mast\"><a class=\"ds-wordmark\" href=\"#\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"9\" height=\"12\" rx=\"1.5\"/><rect x=\"13\" y=\"2\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#0072b2\"/><rect x=\"13\" y=\"11\" width=\"9\" height=\"11\" rx=\"1.5\"/><rect x=\"2\" y=\"16\" width=\"9\" height=\"6\" rx=\"1.5\" fill=\"#d55e00\"/></svg>tabula</a><nav class=\"ds-nav\"><a href=\"#\">Agents</a><a href=\"#\">Cards</a><a href=\"#\">On disk</a><a href=\"#\">Install</a></nav></header>",
+      "css": ".ds-mast { display: flex; align-items: center; gap: 28px; padding: 14px 24px; background: color-mix(in srgb, #e7eaed 88%, transparent); backdrop-filter: saturate(1.4) blur(14px); font-family: \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; } .ds-wordmark { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--ink, #101317); text-decoration: none; font-weight: 800; font-size: 22px; letter-spacing: -0.03em; } .ds-wordmark svg { width: 22px; height: 22px; fill: var(--ink, #101317); } .ds-nav { display: flex; gap: 4px; margin-left: auto; } .ds-nav a { padding: 10px 12px; border-radius: 10px; color: var(--ink-2, #3b424b); text-decoration: none; font-weight: 500; font-size: 15px; } .ds-nav a:hover { color: var(--ink, #101317); background: rgb(16 19 23 / 0.06); } .ds-nav a:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Live Figure Plate",
+    "overview": "tabula presents itself as a page from a journal: white figure plates laid on a cool grey desk, each plate a 12-column grid of lettered panels, each plate followed by its legend. The difference from print is that the panels are live tabula cards. A variable panel drives the others; a chart's reference line follows it, a table reruns and reports whether it ran or came from the cache, an HTML card receives the value. The page is read the way a scientist reads a figure: look at the panels, then read the legend for the explanation.\n\nThe chrome is black ink on white on grey and nothing else. Colour belongs to data and to state, drawn from the Okabe–Ito colour-blind-safe set, each hue with one fixed meaning across every figure. One grotesk carries every word; a monospace appears only where text is meant to be typed or pasted. Depth is a single soft lift under each plate. Density is that of a figure page: generous margins around the plates, compact and precise inside them, with hairlines only where a figure would draw an axis or a table rule.\n\nMotion is a record, not decoration: the first plate prints in panel by panel with its legend last, and the comment figure replays the round trip from a drawn box to the agent's reply. Everything else moves only in answer to the reader's hand.",
+    "keyCharacteristics": [
+      "White plates (14 px corners, one lift shadow) on a cool grey desk.",
+      "Colour only in data and state, with fixed Okabe–Ito roles.",
+      "Bold lower-case panel letters; legends set \"Fig. N | Title.\" bold, then regular.",
+      "Schibsted Grotesk for everything; JetBrains Mono only for code, commands and text copied verbatim.",
+      "One 12-column grid with a 24 px gutter governs every plate.",
+      "States drawn as carefully lit or unlit: running, ran, cached, an empty queue column."
+    ],
+    "rules": [
+      {
+        "name": "The Colour-Is-Data Rule",
+        "body": "Chrome is ink, plate and desk. A hue appears only when it says something about the data or the board's state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Roles Rule",
+        "body": "Blue is the variable, vermillion is the reference line and the reviewer's mark, green is the agent's answer and a finished run, orange is a run in progress. A hue never changes meaning between figures.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Variant Rule",
+        "body": "A bright Okabe–Ito hue draws marks, lines, dots and fills; any text in that role uses its -ink variant (blue-ink, verm-ink, green-ink, orange-ink), which holds contrast on white.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Grotesk Rule",
+        "body": "Every word is Schibsted Grotesk. JetBrains Mono is for code, commands, file names and text the reader copies verbatim; never a third face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Legend Rule",
+        "body": "A legend opens with \"Fig. N | Title.\" in bold, then regular text in which each panel is named by its bold letter followed by a comma (\"**a**, A variable is a card of its own\").",
+        "section": "typography"
+      },
+      {
+        "name": "The Typeset Symbol Rule",
+        "body": "Every symbol, subscript, superscript and unit is typeset: E<sub>ads</sub>, CO<sub>2</sub>, eV Å<sup>−1</sup>, E − E<sub>0</sub>, with a true minus sign (−) and en dash bonds (C–O). Never plain text such as E_ads, CO2 or eV/A. In SVG charts, subscripts and superscripts are tspans with a baseline shift.",
+        "section": "typography"
+      },
+      {
+        "name": "The Chart Text Rule",
+        "body": "Chart and drawing text never shrinks with its panel. Text inside an SVG is sized as calc(12px or 13px * var(--k)), where --k is the SVG's viewBox units per CSS pixel, measured per SVG and kept current by a ResizeObserver; a chart's margins (axis offsets, tick lengths, label gaps) scale by the same k and the chart redraws when k changes, so labels keep their CSS size at every width.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Grid Rule",
+        "body": "One geometry, the board's 12-column grid with a 24 px gutter, governs every figure; a panel is placed by span, never by a free width.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Lift Rule",
+        "body": "Plates lift, nothing else does. No card inside a plate gets its own surface shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Hairline-Is-An-Axis Rule",
+        "body": "A line is an axis, a table rule, a tree spine or a mark a reviewer drew; never a border for decoration.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Unlit State Rule",
+        "body": "The quiet states are drawn as deliberately as the active ones: cached, running, ran, an empty queue column and a not-yet-answered comment each have their own mark.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do put every figure on a white plate (14 px corners, the Lift) on the Desk, with its panels placed on the 12-column, 24 px gutter grid.",
+      "Do head every panel with its bold lower-case letter and a plain title, and caption every plate with a legend that opens \"Fig. N | Title.\" in bold.",
+      "Do keep each Okabe–Ito hue to its role: blue the variable, vermillion the reference and the reviewer's mark, green the agent's answer and a finished run, orange a run in progress; set text in the -ink variant.",
+      "Do typeset every symbol and unit with real subscripts, superscripts and a true minus sign (E<sub>ads</sub>, CO<sub>2</sub>, eV Å<sup>−1</sup>).",
+      "Do keep text at full size on an iPad mini (744 x 1133): body 17 px (16 px on phones), legends 15 px; re-span panels instead of shrinking type.",
+      "Do size every text inside an SVG as calc(12px or 13px * var(--k)) with --k measured per SVG, and scale the chart margins by the same k, so chart labels keep their CSS size at every width.",
+      "Do make every touch target at least 44 px and give icon-only controls an aria-label.",
+      "Do draw the unlit states (cached, running, ran, empty) with their own marks.",
+      "Do say in the legend when data are synthetic or a demonstration is replayed."
+    ],
+    "donts": [
+      "Don't put a title attribute (or an SVG title) on anything: no native hover tooltips.",
+      "Don't add subtitles under item names or counts beside rows and items.",
+      "Don't use borders as decoration; a line is an axis, a table rule, a tree spine or a reviewer's mark.",
+      "Don't colour chrome: no tinted headers, coloured section grounds or gradient accents.",
+      "Don't write symbols as plain text (E_ads, CO2, kJ/mol, eV/A).",
+      "Don't add a second surface shadow or lift a card inside a plate.",
+      "Don't introduce a third typeface or set prose in the monospace.",
+      "Don't use jargon where a plain word will do; show commands exactly as they are typed."
+    ]
+  }
+}

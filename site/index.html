@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tabula</title>
+<meta name="description" content="tabula is a research board of live cards: every card is a script that runs again when a variable it depends on moves, and your agent builds the board and answers your comments from the command line.">
+<meta name="theme-color" content="#e7eaed">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#fig1">Skip to the figure</a>
+
+<header class="mast">
+  <a class="wordmark" href="#top" aria-label="tabula, top of page">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="12" rx="1.5"/><rect x="13" y="2" width="9" height="7" rx="1.5"/><rect x="13" y="11" width="9" height="11" rx="1.5"/><rect x="2" y="16" width="9" height="6" rx="1.5"/></svg>
+    <span>tabula</span>
+  </a>
+  <nav class="mast-nav" aria-label="Sections">
+    <a href="#fig2">Agents</a>
+    <a href="#fig3">Cards</a>
+    <a href="#fig4">On disk</a>
+    <a href="#methods">Install</a>
+    <a href="skill.md">Manual</a>
+  </nav>
+  <button class="btn btn-ink" type="button" data-copy="prompt" aria-label="Copy the prompt for your agent">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg>
+    <span data-copy-label>Copy prompt</span>
+  </button>
+</header>
+
+<main id="top">
+
+<section class="fig fig-hero" id="fig1" aria-labelledby="fig1-title">
+  <h1 id="fig1-title" class="hero-title">Every card is a script. <span class="hero-sub">Move a variable, and the cards that depend on it run again.</span></h1>
+
+  <div class="plate plate-hero" data-print>
+    <article class="panel p-a" aria-labelledby="pa-t">
+      <header class="panel-head"><b class="letter">a</b><h2 id="pa-t" class="panel-title">image</h2></header>
+      <div class="var">
+        <output class="var-value" id="var-out" for="var-image" aria-live="off">12</output>
+        <label class="var-label" for="var-image">NEB image, 0 to 20</label>
+        <input class="slider" id="var-image" type="range" min="0" max="20" step="1" value="12">
+        <div class="var-scale" aria-hidden="true"><span>0</span><span>10</span><span>20</span></div>
+      </div>
+    </article>
+
+    <article class="panel p-b" aria-labelledby="pb-t">
+      <header class="panel-head"><b class="letter">b</b><h2 id="pb-t" class="panel-title">Energy along the band</h2></header>
+      <svg class="chart" id="chart" viewBox="0 0 520 270" role="img" aria-label="Line chart of energy against NEB image, with a reference line at the chosen image"></svg>
+    </article>
+
+    <article class="panel p-c" aria-labelledby="pc-t" data-state="cached">
+      <header class="panel-head"><b class="letter">c</b><h2 id="pc-t" class="panel-title">Image <span id="tbl-image">12</span></h2><span class="run" id="run-state" role="status"><i></i><span>cached</span></span></header>
+      <table class="tbl" id="tbl">
+        <thead><tr><th scope="col">quantity</th><th scope="col">value</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">E − E<sub>0</sub> (eV)</th><td data-k="e"></td></tr>
+          <tr><th scope="row">max force (eV Å<sup>−1</sup>)</th><td data-k="f"></td></tr>
+          <tr><th scope="row">C–O distance (Å)</th><td data-k="d"></td></tr>
+          <tr><th scope="row">axis tilt (°)</th><td data-k="t"></td></tr>
+        </tbody>
+      </table>
+    </article>
+
+    <article class="panel p-d" aria-labelledby="pd-t">
+      <header class="panel-head"><b class="letter">d</b><h2 id="pd-t" class="panel-title">Through the window</h2></header>
+      <svg class="hop" id="hop" viewBox="0 0 360 150" role="img" aria-label="A guest molecule passing through the window between two cavities"></svg>
+    </article>
+  </div>
+
+  <div class="legend-row">
+    <p class="legend" data-legend><b>Fig. 1 | A board that answers the slider.</b> <b>a</b>, A variable is a card of its own; drag it, or use the arrow keys. <b>b</b>, A chart card: its script printed 21 energies once, and the browser draws them; the red line follows <i>image</i> with no rerun. <b>c</b>, A table card that depends on <i>image</i>: a new value runs its script again, a value already seen comes back from the cache at once. <b>d</b>, An HTML card bound to <i>image</i> receives each value as a message. Synthetic data drawn for this page.</p>
+    <div class="prompt" data-legend>
+      <p class="prompt-text" id="prompt-text">Hey agent, read <span data-origin></span>/skill.md, then build me a tabula board of my results: a page per question, a slider for each parameter, charts as chart cards.</p>
+      <button class="btn btn-ink" type="button" data-copy="prompt"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg><span data-copy-label>Copy prompt</span></button>
+    </div>
+  </div>
+</section>
+
+<section class="fig" id="fig2" aria-labelledby="fig2-title">
+  <h2 id="fig2-title" class="fig-title">You draw a box. Your agent answers it.</h2>
+  <div class="plate plate-two" id="loop">
+    <article class="panel q-a" aria-labelledby="qa-t">
+      <header class="panel-head"><b class="letter">a</b><h3 id="qa-t" class="panel-title">The board</h3></header>
+      <div class="board">
+        <svg class="chart" id="chart2" viewBox="0 0 520 280" role="img" aria-label="Energy profile; after the reply, the barrier top is marked and labelled 412 meV"></svg>
+        <div class="cbox" aria-hidden="true"><span class="cbox-note">Mark the barrier top and give it in meV</span></div>
+        <div class="reply" aria-hidden="true"><span class="reply-who">agent</span><span>Marked image <span data-top-image>11</span>, <span data-top-mev>412</span> meV.</span></div>
+      </div>
+    </article>
+    <article class="panel q-b" aria-labelledby="qb-t">
+      <header class="panel-head"><b class="letter">b</b><h3 id="qb-t" class="panel-title">The agent's terminal</h3></header>
+      <pre class="term" aria-label="Terminal transcript"><code><span class="t-l t1"><span class="t-p">$</span> tabula watch</span>
+<span class="t-l t2 t-out">{"comment":"c20261211094512-3fa1","page":"bands","cards":["energy"],"region":[208,40,140,96],"text":"Mark the barrier top and give it in meV","shot":".tabula/comments/c20261211094512-3fa1/shot.png","reply":"tabula comment reply c20261211094512-3fa1 --text \"&lt;answer&gt;\""}</span>
+<span class="t-l t3"><span class="t-p">$</span> tabula card set energy --script energy.py</span>
+<span class="t-l t4"><span class="t-p">$</span> tabula comment reply c20261211094512-3fa1 --text "Marked image <span data-top-image>11</span>, <span data-top-mev>412</span> meV."</span></code></pre>
+    </article>
+    <article class="panel q-c" aria-labelledby="qc-t">
+      <header class="panel-head"><b class="letter">c</b><h3 id="qc-t" class="panel-title">Board tab</h3></header>
+      <div class="queue">
+        <div class="col" data-col="queue"><h4>Queue</h4><div class="slot"><div class="ticket">Mark the barrier top and give it in meV</div></div></div>
+        <div class="col" data-col="answered"><h4>Answered</h4><div class="slot"></div></div>
+        <div class="col" data-col="held"><h4>Held</h4><div class="slot"></div></div>
+        <div class="col" data-col="done"><h4>Done</h4><div class="slot"></div></div>
+      </div>
+    </article>
+  </div>
+  <div class="legend-row">
+    <p class="legend"><b>Fig. 2 | One folder, two views.</b> <b>a</b>, In the browser you drag a box over a card and type. <b>b</b>, <code>tabula watch</code> prints the comment as one JSON line, with a screenshot of the box and the exact command to answer it; the agent edits the card and replies. <b>c</b>, Comments wait in a queue the agent works top first; a reply moves one to Answered, and only you resolve it. A replayed demonstration.</p>
+    <button class="btn btn-line" type="button" id="replay"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v3h3"/></svg>Play again</button>
+  </div>
+</section>
+
+<section class="fig" id="fig3" aria-labelledby="fig3-title">
+  <h2 id="fig3-title" class="fig-title">Anything you would pin to the wall, and it stays live.</h2>
+  <div class="plate plate-kinds">
+    <article class="panel k k-chart"><header class="panel-head"><b class="letter">a</b><h3 class="panel-title">Chart</h3></header>
+      <svg class="mini" viewBox="0 0 300 200" aria-hidden="true" id="parity"></svg></article>
+    <article class="panel k k-table"><header class="panel-head"><b class="letter">b</b><h3 class="panel-title">Table</h3></header>
+      <table class="tbl tbl-mini"><thead><tr><th scope="col">guest</th><th scope="col">cavity</th><th scope="col">E<sub>ads</sub> (eV)</th></tr></thead>
+      <tbody><tr><th scope="row">CO<sub>2</sub></th><td>large</td><td>−0.412</td></tr><tr><th scope="row">N<sub>2</sub></th><td>large</td><td>−0.187</td></tr><tr><th scope="row">CH<sub>4</sub></th><td>small</td><td>−0.264</td></tr><tr><th scope="row">H<sub>2</sub>O</th><td>small</td><td>−0.538</td></tr></tbody></table></article>
+    <article class="panel k k-viewer"><header class="panel-head"><b class="letter">c</b><h3 class="panel-title">Live viewer</h3></header>
+      <svg class="mini" viewBox="0 0 300 200" aria-hidden="true" id="lattice"></svg></article>
+    <article class="panel k k-text"><header class="panel-head"><b class="letter">d</b><h3 class="panel-title">Text with citations</h3></header>
+      <div class="md"><p>References are resolved and formatted with Citation.js <a class="cite" href="#fig3" aria-label="Citation: Willighagen 2019">(Willighagen, 2019)</a>, from a DOI, arXiv, PubMed or a BibTeX key.</p><p class="md-math"><i>E</i><sub>a</sub> = 0.41 eV</p><ol class="refs"><li>Willighagen, L. G. Citation.js: a format-independent, modular bibliography tool for the browser and command line. <i>PeerJ Comput. Sci.</i> 5, e214 (2019).</li></ol></div></article>
+    <article class="panel k k-code"><header class="panel-head"><b class="letter">e</b><h3 class="panel-title">Code</h3></header>
+      <pre class="code"><code><span class="c-cap">energy.py</span>
+<span class="k">import</span> json, sys
+request = json.load(sys.stdin)
+image = request[<span class="s">"variables"</span>][<span class="s">"image"</span>]
+print(json.dumps({<span class="s">"table"</span>: rows_for(image)}))</code></pre></article>
+    <article class="panel k k-controls"><header class="panel-head"><b class="letter">f</b><h3 class="panel-title">Controls</h3></header>
+      <div class="ctl">
+        <div class="seg" role="radiogroup" aria-label="Guest">
+          <button type="button" role="radio" aria-checked="true">CO<sub>2</sub></button><button type="button" role="radio" aria-checked="false">N<sub>2</sub></button><button type="button" role="radio" aria-checked="false">CH<sub>4</sub></button>
+        </div>
+        <label class="ctl-row"><span>T (K)</span><input class="slider slider-s" type="range" min="200" max="400" value="300" aria-label="Temperature in kelvin"></label>
+      </div></article>
+    <article class="panel k k-paper"><header class="panel-head"><b class="letter">g</b><h3 class="panel-title">Paper, PDF, video</h3></header>
+      <div class="paper"><div class="pdf" aria-hidden="true"><span class="pdf-j">PeerJ Computer Science 5:e214</span><span class="pdf-t">Citation.js</span><span class="pdf-a">Lars G. Willighagen</span><span class="pdf-y">2019</span></div><p>Paste a DOI, an arXiv or PubMed address and the paper lands as a card; drop a PDF and it opens in place.</p></div></article>
+    <article class="panel k k-draw"><header class="panel-head"><b class="letter">h</b><h3 class="panel-title">Pen over everything</h3></header>
+      <svg class="mini" viewBox="0 0 300 200" aria-hidden="true"><path class="ink-stroke" d="M40 140c30-58 62-86 96-84s50 40 82 34 30-38 46-52"/><path class="ink-stroke hl" d="M30 168h220"/><ellipse class="ink-stroke red" cx="188" cy="90" rx="34" ry="24"/></svg></article>
+  </div>
+  <div class="legend-row">
+    <p class="legend"><b>Fig. 3 | Card kinds.</b> <b>a</b>, Charts are drawn in the browser from the numbers a script prints: scatter, line and bar on shared axes, error bars, shaded bands, log axes, labels typeset from LaTeX. <b>b</b>, Tables take column widths and a style. <b>c</b>, An HTML card can hold a whole viewer, which keeps its own scroll and pinch. <b>d</b>, Text blocks are Markdown, with math and citations from a DOI, arXiv, PubMed or a BibTeX key, each with its reference list. <b>e</b>, Code blocks follow their file as it changes. <b>f</b>, Sliders, segmented controls and selects stand anywhere on the page. <b>g</b>, Papers, PDFs, videos and web pages sit in place. <b>h</b>, A pen, highlighter and shapes draw over the cards, with an Apple Pencil's pressure. Synthetic values.</p>
+  </div>
+</section>
+
+<section class="fig" id="fig4" aria-labelledby="fig4-title">
+  <h2 id="fig4-title" class="fig-title">The board is a folder. Your agent can read every byte of it.</h2>
+  <div class="plate plate-disk">
+    <article class="panel d-a"><header class="panel-head"><b class="letter">a</b><h3 class="panel-title">neb/</h3></header>
+      <ul class="tree" aria-label="The board's folder">
+        <li><span class="f">board.json</span><span class="w">title, pages in reading order, python</span></li>
+        <li class="dir"><span class="f">pages/bands/</span>
+          <ul>
+            <li><span class="f">page.json</span><span class="w">title, variables, stacks, arrows</span></li>
+            <li><span class="f">drawings.json</span><span class="w">what you drew</span></li>
+            <li class="dir"><span class="f">cards/energy/</span>
+              <ul><li><span class="f">card.json</span><span class="w">place, size, depends, bind</span></li><li><span class="f">card.py</span><span class="w">the script</span></li></ul></li>
+          </ul></li>
+        <li><span class="f">references.bib</span><span class="w">keys citations may use</span></li>
+        <li><span class="f">files/</span><span class="w">what you dropped on the board</span></li>
+        <li><span class="f">.tabula/</span><span class="w">cache, comments, trash</span></li>
+      </ul></article>
+    <article class="panel d-b"><header class="panel-head"><b class="letter">b</b><h3 class="panel-title">What a script gets, and what it prints</h3></header>
+      <pre class="code"><code><span class="c-cap">stdin</span>
+{<span class="s">"variables"</span>: {<span class="s">"image"</span>: 12}, <span class="s">"page"</span>: <span class="s">"bands"</span>, <span class="s">"card"</span>: <span class="s">"energy"</span>,
+ <span class="s">"out_dir"</span>: <span class="s">"…/.tabula/cache/&lt;key&gt;"</span>, <span class="s">"board_dir"</span>: <span class="s">"…/neb"</span>}
+
+<span class="c-cap">last line of stdout</span>
+{<span class="s">"chart"</span>: {<span class="s">"kind"</span>: <span class="s">"line"</span>, <span class="s">"x"</span>: {<span class="s">"label"</span>: <span class="s">"NEB image"</span>, <span class="s">"data"</span>: [0, 1, 2]},
+  <span class="s">"y"</span>: {<span class="s">"label"</span>: <span class="s">"E (eV)"</span>}, <span class="s">"series"</span>: [{<span class="s">"label"</span>: <span class="s">"CO2"</span>, <span class="s">"data"</span>: [0, 0.4, 0.1]}],
+  <span class="s">"lines"</span>: [{<span class="s">"x"</span>: {<span class="s">"$var"</span>: <span class="s">"image"</span>}}]}}</code></pre></article>
+    <article class="panel d-c"><header class="panel-head"><b class="letter">c</b><h3 class="panel-title">A refusal names the fix</h3></header>
+      <pre class="term term-s"><code><span class="t-p">$</span> tabula var add image --number 20
+<span class="t-err">tabula: a variable is --number MIN,MAX[,STEP] or --choice A,B,C</span>
+<span class="t-fix">Fix: tabula var add image --number 0,20 --value 0</span></code></pre></article>
+  </div>
+  <div class="legend-row">
+    <p class="legend"><b>Fig. 4 | Nothing hidden.</b> <b>a</b>, A board is <code>board.json</code>, a folder per page and a folder per card; the browser and the command line change the same files. <b>b</b>, A card's script reads one JSON object on stdin and prints one last line: a chart, a table, an image or an HTML page. Outputs are cached by the script's bytes and the values it depends on. <b>c</b>, Every refusal is two lines, what was wrong and the command that fixes it, and exits 2, so an agent corrects itself without guessing.</p>
+  </div>
+</section>
+
+<section class="methods" id="methods" aria-labelledby="methods-title">
+  <h2 id="methods-title" class="fig-title">Methods</h2>
+  <div class="methods-grid">
+    <div class="m-block">
+      <h3>Install from a checkout</h3>
+      <div class="code-wrap"><pre class="code code-copy"><code>cd tabula &amp;&amp; bun install
+(cd web &amp;&amp; bun install &amp;&amp; bunx vite build)
+ln -s "$PWD/bin/tabula" ~/.local/bin/tabula</code></pre><button class="btn btn-icon" type="button" data-copy="install" aria-label="Copy the install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
+      <p>Needs <a href="https://bun.sh">bun</a>, and any Python 3 for card scripts. Comment screenshots use Playwright's Chromium; without it a comment is kept without one.</p>
+    </div>
+    <div class="m-block">
+      <h3>Give your agent the manual</h3>
+      <div class="code-wrap"><pre class="code code-copy"><code><span class="c-cap"># Claude Code: ~/.claude/skills/tabula</span>
+tabula skill install
+<span class="c-cap"># Codex and others: ~/.agents/skills/tabula</span>
+tabula skill install --agents</code></pre><button class="btn btn-icon" type="button" data-copy="skill" aria-label="Copy the skill install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
+      <p>The same manual is published beside this page as <a href="skill.md">skill.md</a>, for an agent that has no checkout yet.</p>
+    </div>
+    <div class="m-block">
+      <h3>Open a board</h3>
+      <div class="code-wrap"><pre class="code code-copy"><code>tabula new boards/neb --title "NEB bands"
+cd boards/neb &amp;&amp; tabula serve --open</code></pre><button class="btn btn-icon" type="button" data-copy="serve" aria-label="Copy the commands that open a board"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
+      <p>On a cluster, <code>--open</code> opens the board on your own machine through VS Code's port forwarding. <code>tabula link</code> prints a read-only address to share.</p>
+    </div>
+  </div>
+</section>
+
+<section class="close" aria-labelledby="close-title">
+  <h2 id="close-title" class="close-title">Hand your agent the board.</h2>
+  <div class="prompt prompt-close">
+    <p class="prompt-text">Hey agent, read <span data-origin></span>/skill.md, then build me a tabula board of my results: a page per question, a slider for each parameter, charts as chart cards.</p>
+    <button class="btn btn-ink" type="button" data-copy="prompt"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg><span data-copy-label>Copy prompt</span></button>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <span class="wordmark wordmark-s"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="12" rx="1.5"/><rect x="13" y="2" width="9" height="7" rx="1.5"/><rect x="13" y="11" width="9" height="11" rx="1.5"/><rect x="2" y="16" width="9" height="6" rx="1.5"/></svg><span>tabula</span></span>
+  <span>Apache License 2.0</span>
+  <span>A sibling of <a href="https://cavitas.app">cavitas</a>, the molecular viewer its boards hold.</span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="assets/site.js" defer></script>
+</body>
+</html>
