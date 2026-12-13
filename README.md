@@ -26,6 +26,17 @@ Boards and workspaces made under the earlier name, tabula, keep working as they 
 
 A comment's pictures are taken in the user's own browser; the server's fallback pictures of comments, posters and shots use Playwright's Chromium (`bunx playwright install chromium`, in a source install; the pip build carries no Playwright), and without it a comment the browser could not picture is kept without one.
 
+### Install with an agent
+
+Paste this prompt into a coding agent (Claude Code, Codex or another) on the machine where canvae should run:
+
+```text
+Install canvae and report the outcome of each step.
+1. `python3 -m pip install --user canvae` (inside a virtual environment, `pip install canvae`); make sure the folder pip puts scripts in (~/.local/bin for --user) is on PATH.
+2. `canvae skill install` (writes ~/.claude/skills/canvae/SKILL.md); for agents that read ~/.agents/skills also run `canvae skill install --agents`.
+3. Check: `canvae --help` prints the verbs and `canvae manual | head -5` prints the manual. Do not start a server; tell me to run `canvae home` to open the default workspace (~/canvae-boards) in the browser.
+```
+
 ## Workspaces and projects
 
 A workspace is a folder of boards, after folio's: `canvae.json`, and `boards/` holding each board's folder, either directly or inside a project folder (`boards/<project>/<board>/`, the project's name as typed in `project.json`). One server serves the whole workspace: the home page at `/` lists the projects, then the boards in no project, like a file manager (Up and a breadcrumb, search by title or token, sort by last edit or by name, Move, Archive), and each board lives at `/<token>/`, an 8-hex token made once and kept when the board moves. A board folder outside any workspace is served alone.
