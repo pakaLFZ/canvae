@@ -1,5 +1,5 @@
 ---
-name: tabula
+name: canvae
 description: A research board of live cards, presented as a journal figure plate whose panels move.
 colors:
   desk: "#e7eaed"
@@ -219,13 +219,13 @@ components:
     padding: "10px 16px"
 ---
 
-# Design System: tabula
+# Design System: canvae
 
 ## Overview
 
 **Creative North Star: "The Live Figure Plate"**
 
-tabula presents itself as a page from a journal: white figure plates laid on a cool grey desk, each plate a 12-column grid of lettered panels, each plate followed by its legend. The difference from print is that the panels are live tabula cards. A variable panel drives the others; a chart's reference line follows it, a table reruns and reports whether it ran or came from the cache, an HTML card receives the value. The page is read the way a scientist reads a figure: look at the panels, then read the legend for the explanation.
+canvae presents itself as a page from a journal: white figure plates laid on a cool grey desk, each plate a 12-column grid of lettered panels, each plate followed by its legend. The difference from print is that the panels are live canvae cards. A variable panel drives the others; a chart's reference line follows it, a table reruns and reports whether it ran or came from the cache, an HTML card receives the value. The page is read the way a scientist reads a figure: look at the panels, then read the legend for the explanation.
 
 The chrome is black ink on white on grey and nothing else. Colour belongs to data and to state, drawn from the Okabe–Ito colour-blind-safe set, each hue with one fixed meaning across every figure. One grotesk carries every word; a monospace appears only where text is meant to be typed or pasted. Depth is a single soft lift under each plate. Density is that of a figure page: generous margins around the plates, compact and precise inside them, with hairlines only where a figure would draw an axis or a table rule.
 
@@ -356,7 +356,7 @@ Pill-shaped, decisive, 44 px tall.
 - **Focus:** the 2 px Variable Blue ring; on the slider a white then blue double ring around the thumb.
 
 ### Navigation
-- **Masthead:** sticky, Desk at 88 % with a 14 px blur; the wordmark (the four-tile mark and "tabula" in 800 lower case) at left, section links at right, the ink Copy prompt button last. Links are 15 px medium Ink 2, padding 10px 12px, rounded 10 px, and gain a 6 % ink wash on hover. Below 900 px the links move to a horizontally scrolling second row at 44 px height.
+- **Masthead:** sticky, Desk at 88 % with a 14 px blur; the wordmark (the four-tile mark and "canvae" in 800 lower case) at left, section links at right, the ink Copy prompt button last. Links are 15 px medium Ink 2, padding 10px 12px, rounded 10 px, and gain a 6 % ink wash on hover. Below 900 px the links move to a horizontally scrolling second row at 44 px height.
 
 ### Figure legend
 The plate's caption, in a legend row on the same grid under the plate: "Fig. N | Title." bold, then panel-by-panel regular text naming each panel by its bold letter. A legend ends by saying when data are synthetic or a demonstration is replayed.

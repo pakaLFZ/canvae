@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tabula</title>
-<meta name="description" content="tabula is a research board of live cards: every card is a script that runs again when a variable it depends on moves, and your agent builds the board and answers your comments from the command line.">
+<title>canvae</title>
+<meta name="description" content="canvae is a research board of live cards: every card is a script that runs again when a variable it depends on moves, and your agent builds the board and answers your comments from the command line.">
 <meta name="theme-color" content="#e7eaed">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -14,9 +14,9 @@
 <a class="skip" href="#fig1">Skip to the figure</a>
 
 <header class="mast">
-  <a class="wordmark" href="#top" aria-label="tabula, top of page">
+  <a class="wordmark" href="#top" aria-label="canvae, top of page">
     <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="12" rx="1.5"/><rect x="13" y="2" width="9" height="7" rx="1.5"/><rect x="13" y="11" width="9" height="11" rx="1.5"/><rect x="2" y="16" width="9" height="6" rx="1.5"/></svg>
-    <span>tabula</span>
+    <span>canvae</span>
   </a>
   <nav class="mast-nav" aria-label="Sections">
     <a href="#fig2">Agents</a>
@@ -74,7 +74,7 @@
   <div class="legend-row">
     <p class="legend" data-legend><b>Fig. 1 | A board that answers the slider.</b> <b>a</b>, A variable is a card of its own; drag it, or use the arrow keys. <b>b</b>, A chart card: its script printed 21 energies once, and the browser draws them; the red line follows <i>image</i> with no rerun. <b>c</b>, A table card that depends on <i>image</i>: a new value runs its script again, a value already seen comes back from the cache at once. <b>d</b>, An HTML card bound to <i>image</i> receives each value as a message. Synthetic data drawn for this page.</p>
     <div class="prompt" data-legend>
-      <p class="prompt-text" id="prompt-text">Hey agent, read <span data-origin></span>/skill.md, then build me a tabula board of my results: a page per question, a slider for each parameter, charts as chart cards.</p>
+      <p class="prompt-text" id="prompt-text">Hey agent, read <span data-origin></span>/skill.md, then build me a canvae board of my results: a page per question, a slider for each parameter, charts as chart cards.</p>
       <button class="btn btn-ink" type="button" data-copy="prompt"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg><span data-copy-label>Copy prompt</span></button>
     </div>
   </div>
@@ -93,10 +93,10 @@
     </article>
     <article class="panel q-b" aria-labelledby="qb-t">
       <header class="panel-head"><b class="letter">b</b><h3 id="qb-t" class="panel-title">The agent's terminal</h3></header>
-      <pre class="term" aria-label="Terminal transcript"><code><span class="t-l t1"><span class="t-p">$</span> tabula watch</span>
-<span class="t-l t2 t-out">{"comment":"c20261211094512-3fa1","page":"bands","cards":["energy"],"region":[208,40,140,96],"text":"Mark the barrier top and give it in meV","shot":".tabula/comments/c20261211094512-3fa1/shot.png","reply":"tabula comment reply c20261211094512-3fa1 --text \"&lt;answer&gt;\""}</span>
-<span class="t-l t3"><span class="t-p">$</span> tabula card set energy --script energy.py</span>
-<span class="t-l t4"><span class="t-p">$</span> tabula comment reply c20261211094512-3fa1 --text "Marked image <span data-top-image>11</span>, <span data-top-mev>412</span> meV."</span></code></pre>
+      <pre class="term" aria-label="Terminal transcript"><code><span class="t-l t1"><span class="t-p">$</span> canvae watch</span>
+<span class="t-l t2 t-out">{"comment":"c20261211094512-3fa1","page":"bands","cards":["energy"],"region":[208,40,140,96],"text":"Mark the barrier top and give it in meV","shot":".canvae/comments/c20261211094512-3fa1/shot.png","reply":"canvae comment reply c20261211094512-3fa1 --text \"&lt;answer&gt;\""}</span>
+<span class="t-l t3"><span class="t-p">$</span> canvae card set energy --script energy.py</span>
+<span class="t-l t4"><span class="t-p">$</span> canvae comment reply c20261211094512-3fa1 --text "Marked image <span data-top-image>11</span>, <span data-top-mev>412</span> meV."</span></code></pre>
     </article>
     <article class="panel q-c" aria-labelledby="qc-t">
       <header class="panel-head"><b class="letter">c</b><h3 id="qc-t" class="panel-title">Board tab</h3></header>
@@ -109,7 +109,7 @@
     </article>
   </div>
   <div class="legend-row">
-    <p class="legend"><b>Fig. 2 | One folder, two views.</b> <b>a</b>, In the browser you drag a box over a card and type. <b>b</b>, <code>tabula watch</code> prints the comment as one JSON line, with a screenshot of the box and the exact command to answer it; the agent edits the card and replies. <b>c</b>, Comments wait in a queue the agent works top first; a reply moves one to Answered, and only you resolve it. A replayed demonstration.</p>
+    <p class="legend"><b>Fig. 2 | One folder, two views.</b> <b>a</b>, In the browser you drag a box over a card and type. <b>b</b>, <code>canvae watch</code> prints the comment as one JSON line, with a screenshot of the box and the exact command to answer it; the agent edits the card and replies. <b>c</b>, Comments wait in a queue the agent works top first; a reply moves one to Answered, and only you resolve it. A replayed demonstration.</p>
     <button class="btn btn-line" type="button" id="replay"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v3h3"/></svg>Play again</button>
   </div>
 </section>
@@ -164,21 +164,21 @@ print(json.dumps({<span class="s">"table"</span>: rows_for(image)}))</code></pre
           </ul></li>
         <li><span class="f">references.bib</span><span class="w">keys citations may use</span></li>
         <li><span class="f">files/</span><span class="w">what you dropped on the board</span></li>
-        <li><span class="f">.tabula/</span><span class="w">cache, comments, trash</span></li>
+        <li><span class="f">.canvae/</span><span class="w">cache, comments, trash</span></li>
       </ul></article>
     <article class="panel d-b"><header class="panel-head"><b class="letter">b</b><h3 class="panel-title">What a script gets, and what it prints</h3></header>
       <pre class="code"><code><span class="c-cap">stdin</span>
 {<span class="s">"variables"</span>: {<span class="s">"image"</span>: 12}, <span class="s">"page"</span>: <span class="s">"bands"</span>, <span class="s">"card"</span>: <span class="s">"energy"</span>,
- <span class="s">"out_dir"</span>: <span class="s">"…/.tabula/cache/&lt;key&gt;"</span>, <span class="s">"board_dir"</span>: <span class="s">"…/neb"</span>}
+ <span class="s">"out_dir"</span>: <span class="s">"…/.canvae/cache/&lt;key&gt;"</span>, <span class="s">"board_dir"</span>: <span class="s">"…/neb"</span>}
 
 <span class="c-cap">last line of stdout</span>
 {<span class="s">"chart"</span>: {<span class="s">"kind"</span>: <span class="s">"line"</span>, <span class="s">"x"</span>: {<span class="s">"label"</span>: <span class="s">"NEB image"</span>, <span class="s">"data"</span>: [0, 1, 2]},
   <span class="s">"y"</span>: {<span class="s">"label"</span>: <span class="s">"E (eV)"</span>}, <span class="s">"series"</span>: [{<span class="s">"label"</span>: <span class="s">"CO2"</span>, <span class="s">"data"</span>: [0, 0.4, 0.1]}],
   <span class="s">"lines"</span>: [{<span class="s">"x"</span>: {<span class="s">"$var"</span>: <span class="s">"image"</span>}}]}}</code></pre></article>
     <article class="panel d-c"><header class="panel-head"><b class="letter">c</b><h3 class="panel-title">A refusal names the fix</h3></header>
-      <pre class="term term-s"><code><span class="t-p">$</span> tabula var add image --number 20
-<span class="t-err">tabula: a variable is --number MIN,MAX[,STEP] or --choice A,B,C</span>
-<span class="t-fix">Fix: tabula var add image --number 0,20 --value 0</span></code></pre></article>
+      <pre class="term term-s"><code><span class="t-p">$</span> canvae var add image --number 20
+<span class="t-err">canvae: a variable is --number MIN,MAX[,STEP] or --choice A,B,C</span>
+<span class="t-fix">Fix: canvae var add image --number 0,20 --value 0</span></code></pre></article>
   </div>
   <div class="legend-row">
     <p class="legend"><b>Fig. 4 | Nothing hidden.</b> <b>a</b>, A board is <code>board.json</code>, a folder per page and a folder per card; the browser and the command line change the same files. <b>b</b>, A card's script reads one JSON object on stdin and prints one last line: a chart, a table, an image or an HTML page. Outputs are cached by the script's bytes and the values it depends on. <b>c</b>, Every refusal is two lines, what was wrong and the command that fixes it, and exits 2, so an agent corrects itself without guessing.</p>
@@ -190,24 +190,24 @@ print(json.dumps({<span class="s">"table"</span>: rows_for(image)}))</code></pre
   <div class="methods-grid">
     <div class="m-block">
       <h3>Install from a checkout</h3>
-      <div class="code-wrap"><pre class="code code-copy"><code>cd tabula &amp;&amp; bun install
+      <div class="code-wrap"><pre class="code code-copy"><code>cd canvae &amp;&amp; bun install
 (cd web &amp;&amp; bun install &amp;&amp; bunx vite build)
-ln -s "$PWD/bin/tabula" ~/.local/bin/tabula</code></pre><button class="btn btn-icon" type="button" data-copy="install" aria-label="Copy the install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
+ln -s "$PWD/bin/canvae" ~/.local/bin/canvae</code></pre><button class="btn btn-icon" type="button" data-copy="install" aria-label="Copy the install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
       <p>Needs <a href="https://bun.sh">bun</a>, and any Python 3 for card scripts. Comment screenshots use Playwright's Chromium; without it a comment is kept without one.</p>
     </div>
     <div class="m-block">
       <h3>Give your agent the manual</h3>
-      <div class="code-wrap"><pre class="code code-copy"><code><span class="c-cap"># Claude Code: ~/.claude/skills/tabula</span>
-tabula skill install
-<span class="c-cap"># Codex and others: ~/.agents/skills/tabula</span>
-tabula skill install --agents</code></pre><button class="btn btn-icon" type="button" data-copy="skill" aria-label="Copy the skill install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
+      <div class="code-wrap"><pre class="code code-copy"><code><span class="c-cap"># Claude Code: ~/.claude/skills/canvae</span>
+canvae skill install
+<span class="c-cap"># Codex and others: ~/.agents/skills/canvae</span>
+canvae skill install --agents</code></pre><button class="btn btn-icon" type="button" data-copy="skill" aria-label="Copy the skill install commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
       <p>The same manual is published beside this page as <a href="skill.md">skill.md</a>, for an agent that has no checkout yet.</p>
     </div>
     <div class="m-block">
       <h3>Open a board</h3>
-      <div class="code-wrap"><pre class="code code-copy"><code>tabula new boards/neb --title "NEB bands"
-cd boards/neb &amp;&amp; tabula serve --open</code></pre><button class="btn btn-icon" type="button" data-copy="serve" aria-label="Copy the commands that open a board"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
-      <p>On a cluster, <code>--open</code> opens the board on your own machine through VS Code's port forwarding. <code>tabula link</code> prints a read-only address to share.</p>
+      <div class="code-wrap"><pre class="code code-copy"><code>canvae new boards/neb --title "NEB bands"
+cd boards/neb &amp;&amp; canvae serve --open</code></pre><button class="btn btn-icon" type="button" data-copy="serve" aria-label="Copy the commands that open a board"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg></button></div>
+      <p>On a cluster, <code>--open</code> opens the board on your own machine through VS Code's port forwarding. <code>canvae link</code> prints a read-only address to share.</p>
     </div>
   </div>
 </section>
@@ -215,7 +215,7 @@ cd boards/neb &amp;&amp; tabula serve --open</code></pre><button class="btn btn-
 <section class="close" aria-labelledby="close-title">
   <h2 id="close-title" class="close-title">Hand your agent the board.</h2>
   <div class="prompt prompt-close">
-    <p class="prompt-text">Hey agent, read <span data-origin></span>/skill.md, then build me a tabula board of my results: a page per question, a slider for each parameter, charts as chart cards.</p>
+    <p class="prompt-text">Hey agent, read <span data-origin></span>/skill.md, then build me a canvae board of my results: a page per question, a slider for each parameter, charts as chart cards.</p>
     <button class="btn btn-ink" type="button" data-copy="prompt"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1 1 0 0 0 9.5 2.5h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1H5"/></svg><span data-copy-label>Copy prompt</span></button>
   </div>
 </section>
@@ -223,7 +223,7 @@ cd boards/neb &amp;&amp; tabula serve --open</code></pre><button class="btn btn-
 </main>
 
 <footer class="foot">
-  <span class="wordmark wordmark-s"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="12" rx="1.5"/><rect x="13" y="2" width="9" height="7" rx="1.5"/><rect x="13" y="11" width="9" height="11" rx="1.5"/><rect x="2" y="16" width="9" height="6" rx="1.5"/></svg><span>tabula</span></span>
+  <span class="wordmark wordmark-s"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="12" rx="1.5"/><rect x="13" y="2" width="9" height="7" rx="1.5"/><rect x="13" y="11" width="9" height="11" rx="1.5"/><rect x="2" y="16" width="9" height="6" rx="1.5"/></svg><span>canvae</span></span>
   <span>Apache License 2.0</span>
   <span>A sibling of <a href="https://cavitas.app">cavitas</a>, the molecular viewer its boards hold.</span>
 </footer>

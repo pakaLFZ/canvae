@@ -5,15 +5,15 @@ primary_target: "site/index.html"
 related_targets: []
 ---
 
-# tabula landing page
+# canvae landing page
 
-Scope: the public landing page of tabula (`site/index.html`), mode Persuade. Audience: computational researchers who work beside an AI coding agent on a cluster. Job: understand in one viewport that every card is a script that reruns when a variable moves, and that the agent builds the board and answers comments. Action: copy the agent prompt that points the agent at the manual published beside the page (`skill.md`); the install from a checkout is shown under Methods. Constraints: the source repository is private, so no GitHub link and no open-source claim; all data on the page is synthetic and labelled; no native tooltips, no card subtitles, no decorative borders. Unresolved: the domain (the prompt shows the page's own origin at run time) and whether the source will be published.
+Scope: the public landing page of canvae (`site/index.html`), mode Persuade. Audience: computational researchers who work beside an AI coding agent on a cluster. Job: understand in one viewport that every card is a script that reruns when a variable moves, and that the agent builds the board and answers comments. Action: copy the agent prompt that points the agent at the manual published beside the page (`skill.md`); the install from a checkout is shown under Methods. Constraints: the source repository is private, so no GitHub link and no open-source claim; all data on the page is synthetic and labelled; no native tooltips, no card subtitles, no decorative borders. Unresolved: the domain (the prompt shows the page's own origin at run time) and whether the source will be published.
 
 Decision note: the owner does not answer decision rounds, so the assigned direction was taken unattended; challengers were weighed in thread and all declined, their disciplines kept as the raises below.
 
 ## Direction contract
 
-THESIS: The page is a journal figure plate whose panels are live tabula cards: the reader moves panel a and panels b, c and d answer. It refuses the dev-tool split hero (headline left, screenshot right, logo row under it).
+THESIS: The page is a journal figure plate whose panels are live canvae cards: the reader moves panel a and panels b, c and d answer. It refuses the dev-tool split hero (headline left, screenshot right, logo row under it).
 
 OWN-WORLD: White plate on a cool grey desk; black hairline axes; colour only in data, the Okabe–Ito set (blue variable, vermillion reference line and reviewer marks, bluish green agent reply, orange rerun). Bold lower-case panel letters at the top left of every panel; legends set "Fig. 1 | Title." bold then regular. One grotesk (Schibsted Grotesk) for everything; JetBrains Mono only for code and commands.
 

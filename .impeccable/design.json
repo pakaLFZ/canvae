@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-11T04:00:00Z",
-  "title": "Design System: tabula",
+  "title": "Design System: canvae",
   "extensions": {
     "colorMeta": {
       "desk": {
@@ -568,7 +568,7 @@
       "kind": "custom",
       "refersTo": "terminal",
       "description": "The agent's terminal: a refusal names what was wrong and the command that fixes it.",
-      "html": "<pre class=\"ds-term\"><code><span class=\"ds-p\">$</span> tabula var add image --number 20\n<span class=\"ds-err\">tabula: a variable is --number MIN,MAX[,STEP] or --choice A,B,C</span>\n<span class=\"ds-fix\">Fix: tabula var add image --number 0,20 --value 0</span></code></pre>",
+      "html": "<pre class=\"ds-term\"><code><span class=\"ds-p\">$</span> canvae var add image --number 20\n<span class=\"ds-err\">canvae: a variable is --number MIN,MAX[,STEP] or --choice A,B,C</span>\n<span class=\"ds-fix\">Fix: canvae var add image --number 0,20 --value 0</span></code></pre>",
       "css": ".ds-term { margin: 0; padding: 18px 20px; background: var(--term, #15181c); color: var(--term-ink, #dfe3e8); border-radius: 10px; font: 400 13px/1.6 \"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } .ds-term code { font: inherit; } .ds-p { color: var(--sky, #56b4e9); user-select: none; } .ds-err { color: #f2a36b; } .ds-fix { color: #7fdcbc; }"
     },
     {
@@ -576,7 +576,7 @@
       "kind": "card",
       "refersTo": "prompt",
       "description": "The copyable agent prompt on a wash inset, with its ink copy button.",
-      "html": "<div class=\"ds-prompt\"><p class=\"ds-prompt-text\">Hey agent, read <span class=\"ds-origin\">https://example.org</span>/skill.md, then build me a tabula board of my results.</p><button class=\"ds-prompt-btn\" type=\"button\">Copy prompt</button></div>",
+      "html": "<div class=\"ds-prompt\"><p class=\"ds-prompt-text\">Hey agent, read <span class=\"ds-origin\">https://example.org</span>/skill.md, then build me a canvae board of my results.</p><button class=\"ds-prompt-btn\" type=\"button\">Copy prompt</button></div>",
       "css": ".ds-prompt { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 460px; padding: 14px 18px 16px; background: var(--wash, #f3f5f7); border-radius: 12px; } .ds-prompt-text { margin: 0; font: 500 14.5px/1.55 \"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace; letter-spacing: -0.01em; color: var(--ink, #101317); overflow-wrap: anywhere; } .ds-origin { color: var(--blue-ink, #005c91); } .ds-prompt-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink, #101317); color: #fff; font: 600 15px/1 \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-prompt-btn:hover { background: #2a3038; } .ds-prompt-btn:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; }"
     },
     {
@@ -592,13 +592,13 @@
       "kind": "nav",
       "refersTo": "nav-link",
       "description": "Sticky translucent masthead: wordmark, section links, the ink Copy prompt.",
-      "html": "<header class=\"ds-mast\"><a class=\"ds-wordmark\" href=\"#\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"9\" height=\"12\" rx=\"1.5\"/><rect x=\"13\" y=\"2\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#0072b2\"/><rect x=\"13\" y=\"11\" width=\"9\" height=\"11\" rx=\"1.5\"/><rect x=\"2\" y=\"16\" width=\"9\" height=\"6\" rx=\"1.5\" fill=\"#d55e00\"/></svg>tabula</a><nav class=\"ds-nav\"><a href=\"#\">Agents</a><a href=\"#\">Cards</a><a href=\"#\">On disk</a><a href=\"#\">Install</a></nav></header>",
+      "html": "<header class=\"ds-mast\"><a class=\"ds-wordmark\" href=\"#\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"2\" y=\"2\" width=\"9\" height=\"12\" rx=\"1.5\"/><rect x=\"13\" y=\"2\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#0072b2\"/><rect x=\"13\" y=\"11\" width=\"9\" height=\"11\" rx=\"1.5\"/><rect x=\"2\" y=\"16\" width=\"9\" height=\"6\" rx=\"1.5\" fill=\"#d55e00\"/></svg>canvae</a><nav class=\"ds-nav\"><a href=\"#\">Agents</a><a href=\"#\">Cards</a><a href=\"#\">On disk</a><a href=\"#\">Install</a></nav></header>",
       "css": ".ds-mast { display: flex; align-items: center; gap: 28px; padding: 14px 24px; background: color-mix(in srgb, #e7eaed 88%, transparent); backdrop-filter: saturate(1.4) blur(14px); font-family: \"Schibsted Grotesk\", \"Helvetica Neue\", Arial, sans-serif; } .ds-wordmark { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; color: var(--ink, #101317); text-decoration: none; font-weight: 800; font-size: 22px; letter-spacing: -0.03em; } .ds-wordmark svg { width: 22px; height: 22px; fill: var(--ink, #101317); } .ds-nav { display: flex; gap: 4px; margin-left: auto; } .ds-nav a { padding: 10px 12px; border-radius: 10px; color: var(--ink-2, #3b424b); text-decoration: none; font-weight: 500; font-size: 15px; } .ds-nav a:hover { color: var(--ink, #101317); background: rgb(16 19 23 / 0.06); } .ds-nav a:focus-visible { outline: 2px solid var(--blue, #0072b2); outline-offset: 2px; }"
     }
   ],
   "narrative": {
     "northStar": "The Live Figure Plate",
-    "overview": "tabula presents itself as a page from a journal: white figure plates laid on a cool grey desk, each plate a 12-column grid of lettered panels, each plate followed by its legend. The difference from print is that the panels are live tabula cards. A variable panel drives the others; a chart's reference line follows it, a table reruns and reports whether it ran or came from the cache, an HTML card receives the value. The page is read the way a scientist reads a figure: look at the panels, then read the legend for the explanation.\n\nThe chrome is black ink on white on grey and nothing else. Colour belongs to data and to state, drawn from the Okabe–Ito colour-blind-safe set, each hue with one fixed meaning across every figure. One grotesk carries every word; a monospace appears only where text is meant to be typed or pasted. Depth is a single soft lift under each plate. Density is that of a figure page: generous margins around the plates, compact and precise inside them, with hairlines only where a figure would draw an axis or a table rule.\n\nMotion is a record, not decoration: the first plate prints in panel by panel with its legend last, and the comment figure replays the round trip from a drawn box to the agent's reply. Everything else moves only in answer to the reader's hand.",
+    "overview": "canvae presents itself as a page from a journal: white figure plates laid on a cool grey desk, each plate a 12-column grid of lettered panels, each plate followed by its legend. The difference from print is that the panels are live canvae cards. A variable panel drives the others; a chart's reference line follows it, a table reruns and reports whether it ran or came from the cache, an HTML card receives the value. The page is read the way a scientist reads a figure: look at the panels, then read the legend for the explanation.\n\nThe chrome is black ink on white on grey and nothing else. Colour belongs to data and to state, drawn from the Okabe–Ito colour-blind-safe set, each hue with one fixed meaning across every figure. One grotesk carries every word; a monospace appears only where text is meant to be typed or pasted. Depth is a single soft lift under each plate. Density is that of a figure page: generous margins around the plates, compact and precise inside them, with hairlines only where a figure would draw an axis or a table rule.\n\nMotion is a record, not decoration: the first plate prints in panel by panel with its legend last, and the comment figure replays the round trip from a drawn box to the agent's reply. Everything else moves only in answer to the reader's hand.",
     "keyCharacteristics": [
       "White plates (14 px corners, one lift shadow) on a cool grey desk.",
       "Colour only in data and state, with fixed Okabe–Ito roles.",
