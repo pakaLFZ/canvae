@@ -39,6 +39,7 @@ export function SearchDialog({ editor }: { editor: Editor }) {
         <input
           ref={field}
           className="search-field"
+          aria-label="Search cards on every board"
           placeholder="Search cards on every board"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

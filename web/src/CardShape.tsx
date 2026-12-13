@@ -1038,7 +1038,7 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
         return <PosterFrame src={page} card={card} cover={cover} onHeight={onHeight} />;
       }
       if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension))
-        return <img className="card-image" src={src} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
+        return <img className="card-image" src={src} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
       if (["mp4", "webm"].includes(extension)) return <video className="card-image" src={src} controls onLoadedMetadata={(e) => ratio(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />;
       return (
         <>
@@ -1067,7 +1067,7 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
     <>
       {frame && card.trigger ? <CoverFrame src={frame} cover={cover ?? posterOf(card, frame)} card={card} onRatio={ratio} /> : null}
       {frame && !card.trigger ? <PosterFrame src={frame} card={card} cover={cover} onHeight={onHeight} /> : null}
-      {output && base && "image" in output ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
+      {output && base && "image" in output ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
       {output && "chart" in output ? <ChartView spec={output.chart} page={card.page} /> : null}
       {output && "table" in output ? (
         <div className="card-table-wrap">
@@ -1216,6 +1216,7 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
         <textarea
           ref={box}
           autoFocus
+          aria-label="Text"
           className="text-edit nowheel"
           value={shown}
           onChange={(e) => {

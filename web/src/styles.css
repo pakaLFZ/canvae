@@ -7,7 +7,7 @@
   /* Cavitas tokens (docs/design-from-cavitas.md), from ~/cavitas/web/src/styles.css. */
   --color-ink: #000000;
   --color-ink-muted: #666666;
-  --color-ink-faint: #8f8f8f;
+  --color-ink-faint: #767676;
   --color-icon: #1d1d1f;
   --color-surface: #ffffff;
   --color-raised: #ffffff;
@@ -17,6 +17,7 @@
   --color-line: rgb(0 0 0 / 0.12);
   --color-line-soft: rgb(0 0 0 / 0.07);
   --color-line-strong: rgb(0 0 0 / 0.24);
+  --line-input: rgb(0 0 0 / 0.45);
   --color-focus: #000000;
   --color-danger: #a12b26;
   --font-sans: "OpenAI Sans", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
@@ -214,7 +215,7 @@ button { font: inherit; color: inherit; }
 .rail-row[aria-current="page"] { background: var(--ash); color: var(--ink); font-weight: 500; }
 .rail-row.quiet { color: var(--ink-faint); }
 .rail-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rail-input { height: 32px; margin: 0; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--raised); font: inherit; outline: 0; }
+.rail-input { height: 32px; margin: 0; padding: 0 10px; border: 1px solid var(--line-input); border-radius: 8px; background: var(--raised); font: inherit; outline: 0; }
 .icon-button.small { width: 26px; height: 26px; }
 /* The pages while the rail is shut: matte glass circles that widen into a one-line pill holding the page's name. */
 .page-dock { position: fixed; z-index: 400; top: calc(var(--corner-x) + var(--corner-btn) + 10px); left: var(--corner-x); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -370,7 +371,7 @@ button { font: inherit; color: inherit; }
 .column-head[aria-expanded="true"] .column-chevron { transform: rotate(90deg); }
 /* The comment input, shared by the canvas composer, the page comment bar and the reply bar. */
 .comment-input { display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--raised); transition: border-color var(--dur-fast) var(--ease); }
-.comment-input:focus-within { border-color: var(--line-strong); }
+.comment-input:focus-within { border-color: var(--ink); }
 .comment-input textarea { flex: 1; min-width: 0; box-sizing: border-box; min-height: 28px; padding: 4px 0; border: 0; outline: 0; resize: none; background: transparent; font: inherit; line-height: 20px; color: var(--ink); caret-color: var(--ink); overflow-y: auto; }
 .comment-input textarea::placeholder { color: var(--ink-faint); }
 .comment-input textarea:disabled { color: var(--ink-muted); }
@@ -516,6 +517,16 @@ button { font: inherit; color: inherit; }
   .side-panel { width: auto !important; left: var(--inset); top: auto; height: 60vh; }
 }
 
+.rail-input:focus, .home-input:focus { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.search:focus-within { box-shadow: 0 0 0 2px var(--color-focus); }
+.task[role="button"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* A touch screen has no hover: the controls a pointer reveals by hovering are always shown there. */
+@media (hover: none) {
+  .rail-title-edit, .rail-row-edit, .rail-row-copy, .rail-row-delete, .row-actions .icon-button, .thread-resolve { opacity: 1; }
+  .rail-row-wrap .rail-row { padding-right: 90px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -559,7 +570,7 @@ button { font: inherit; color: inherit; }
 .listing-row:hover .row-actions .icon-button, .listing-row:focus-within .row-actions .icon-button { opacity: 1; }
 .row-token { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); margin-left: 6px; }
 .listing-note { margin: 0; padding: 24px 16px; text-align: center; color: var(--ink-faint); font-size: 12px; }
-.home-input { width: 100%; height: 30px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; font: inherit; background: var(--raised); outline: 0; }
+.home-input { width: 100%; height: 30px; border: 1px solid var(--line-input); border-radius: 8px; padding: 0 10px; font: inherit; background: var(--raised); outline: 0; }
 .move { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 180px; padding: 4px; display: flex; flex-direction: column; border-radius: var(--radius-lg); }
 .menu-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }

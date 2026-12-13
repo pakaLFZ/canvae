@@ -424,6 +424,7 @@ export function Rail({ editor }: { editor: Editor }) {
     <input
       className="rail-input"
       autoFocus
+      aria-label={adding === "folder" ? "Folder title" : "Page title"}
       placeholder={adding === "folder" ? "Folder title" : "Page title"}
       value={title}
       onChange={(e) => setTitle(e.target.value)}

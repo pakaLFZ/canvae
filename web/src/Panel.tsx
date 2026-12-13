@@ -229,7 +229,7 @@ function columnCards(all: BoardComment[], status: CommentStatus): BoardComment[]
 function TaskCard({ comment, pageTitle, lifted, onOpen }: { comment: BoardComment; pageTitle: string; lifted?: boolean; onOpen?: () => void }) {
   const last = comment.thread[comment.thread.length - 1];
   return (
-    <div className={lifted ? "task lifted" : "task"} onClick={onOpen}>
+    <div className={lifted ? "task lifted" : "task"} onClick={onOpen} {...(onOpen ? { role: "button", tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } } } : {})}>
       <div className="task-line">
         <span>{pageTitle}</span>
         <span className="thread-age">{age(comment.updatedAt)}</span>
