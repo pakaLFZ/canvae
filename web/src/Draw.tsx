@@ -45,7 +45,7 @@ const ERASER_REACH = 6;
 /** A shape dragged less than this (screen px) is a click, and draws nothing. */
 const SHAPE_MIN = 3;
 
-const STORE_KEY = "tabula.draw";
+const STORE_KEY = "canvae.draw";
 interface Choice {
   tool: DrawTool;
   shape: ShapeTool;

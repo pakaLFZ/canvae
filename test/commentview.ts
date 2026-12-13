@@ -1,5 +1,5 @@
 /**
- * Checks of what a comment carries from the user's browser: the user's own view captured at the moment of sending (a live frame in a state it reached after loading, a 2D canvas and a WebGL canvas), the region cut from it, and the coordinates of the region on screen, in the card, in the frame's document and the elements under it; the server's headless pictures when the browser's capture fails; and `tabula watch` printing all of it. Run from test/e2e.ts.
+ * Checks of what a comment carries from the user's browser: the user's own view captured at the moment of sending (a live frame in a state it reached after loading, a 2D canvas and a WebGL canvas), the region cut from it, and the coordinates of the region on screen, in the card, in the frame's document and the elements under it; the server's headless pictures when the browser's capture fails; and `canvae watch` printing all of it. Run from test/e2e.ts.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ type Rect = [number, number, number, number];
 interface Element { id?: string; tag: string; box: Rect }
 interface Message { text: string; capture?: string; captureNote?: string; shot?: string; view?: string; where?: { camera: { x: number; y: number; z: number }; viewport: { width: number; height: number }; devicePixelRatio: number; canvas: Rect; regionPx: Rect | null; cards: { card: string; box: Rect; part: Rect; partPx: Rect; shows: string; frame?: { part: Rect; centre: Element[]; inside: Element[] }; inside?: Element[] }[] } }
 interface Comment { id: string; region: Rect | null; thread: Message[] }
-interface Context { browser: Browser; origin: string; token: string; board: string; dir: string; tabula: (...args: string[]) => string; check: (name: string, ok: boolean, detail?: string) => void; bin: string; errors: string[] }
+interface Context { browser: Browser; origin: string; token: string; board: string; dir: string; canvae: (...args: string[]) => string; check: (name: string, ok: boolean, detail?: string) => void; bin: string; errors: string[] }
 
 const PROBE = `<!doctype html><body style="margin:0;background:#fff"><div id="target" style="position:absolute;left:100px;top:50px;width:80px;height:40px;background:#0000ff">B</div><canvas id="flat" width="200" height="60" style="position:absolute;left:0;top:120px;width:200px;height:60px"></canvas><canvas id="gl" width="200" height="60" style="position:absolute;left:220px;top:120px;width:200px;height:60px"></canvas><div id="edge" style="position:absolute;top:10px;width:40px;height:40px;background:#0000aa"></div><script>window.resized = 0; new ResizeObserver(() => { window.resized += 1; document.getElementById("edge").style.left = (innerWidth - 60) + "px"; }).observe(document.documentElement);document.getElementById("target").addEventListener("click", (e) => { e.target.style.background = "#ff8800"; e.target.textContent = "folded"; }); const flat = document.getElementById("flat").getContext("2d"); flat.fillStyle = "#00aa00"; flat.fillRect(0, 0, 200, 60); const gl = document.getElementById("gl").getContext("webgl"); gl.clearColor(0.8, 0, 0.8, 1); gl.clear(gl.COLOR_BUFFER_BIT);</script></body>`;
 
@@ -55,7 +55,7 @@ async function pictured(base: string, text: string, index = 0): Promise<Comment 
 async function commentOnTarget(page: Page, base: string, text: string): Promise<{ target: Rect; flat: Rect; gl: Rect; edge: Rect; resized: number }> {
   await page.goto(`${base}/?page=main`);
   await page.locator("[data-card=probe]").waitFor({ timeout: 20_000 });
-  await page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { setCamera(c: object, m: object): void } }).__TABULA_EDITOR__.setCamera({ x: -2300, y: 40, z: 1.5 }, { immediate: true }));
+  await page.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { setCamera(c: object, m: object): void } }).__CANVAE_EDITOR__.setCamera({ x: -2300, y: 40, z: 1.5 }, { immediate: true }));
   await page.locator("[data-card=probe]").hover();
   const frame = page.frameLocator("[data-card=probe] iframe.card-frame:not(.incoming)");
   await frame.locator("#target").waitFor({ timeout: 20_000 });
@@ -79,10 +79,10 @@ async function commentOnTarget(page: Page, base: string, text: string): Promise<
   return { ...shown, resized };
 }
 
-export async function commentViewChecks({ browser, origin, token, board, dir, tabula, check, bin, errors }: Context): Promise<void> {
+export async function commentViewChecks({ browser, origin, token, board, dir, canvae, check, bin, errors }: Context): Promise<void> {
   const base = `${origin}/${token}`;
   writeFileSync(join(dir, "probe.py"), `import json, os, sys\nr = json.load(sys.stdin)\nopen(os.path.join(r["out_dir"], "probe.html"), "w").write(${JSON.stringify(PROBE)})\nprint(json.dumps({"html": "probe.html"}))\n`);
-  tabula("card", "add", "probe", "--page", "main", "--title", "Probe", "--script", join(dir, "probe.py"), "--x", "2400", "--y", "0", "--w", "600", "--h", "260", "--fixed");
+  canvae("card", "add", "probe", "--page", "main", "--title", "Probe", "--script", join(dir, "probe.py"), "--x", "2400", "--y", "0", "--w", "600", "--h", "260", "--fixed");
   const watch = spawn(bin, ["watch", "--board", board], { stdio: ["ignore", "pipe", "pipe"] });
   let lines = "";
   watch.stdout.on("data", (chunk: Buffer) => (lines += chunk.toString()));
@@ -93,7 +93,7 @@ export async function commentViewChecks({ browser, origin, token, board, dir, ta
     const sentAt = Date.now();
     const made = await pictured(base, "what is this box?");
     const message = made?.thread[0];
-    const folder = join(board, ".tabula", "comments", made?.id ?? "none");
+    const folder = join(board, ".canvae", "comments", made?.id ?? "none");
     check("a comment sent from the board is pictured by the user's own browser", message?.capture === "browser" && !!message.view && existsSync(join(folder, message.view)) && !!message.shot && existsSync(join(folder, message.shot)), `${message?.capture} ${message?.captureNote ?? ""} after ${Date.now() - sentAt} ms`);
     const view = join(folder, message?.view ?? "none");
     const scale = 2;
@@ -119,7 +119,7 @@ export async function commentViewChecks({ browser, origin, token, board, dir, ta
     check("the element under the region's centre and the first one inside it is the target", probe?.frame?.centre[0]?.id === "target" && probe.frame.inside[0]?.id === "target" && near(probe.frame.inside[0].box, [100, 50, 80, 40], 0.5), JSON.stringify(probe?.frame && { centre: probe.frame.centre[0], inside: probe.frame.inside[0] }));
     for (let i = 0; i < 40 && !lines.includes("what is this box?"); i++) await new Promise((r) => setTimeout(r, 100));
     const line = JSON.parse(lines.split("\n").find((l) => l.includes("what is this box?")) ?? "{}") as { capture?: string; view?: string; regionPx?: number[]; camera?: { z: number }; viewport?: object; devicePixelRatio?: number; inCards?: { frame?: { part: number[] } }[] };
-    check("tabula watch prints the capture, the view and every coordinate", line.capture === "browser" && !!line.view?.endsWith(".png") && near(line.regionPx, shown.target) && line.camera?.z === 1.5 && !!line.viewport && line.devicePixelRatio === 2 && near(line.inCards?.[0]?.frame?.part, [100, 50, 80, 40]), JSON.stringify(line).slice(0, 300));
+    check("canvae watch prints the capture, the view and every coordinate", line.capture === "browser" && !!line.view?.endsWith(".png") && near(line.regionPx, shown.target) && line.camera?.z === 1.5 && !!line.viewport && line.devicePixelRatio === 2 && near(line.inCards?.[0]?.frame?.part, [100, 50, 80, 40]), JSON.stringify(line).slice(0, 300));
 
     const table = (await comments(base)).find((c) => c.thread[0]?.text === "is this right?")?.thread[0]?.where?.cards[0];
     check("a card the board draws itself names its elements in card units", table?.shows === "board" && !!table.inside?.some((e) => e.tag === "td"), JSON.stringify(table?.inside?.slice(0, 2)));
@@ -130,7 +130,7 @@ export async function commentViewChecks({ browser, origin, token, board, dir, ta
     await failing.route(/snapdom-.*\.js$/, (route) => route.abort());
     await commentOnTarget(failing, base, "and without the browser's picture?");
     const fallen = (await pictured(base, "and without the browser's picture?"))?.thread[0];
-    const fallenFolder = join(board, ".tabula", "comments", (await comments(base)).find((c) => c.thread[0]?.text === "and without the browser's picture?")?.id ?? "none");
+    const fallenFolder = join(board, ".canvae", "comments", (await comments(base)).find((c) => c.thread[0]?.text === "and without the browser's picture?")?.id ?? "none");
     check("when the browser cannot picture the view the server renders the region and the user's view, and says so", fallen?.capture === "server" && !!fallen.captureNote?.includes("could not picture") && !!fallen.view && existsSync(join(fallenFolder, fallen.view)) && !!fallen.shot, `${fallen?.capture} ${fallen?.captureNote} ${fallen?.view}`);
     await failing.close();
 
@@ -147,6 +147,6 @@ export async function commentViewChecks({ browser, origin, token, board, dir, ta
   } finally {
     await page.close();
     watch.kill();
-    tabula("card", "rm", "probe", "--page", "main");
+    canvae("card", "rm", "probe", "--page", "main");
   }
 }

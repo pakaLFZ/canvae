@@ -1,6 +1,6 @@
-# The cavitas tokens tabula adopted
+# The cavitas tokens canvae adopted
 
-This file records the exact values tabula's board chrome (`web/src/styles.css`) takes from cavitas, and where each
+This file records the exact values canvae's board chrome (`web/src/styles.css`) takes from cavitas, and where each
 came from. The authority is cavitas's own stylesheet and spec, never this file: a value changed there and not here is
 wrong.
 
@@ -16,7 +16,7 @@ wrong.
 All ink is a translucent black of the *active* ink, not a fixed grey, so it sits on frosted glass over whatever the
 canvas happens to be. Values copied from `~/cavitas/web/src/styles.css` `@theme` (lines 13–40):
 
-| Token | Value | Taken as tabula's |
+| Token | Value | Taken as canvae's |
 |-------|-------|-------------------|
 | `--color-ink` | `#000000` | `--ink` |
 | `--color-ink-muted` | `#666666` | `--ink-muted` |
@@ -32,9 +32,9 @@ canvas happens to be. Values copied from `~/cavitas/web/src/styles.css` `@theme`
 | `--color-focus` | `#000000` | focus ring |
 | `--color-danger` | `#a12b26` | `--danger` |
 
-Tabula keeps its own board-canvas colour `--canvas: #f6f6f4` (the canvas ground is tabula's, not the panel's), and its
+Canvae keeps its own board-canvas colour `--canvas: #f6f6f4` (the canvas ground is canvae's, not the panel's), and its
 own `--ok` green for the "answered" state, which cavitas has no equivalent for (cavitas spends colour on chemistry
-only; tabula's Board tab needs one state colour and keeps its existing `--ok`).
+only; canvae's Board tab needs one state colour and keeps its existing `--ok`).
 
 ## Typography
 
@@ -83,10 +83,10 @@ What moves and what fades:
 
 - **Panel open/close.** Cavitas's own pane is *not* transitioned — `Panel.tsx` says "Nothing here is transitioned: the
   panel is a control surface", and `.panel-pane` carries no `transition` (styles.css line 684). The pane flips its
-  `transform` and `visibility` at once. Tabula's panels keep a slide so the canvas never jumps: `transform` and
+  `transform` and `visibility` at once. Canvae's panels keep a slide so the canvas never jumps: `transform` and
   `visibility` over `--dur` with `--ease` — the panel's own ease and the section-opening duration, both taken from
   cavitas. Nothing is laid out again; the canvas and its camera stay put.
-- **Tab switch.** Cavitas swaps the panel body per keypress, without animating it — `Panel.tsx` says "Nothing is animated: the panel appears and disappears with the keypress". Its `@keyframes tab-in` (opacity 0 → 1 and `translate3d(0, 5px, 0) → none`, `--dur` with `--ease`) is spent on small appearing surfaces (the `Notice`, the save dialog, an export row), never on the tab body. Tabula does the same: the Comments/Board body swaps at once.
+- **Tab switch.** Cavitas swaps the panel body per keypress, without animating it — `Panel.tsx` says "Nothing is animated: the panel appears and disappears with the keypress". Its `@keyframes tab-in` (opacity 0 → 1 and `translate3d(0, 5px, 0) → none`, `--dur` with `--ease`) is spent on small appearing surfaces (the `Notice`, the save dialog, an export row), never on the tab body. Canvae does the same: the Comments/Board body swaps at once.
 - **Rows appearing / a control on hover.** A control held back until its row is hovered or focused is transparent, not
   removed, and fades in over `--dur-fast` with `--ease` (`settings-rows.css` `.setting-pin`; `controls-on-hover.md`).
   The row reserves the column, so nothing moves under the pointer.
@@ -113,20 +113,20 @@ What moves and what fades:
   stable`), so a list crossing its pane never narrows the rows.
 - **Selection** (`styles.css` line 116): `background: var(--color-ink); color: var(--color-surface)`.
 - **No native tooltips** (`tooltips.md`): no DOM `title` anywhere; a control's name is its `aria-label`, and a longer
-  word is `aria-description`. Tabula keeps its drawn `data-tip` tooltip for hints.
+  word is `aria-description`. Canvae keeps its drawn `data-tip` tooltip for hints.
 
 ## Round 2: the redesign made visible
 
 ### What round 1 missed (critique of `after.png` against `cavitas-panel.png`)
 
-Round 1 swapped tabula's tokens for cavitas's and added the controls, but it did not change the panel's *structure*,
+Round 1 swapped canvae's tokens for cavitas's and added the controls, but it did not change the panel's *structure*,
 so the before/after shots read as the same layout. Assessment A (design review; single-context — this session exposes
 no sub-agent tool and cannot display the shots, so the critique ran on the two source trees and the measured
 filmstrip) found, in priority order:
 
 1. **The panel motion was wrong.** Cavitas's own filmstrip (`cavitas-open-1..4.png`, captured from its built
    `scene.html`) shows the pane opening in one frame — frames 2, 3 and 4 are byte-identical. `Panel.tsx` says it out
-   loud: "Nothing here is transitioned: the panel is a control surface". Round 1 gave tabula a 200ms slide; that is
+   loud: "Nothing here is transitioned: the panel is a control surface". Round 1 gave canvae a 200ms slide; that is
    *not* what cavitas does. The pane floats over the full-bleed canvas, so an instant `transform` + `visibility` flip
    cannot make the canvas jump. **Fixed: the rail and side panel now open and close instantly, like cavitas.**
 2. **No hierarchy.** Section labels were 11px faint but not the 10px uppercase opened-up captions cavitas uses
@@ -147,7 +147,7 @@ Not used. It is an agent-behaviour SDK (a Next.js site teaching agents to write 
 `createViewport`, `createVirtualizer` — with poster-style demos), not a drop-in component set. Adopting it would add a
 worktree-local dependency and still require restyling everything to cavitas's tokens, and its visual language (giant
 `text-[15cqi]` headlines, decorative grid backdrops, coloured posters) is the opposite of cavitas's quiet 13px
-achromatic panel. The three controls tabula actually needs — a list row with hover actions, a segmented
+achromatic panel. The three controls canvae actually needs — a list row with hover actions, a segmented
 Comments/Board switch, and a badge for a variable value — are already specified in cavitas's own `controls-*.tsx` and
 are hand-written below, so there is nothing for ui-sdk.dev to provide.
 
@@ -203,7 +203,7 @@ A second, isolated design review read the screenshots of the built look (section
 | Problem | Evidence | Status | What addressed it |
 |---|---|---|---|
 | Space inside a frame (8) equals the gap between sibling frames (8) | frames of 20.1 and 20.2 8 apart, cards 8 inside | addressed | kept 8 by decision: the 24 gutter is the whole budget, a 6/12 split puts caption text 6 from a black line, under the detector's floor ("at least 8px (ideally 12–16px)"); the line carries the grouping (common region outweighs proximity) |
-| Two top-level sections that hold sections need more than a gutter | their grounds stand 16 out, so a gutter apart they overlap by 8 | addressed | add, set and plans refuse it with the `tabula space` command; `check` reports `section-margin` |
+| Two top-level sections that hold sections need more than a gutter | their grounds stand 16 out, so a gutter apart they overlap by 8 | addressed | add, set and plans refuse it with the `canvae space` command; `check` reports `section-margin` |
 | Ground and inner-section titles one pixel apart in size (14, 13) | the ground's title barely leads the inner titles and the 13 px captions | addressed | ground title 16 px |
 | The ground faint on a bright iPad screen | 246 on 255 | addressed | 4.5 % ink, 244 |
 | Third-level line nearly invisible on the ground | 24 % ink line, about 1.6:1 on the ground | addressed | `--ink-faint` (#8f8f8f), 3:1 on white |

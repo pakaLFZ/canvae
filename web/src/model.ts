@@ -208,7 +208,7 @@ export const activeCard = atom<string | null>("activeCard", null);
 /** Where the pointer is on the page, for waking a card's frame as the pointer comes near it. */
 export const pointerAt = atom<{ x: number; y: number } | null>("pointerAt", null);
 /** Whether every card of a page is kept warm (its frame live), by page id, as the right panel's settings set it; a page not listed is not warm, the default. Remembered per browser. */
-const WARM_KEY = `tabula.warm.${TOKEN ?? "home"}`;
+const WARM_KEY = `canvae.warm.${TOKEN ?? "home"}`;
 function storedWarm(): Record<string, boolean> {
   try {
     return JSON.parse(localStorage.getItem(WARM_KEY) ?? "{}") as Record<string, boolean>;
@@ -233,7 +233,7 @@ export interface SmartGestures {
   wheel: boolean;
   right: boolean;
 }
-const GESTURES_KEY = "tabula.smart-gestures";
+const GESTURES_KEY = "canvae.smart-gestures";
 function storedGestures(): SmartGestures {
   try {
     return { wheel: true, right: true, ...(JSON.parse(localStorage.getItem(GESTURES_KEY) ?? "{}") as Partial<SmartGestures>) };
@@ -251,7 +251,7 @@ export function setSmartGesture(gesture: keyof SmartGestures, kept: boolean): vo
     return;
   }
 }
-const WRAP_KEY = "tabula.code.wrap";
+const WRAP_KEY = "canvae.code.wrap";
 /** Whether code cards wrap a line wider than the card (on unless switched off in the settings, remembered per browser). */
 export const wrapsCode = atom<boolean>("wrapsCode", localStorage.getItem(WRAP_KEY) !== "off");
 export function setWrapCode(wrap: boolean): void {
@@ -277,7 +277,7 @@ export function groupOfCard(page: string, card: string): string | undefined {
   return undefined;
 }
 
-const VIEW_ONLY_KEY = `tabula.viewOnly.${TOKEN}`;
+const VIEW_ONLY_KEY = `canvae.viewOnly.${TOKEN}`;
 function storedViewOnly(): boolean {
   try {
     return localStorage.getItem(VIEW_ONLY_KEY) === "on";
@@ -325,13 +325,13 @@ export async function copyText(text: string): Promise<void> {
 export function pageReference(pageId: string): string {
   const current = board.get();
   const pageTitle = current?.pages.find((p) => p.id === pageId)?.title ?? pageId;
-  return `tabula page ${TOKEN}/${pageId}: "${pageTitle}" on the board "${current?.title ?? TOKEN}" (board id ${TOKEN}, page id ${pageId}). Read it: tabula outline --page ${pageId}`;
+  return `canvae page ${TOKEN}/${pageId}: "${pageTitle}" on the board "${current?.title ?? TOKEN}" (board id ${TOKEN}, page id ${pageId}). Read it: canvae outline --page ${pageId}`;
 }
 
 /** Copy the page's reference sentence and confirm it with the pill. */
 export function copyPageReference(pageId: string): void {
   void copyText(pageReference(pageId));
-  say(`Copied a reference to the tabula page "${board.get()?.pages.find((p) => p.id === pageId)?.title ?? pageId}"`);
+  say(`Copied a reference to the canvae page "${board.get()?.pages.find((p) => p.id === pageId)?.title ?? pageId}"`);
 }
 
 /** Raise the transient confirmation pill; the newest copy replaces the last. */
@@ -560,7 +560,7 @@ export interface Invitation {
 export const invitations = atom<Invitation[]>("invitations", []);
 
 /** On the read-only address the answer cannot be sent, so it is kept in this browser: the ids answered here. */
-const ANSWERED_HERE_KEY = `tabula.invitations.answered.${TOKEN}`;
+const ANSWERED_HERE_KEY = `canvae.invitations.answered.${TOKEN}`;
 function storedAnsweredHere(): string[] {
   try {
     return JSON.parse(localStorage.getItem(ANSWERED_HERE_KEY) ?? "[]") as string[];

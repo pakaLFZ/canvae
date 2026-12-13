@@ -1,5 +1,5 @@
 /**
- * Invitations on disk, one file each, `.tabula/invitations/<id>.json`, so a pending one survives a server restart and
+ * Invitations on disk, one file each, `.canvae/invitations/<id>.json`, so a pending one survives a server restart and
  * is shown when the board is next opened.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -8,8 +8,9 @@ import { Refused, type Region } from "../core/board.js";
 import { ANSWERS, DEFAULT_INVITER, invitationId, type Invitation, type InvitationAnswer } from "../core/invitations.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
+import { stateDir } from "../core/names.js";
 
-const INVITE = 'tabula invite --text "<message>" [--page P] [--card C | --region X,Y,W,H]';
+const INVITE = 'canvae invite --text "<message>" [--page P] [--card C | --region X,Y,W,H]';
 
 export class InvitationStore {
   private invitations = new Map<string, Invitation>();
@@ -25,7 +26,7 @@ export class InvitationStore {
   }
 
   private dir(): string {
-    return join(this.store.root, ".tabula", "invitations");
+    return join(stateDir(this.store.root), "invitations");
   }
 
   private save(invitation: Invitation): void {
@@ -40,7 +41,7 @@ export class InvitationStore {
 
   get(id: string): Invitation {
     const invitation = this.invitations.get(id);
-    if (!invitation) throw new Refused(`no invitation ${id}`, "tabula invitations  # every invitation with its id");
+    if (!invitation) throw new Refused(`no invitation ${id}`, "canvae invitations  # every invitation with its id");
     return invitation;
   }
 

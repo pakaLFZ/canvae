@@ -54,7 +54,7 @@ function where(folder: string | null): string {
 }
 
 function mustHold(list: string[], before: string | null, folder: string | null): void {
-  if (before !== null && !list.includes(before)) throw new Refused(`${before} is not in ${where(folder)}`, folder === null ? "--before takes a loose page or a folder; tabula outline lists them" : `--before takes a page of folder ${folder}, or leave it out to put the page last`);
+  if (before !== null && !list.includes(before)) throw new Refused(`${before} is not in ${where(folder)}`, folder === null ? "--before takes a loose page or a folder; canvae outline lists them" : `--before takes a page of folder ${folder}, or leave it out to put the page last`);
 }
 
 function insert(list: string[], item: string, before: string | null): void {
@@ -64,7 +64,7 @@ function insert(list: string[], item: string, before: string | null): void {
 
 function needFolder(tree: Tree, folder: string): Folder {
   const found = tree.folders[folder];
-  if (!found) throw new Refused(`no folder ${folder}; folders are ${Object.keys(tree.folders).join(", ") || "none yet"}`, `tabula folder add ${folder} --title "<title>"`);
+  if (!found) throw new Refused(`no folder ${folder}; folders are ${Object.keys(tree.folders).join(", ") || "none yet"}`, `canvae folder add ${folder} --title "<title>"`);
   return found;
 }
 
@@ -98,8 +98,8 @@ export function placeFolder(tree: Tree, folder: string, before: string | null): 
 }
 
 export function addFolder(tree: Tree, id: string, title: string, before: string | null): void {
-  if (tree.folders[id]) throw new Refused(`folder ${id} exists`, `tabula folder set ${id} --title "<title>"`);
-  if (!title.trim()) throw new Refused("a folder needs a title", `tabula folder add ${id} --title "<title>"`);
+  if (tree.folders[id]) throw new Refused(`folder ${id} exists`, `canvae folder set ${id} --title "<title>"`);
+  if (!title.trim()) throw new Refused("a folder needs a title", `canvae folder add ${id} --title "<title>"`);
   mustHold(tree.rail, before, null);
   tree.folders[id] = { title: title.trim(), pages: [] };
   insert(tree.rail, id, before);
@@ -115,7 +115,7 @@ export function removeFolder(tree: Tree, id: string): void {
 
 export function renameFolder(tree: Tree, id: string, title: string): void {
   const folder = needFolder(tree, id);
-  if (!title.trim()) throw new Refused("a folder title cannot be empty", `tabula folder set ${id} --title "<title>"`);
+  if (!title.trim()) throw new Refused("a folder title cannot be empty", `canvae folder set ${id} --title "<title>"`);
   folder.title = title.trim();
 }
 

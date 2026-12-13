@@ -133,18 +133,18 @@ export function clashMessage(clash: FrameClash, pageId: string, now = false): st
   return `section ${clash.other}'s frame ${now ? "reaches" : "would reach"} into the title of section ${clash.section} on page ${pageId}`;
 }
 
-/** The command that clears a frame clash: `tabula space` past the one of the two that lies lower (or further right), by as many rows (or columns) as the frames overlap; a nested section reaching into its parent's title moves down. */
+/** The command that clears a frame clash: `canvae space` past the one of the two that lies lower (or further right), by as many rows (or columns) as the frames overlap; a nested section reaching into its parent's title moves down. */
 export function clashFix(clash: FrameClash, items: { id: string; x: number; y: number; w: number; h: number; section?: boolean }[], outsets: Record<string, number>, grid: Grid, pageId: string): string {
   const a = items.find((i) => i.id === clash.section)!;
   const b = items.find((i) => i.id === clash.other)!;
-  if (clash.kind === "title") return `move it below the title: tabula section set ${b.id} --y ${upToRow(grid, a.y + SECTION_TITLE_BAND + (outsets[b.id] ?? SECTION_MARGIN))} --page ${pageId}, after making room below it with tabula space --at ${b.id} --down N`;
+  if (clash.kind === "title") return `move it below the title: canvae section set ${b.id} --y ${upToRow(grid, a.y + SECTION_TITLE_BAND + (outsets[b.id] ?? SECTION_MARGIN))} --page ${pageId}, after making room below it with canvae space --at ${b.id} --down N`;
   const fa = outsetBox(a, outsets[a.id] ?? 0);
   const fb = outsetBox(b, outsets[b.id] ?? 0);
   const [upper, lower, fu, fl] = fa.y <= fb.y ? [a, b, fa, fb] : [b, a, fb, fa];
   const [lefter, righter, fle, fri] = fa.x <= fb.x ? [a, b, fa, fb] : [b, a, fb, fa];
   const down = fu.y + fu.h + FRAME_GAP - fl.y;
   const across = fle.x + fle.w + FRAME_GAP - fri.x;
-  if (lower.y >= upper.y + upper.h && (down <= across || righter.x < lefter.x + lefter.w)) return `make room: tabula space --at row:${Math.floor(lower.y / grid.row)} --down ${Math.ceil(down / grid.row)} --page ${pageId}`;
-  if (righter.x >= lefter.x + lefter.w) return `make room: tabula space --at col:${columnAt(grid, righter.x) + 1} --right ${Math.ceil(across / pitch(grid))} --page ${pageId}`;
-  return `move one of them: tabula card set ${b.id} --x X --y Y --page ${pageId}`;
+  if (lower.y >= upper.y + upper.h && (down <= across || righter.x < lefter.x + lefter.w)) return `make room: canvae space --at row:${Math.floor(lower.y / grid.row)} --down ${Math.ceil(down / grid.row)} --page ${pageId}`;
+  if (righter.x >= lefter.x + lefter.w) return `make room: canvae space --at col:${columnAt(grid, righter.x) + 1} --right ${Math.ceil(across / pitch(grid))} --page ${pageId}`;
+  return `move one of them: canvae card set ${b.id} --x X --y Y --page ${pageId}`;
 }

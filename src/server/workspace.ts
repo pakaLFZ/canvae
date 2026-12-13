@@ -1,12 +1,12 @@
 /**
  * One server for a workspace of boards, after folio's: the home page at `/` lists every board by project, and each
- * board lives at `/<token>/`. A workspace is a folder holding `tabula.json` and `boards/`; a board is a folder under
+ * board lives at `/<token>/`. A workspace is a folder holding `canvae.json` and `boards/`; a board is a folder under
  * `boards/` holding `board.json`, either directly or inside a project folder (`boards/<project>/<board>/`), and a
  * project folder holds `project.json` with the name as typed. Moving a board between projects renames its folder and
  * nothing else, so its token, comments and cache move with it. A board folder outside any workspace is served alone.
  *
  * Read-only address, after cavitas's: every board is also served at `/<secret>/<token>/`, one secret per server
- * start, where only GET is answered, so the address shows the board and changes nothing. `tabula link` also serves
+ * start, where only GET is answered, so the address shows the board and changes nothing. `canvae link` also serves
  * that address on the interface the user's ssh came in on; that listener answers the secret paths and the web app's
  * own static files, nothing else, so knowing the host and the port is not knowing the address.
  */
@@ -15,16 +15,15 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes } from "node:crypto";
 import { connect, createServer as createTcpServer } from "node:net";
 import { basename, dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 import { Refused, TOKEN } from "../core/board.js";
 import { BoardApp, searchIn, type SearchEntry } from "./boardapp.js";
 import { Citations } from "./citations.js";
 import { Events, forbidden, notFound, Routes, sendFile, text } from "./http.js";
 import { BoardStore, writeAtomic } from "./store.js";
+import { setting, shipped, STATE_DIRS, workspaceFile } from "../core/names.js";
 
-const WEB_DIST = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const WEB_DIST = shipped("web", "dist");
 
-export const WORKSPACE_FILE = "tabula.json";
 const PROJECT_FILE = "project.json";
 
 /** A title as a folder name: lower case, every run of other characters one hyphen, at most 60 characters. */
@@ -32,11 +31,11 @@ export function slug(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
 }
 
-/** The workspace a folder belongs to: the nearest folder upwards holding tabula.json, or null. */
+/** The workspace a folder belongs to: the nearest folder upwards holding canvae.json, or null. */
 export function workspaceOf(dir: string): string | null {
   let at = dir;
   while (true) {
-    if (existsSync(join(at, WORKSPACE_FILE))) return at;
+    if (existsSync(workspaceFile(at))) return at;
     const up = dirname(at);
     if (up === at) return null;
     at = up;
@@ -44,9 +43,9 @@ export function workspaceOf(dir: string): string | null {
 }
 
 export function initWorkspace(root: string, name: string): void {
-  if (existsSync(join(root, WORKSPACE_FILE))) throw new Refused(`${root} is already a workspace`, `tabula home ${root}`);
+  if (existsSync(workspaceFile(root))) throw new Refused(`${root} is already a workspace`, `canvae home ${root}`);
   mkdirSync(join(root, "boards"), { recursive: true });
-  writeAtomic(join(root, WORKSPACE_FILE), `${JSON.stringify({ name }, null, 2)}\n`);
+  writeAtomic(workspaceFile(root), `${JSON.stringify({ name }, null, 2)}\n`);
 }
 
 interface Mounted {
@@ -58,7 +57,7 @@ interface Mounted {
 function newest(dir: string, depth = 0): number {
   let latest = 0;
   for (const name of readdirSync(dir)) {
-    if (name === ".tabula" || name === "node_modules") continue;
+    if (STATE_DIRS.includes(name) || name === "node_modules") continue;
     const path = join(dir, name);
     const info = statSync(path);
     latest = Math.max(latest, info.mtimeMs);
@@ -79,9 +78,9 @@ export class WorkspaceServer {
   port = 0;
 
   constructor(readonly root: string) {
-    this.single = !existsSync(join(root, WORKSPACE_FILE));
+    this.single = !existsSync(workspaceFile(root));
     if (this.single && !existsSync(join(root, "board.json")))
-      throw new Refused(`${root} is neither a workspace (tabula.json) nor a board (board.json)`, `tabula init ${root}, or tabula new ${root} --title "<title>"`);
+      throw new Refused(`${root} is neither a workspace (canvae.json) nor a board (board.json)`, `canvae init ${root}, or canvae new ${root} --title "<title>"`);
     this.citations = new Citations(root, this.config());
     this.scan();
     this.defineRoutes();
@@ -89,9 +88,9 @@ export class WorkspaceServer {
 
   readonly citations: Citations;
 
-  /** The workspace's tabula.json (a lone board: its board.json), for settings such as `paperbank`. */
+  /** The workspace's canvae.json (a lone board: its board.json), for settings such as `paperbank`. */
   private config(): Record<string, any> {
-    const file = join(this.root, this.single ? "board.json" : WORKSPACE_FILE);
+    const file = this.single ? join(this.root, "board.json") : workspaceFile(this.root);
     try {
       return JSON.parse(readFileSync(file, "utf8")) as Record<string, any>;
     } catch {
@@ -115,7 +114,7 @@ export class WorkspaceServer {
   get name(): string {
     if (this.single) return basename(this.root);
     try {
-      return (JSON.parse(readFileSync(join(this.root, WORKSPACE_FILE), "utf8")) as { name?: string }).name || basename(this.root);
+      return (JSON.parse(readFileSync(workspaceFile(this.root), "utf8")) as { name?: string }).name || basename(this.root);
     } catch {
       return basename(this.root);
     }
@@ -151,7 +150,7 @@ export class WorkspaceServer {
         seen.add(token);
         continue;
       }
-      const app = new BoardApp(dir, this.origin, { boards: () => [...this.boards.keys()], citations: this.citations, bibFiles: [join(this.root, "references.bib")], netron: this.config().netron ?? process.env.TABULA_NETRON ?? null });
+      const app = new BoardApp(dir, this.origin, { boards: () => [...this.boards.keys()], citations: this.citations, bibFiles: [join(this.root, "references.bib")], netron: this.config().netron ?? setting("NETRON") ?? null });
       const clash = this.boards.get(app.token);
       if (clash) throw new Refused(`${dir} and ${clash.dir} carry the same token ${app.token}`, `delete "token" from one of their board.json files`);
       this.boards.set(app.token, { app, dir, project });
@@ -166,7 +165,7 @@ export class WorkspaceServer {
 
   board(token: string): Mounted {
     const mounted = this.boards.get(token);
-    if (!mounted) throw new Refused(`no board with token ${token}`, "tabula boards  # every board and its token");
+    if (!mounted) throw new Refused(`no board with token ${token}`, "canvae boards  # every board and its token");
     return mounted;
   }
 
@@ -215,20 +214,20 @@ export class WorkspaceServer {
   }
 
   private needWorkspace(): void {
-    if (this.single) throw new Refused(`${this.root} is one board served alone; projects and new boards need a workspace`, "tabula init <dir>, then move boards into <dir>/boards/");
+    if (this.single) throw new Refused(`${this.root} is one board served alone; projects and new boards need a workspace`, "canvae init <dir>, then move boards into <dir>/boards/");
   }
 
   private projectDir(project: string): string {
     const dir = join(this.boardsDir, project);
     if (!existsSync(join(dir, PROJECT_FILE)) && !this.projects().some((p) => p.slug === project))
-      throw new Refused(`no project ${project}`, `tabula project create "<name>"; projects are ${this.projects().map((p) => p.slug).join(", ") || "none yet"}`);
+      throw new Refused(`no project ${project}`, `canvae project create "<name>"; projects are ${this.projects().map((p) => p.slug).join(", ") || "none yet"}`);
     return dir;
   }
 
   createProject(name: string): { name: string; slug: string } {
     this.needWorkspace();
     const folder = slug(name);
-    if (!folder) throw new Refused(`a project name needs a letter or digit; got ${JSON.stringify(name)}`, 'tabula project create "NEB bands"');
+    if (!folder) throw new Refused(`a project name needs a letter or digit; got ${JSON.stringify(name)}`, 'canvae project create "NEB bands"');
     const dir = join(this.boardsDir, folder);
     if (existsSync(dir)) throw new Refused(`${relative(this.root, dir)} exists already (${existsSync(join(dir, "board.json")) ? "a board" : "a project"})`, "choose another name");
     mkdirSync(dir, { recursive: true });
@@ -267,11 +266,11 @@ export class WorkspaceServer {
   private defineRoutes(): void {
     this.routes.on("GET", "/api/workspace", () => ({ name: this.name, root: this.root, single: this.single }));
     this.routes.on("GET", "/api/boards", () => this.rows());
-    this.routes.on("POST", "/api/search", (_p, body) => this.search(text(body.query, "query", 'tabula search "<words>"')));
+    this.routes.on("POST", "/api/search", (_p, body) => this.search(text(body.query, "query", 'canvae search "<words>"')));
     this.routes.on("GET", "/api/projects", () => this.projects());
-    this.routes.on("POST", "/api/projects", (_p, body) => this.createProject(text(body.name, "name", 'tabula project create "<name>"')));
+    this.routes.on("POST", "/api/projects", (_p, body) => this.createProject(text(body.name, "name", 'canvae project create "<name>"')));
     this.routes.on("POST", "/api/boards", (_p, body) =>
-      this.createBoard(text(body.title, "title", 'tabula new --title "<title>"'), typeof body.project === "string" && body.project ? body.project : null, typeof body.python === "string" ? body.python : undefined),
+      this.createBoard(text(body.title, "title", 'canvae new --title "<title>"'), typeof body.project === "string" && body.project ? body.project : null, typeof body.python === "string" ? body.python : undefined),
     );
     this.routes.on("POST", "/api/boards/([0-9a-f]{8})/move", ([token], body) => this.moveBoard(token!, typeof body.project === "string" && body.project ? body.project : null));
     this.routes.on("POST", "/api/boards/([0-9a-f]{8})/(archive|unarchive)", ([token, action]) => {
@@ -281,8 +280,8 @@ export class WorkspaceServer {
     });
     this.routes.on("PATCH", "/api/boards/([0-9a-f]{8})", ([token], body) => {
       const { app } = this.board(token!);
-      if (body.title !== undefined) app.store.setTitle(text(body.title, "title", 'tabula board set --title "<title>"'));
-      if (body.look !== undefined && body.look !== "cards" && body.look !== "paper") throw new Refused(`look ${JSON.stringify(body.look)} is neither cards nor paper`, "tabula board set --look paper");
+      if (body.title !== undefined) app.store.setTitle(text(body.title, "title", 'canvae board set --title "<title>"'));
+      if (body.look !== undefined && body.look !== "cards" && body.look !== "paper") throw new Refused(`look ${JSON.stringify(body.look)} is neither cards nor paper`, "canvae board set --look paper");
       app.store.setLook(body.look as "cards" | "paper" | undefined, typeof body.figureNumbers === "boolean" ? body.figureNumbers : undefined);
       app.emit({ type: "board" });
       this.events.emit({ type: "workspace" });
@@ -294,7 +293,7 @@ export class WorkspaceServer {
       return this.rows();
     });
     this.routes.on("GET", "/api/read-only", () => ({ secret: this.secret, direct: this.direct ? { host: this.direct.host, port: this.direct.port } : null }));
-    this.routes.on("POST", "/api/read-only/direct", async (_p, body) => this.serveDirect(text(body.host, "host", "tabula link, from an ssh session")));
+    this.routes.on("POST", "/api/read-only/direct", async (_p, body) => this.serveDirect(text(body.host, "host", "canvae link, from an ssh session")));
     this.routes.on("POST", "/api/loaded", (_p, body) => {
       const port = Number(body.port);
       this.loads.set(port, (this.loads.get(port) ?? 0) + 1);
@@ -333,7 +332,7 @@ export class WorkspaceServer {
   /** The read-only address on `host` as well, at the loopback port's number when it is free there. */
   private async serveDirect(host: string): Promise<{ host: string; port: number }> {
     if (this.direct && this.direct.host === host) return { host, port: this.direct.port };
-    if (this.direct) throw new Refused(`the read-only address is already served on ${this.direct.host}`, "tabula stop, then tabula serve, to serve it on another");
+    if (this.direct) throw new Refused(`the read-only address is already served on ${this.direct.host}`, "canvae stop, then canvae serve, to serve it on another");
     const server = createServer((req, res) => void this.handle(req, res, true));
     const listen = (port: number) =>
       new Promise<number>((done, fail) => {
@@ -354,7 +353,7 @@ export class WorkspaceServer {
     const head = path.split("/")[1] ?? "";
     const mounted = TOKEN.test(head) ? this.boards.get(head) : undefined;
     if (!mounted) return notFound(res, path, req.method);
-    if (req.method !== "GET" && req.method !== "HEAD") return forbidden(res, "this address is read-only: it shows the board and changes nothing", `change the board from its own address: tabula open ${mounted.dir}`);
+    if (req.method !== "GET" && req.method !== "HEAD") return forbidden(res, "this address is read-only: it shows the board and changes nothing", `change the board from its own address: canvae open ${mounted.dir}`);
     const rest = path.slice(head.length + 1) || "/";
     if (await mounted.app.handle(req, res, rest)) return;
     if (rest.startsWith("/api/")) return notFound(res, path, req.method);

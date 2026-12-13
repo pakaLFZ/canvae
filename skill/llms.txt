@@ -1,16 +1,16 @@
-# tabula
+# canvae
 
-> tabula is a canvas of live cards for research, drawn with React Flow: titled pages with number and choice variables, cards whose
+> canvae is a canvas of live cards for research, drawn with React Flow: titled pages with number and choice variables, cards whose
 > script output (a chart drawn by Observable Plot, a table, an image or an HTML page) reruns when a variable it depends on
 > changes or follows it live, text blocks, controls placed anywhere on the page, and region comments that agents answer
 > from the command line.
 
-- Install from a checkout: `cd tabula && bun install && (cd web && bun install && bunx vite build)`; the command is
-  `bin/tabula` (bun).
+- Install from a checkout: `cd canvae && bun install && (cd web && bun install && bunx vite build)`; the command is
+  `bin/canvae` (bun).
 - Charts are chart cards (the script prints data, the browser draws it), never Python plotting.
 - A cross-board link is `<token>/<page>` or `<token>/<page>/<card>`; a selected card's Copy link puts it on the
   clipboard, ready to paste into a Markdown link or a `--link` on any board of the workspace. Copy page reference (copy icon, page rows and the
-  right panel) copies a sentence for agents: the tabula board and page by title and id, the `<token>/<page>` link, and `tabula outline --page <page>`.
+  right panel) copies a sentence for agents: the canvae board and page by title and id, the `<token>/<page>` link, and `canvae outline --page <page>`.
 
 ## Docs
 

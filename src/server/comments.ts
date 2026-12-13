@@ -1,5 +1,5 @@
 /**
- * Comments on disk, one folder each under `.tabula/comments/<id>/`: `comment.json` and the pictures of each message.
+ * Comments on disk, one folder each under `.canvae/comments/<id>/`: `comment.json` and the pictures of each message.
  * A message is saved and answered at once; its pictures come after, are saved into the message and announced through
  * `shotTaken`, so sending a comment never waits for them. A message sent from the board carries `where` and its
  * pictures are the user's own view, captured in their browser and uploaded (`pictures`); when none arrives, or the
@@ -12,6 +12,7 @@ import { coveredCards, Refused, type Region } from "../core/board.js";
 import { commentId, statusAfter, USER, type BoardComment, type CommentMessage, type CommentStatus, type Where } from "../core/comments.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
+import { stateDir } from "../core/names.js";
 
 type Browser = import("playwright").Browser;
 type Pictures = { view: string; region: string | null } | { failed: string };
@@ -22,7 +23,7 @@ const PNG = "data:image/png;base64,";
 const PICTURE_DENSITY_MAX = 2;
 type Page = import("playwright").Page;
 
-/** Wait (at most 20 s) until every same-site card frame that names a `tabula-ready` selector shows it, so a screenshot or a height measure sees what the page draws after it loads. */
+/** Wait (at most 20 s) until every same-site card frame that names a `canvae-ready` selector shows it, so a screenshot or a height measure sees what the page draws after it loads. */
 async function framesReady(page: Page): Promise<void> {
   await page
     .waitForFunction(
@@ -34,7 +35,7 @@ async function framesReady(page: Page): Promise<void> {
           } catch {
             continue;
           }
-          const meta = doc?.querySelector('meta[name="tabula-ready"]');
+          const meta = doc?.querySelector('meta[name="canvae-ready"]');
           const selector = meta?.getAttribute("content");
           if (doc && selector && !doc.querySelector(selector)) return false;
         }
@@ -68,7 +69,7 @@ export class CommentStore {
   }
 
   dir(id?: string): string {
-    const root = join(this.store.root, ".tabula", "comments");
+    const root = join(stateDir(this.store.root), "comments");
     return id ? join(root, id) : root;
   }
 
@@ -78,7 +79,7 @@ export class CommentStore {
 
   get(id: string): BoardComment {
     const comment = this.comments.get(id);
-    if (!comment) throw new Refused(`no comment ${id}`, "tabula comments  # every comment with its id");
+    if (!comment) throw new Refused(`no comment ${id}`, "canvae comments  # every comment with its id");
     return comment;
   }
 
@@ -101,7 +102,7 @@ export class CommentStore {
   /** `cards`, when given, names the cards the comment is about (a click on one card); otherwise they are the cards the region overlaps, or none for a comment on the whole page. */
   private async create(page: string, region: Region | null, text: string, author: string, cards?: string[], where?: Where | null): Promise<BoardComment> {
     this.store.page(page);
-    if (!text.trim()) throw new Refused("a comment needs a message", 'tabula comment add --page <page> --region x,y,w,h --text "<message>"');
+    if (!text.trim()) throw new Refused("a comment needs a message", 'canvae comment add --page <page> --region x,y,w,h --text "<message>"');
     if (region !== null && (!Array.isArray(region) || region.length !== 4 || region.some((v) => !Number.isFinite(v)) || region[2] <= 0 || region[3] <= 0))
       throw new Refused(`a region is x,y,w,h with positive w and h; got ${JSON.stringify(region)}`, "--region 0,0,400,300, or no --region for the whole page");
     for (const card of cards ?? []) this.store.card(page, card);
@@ -123,9 +124,9 @@ export class CommentStore {
 
   async reply(id: string, text: string, author: string, where?: Where | null): Promise<BoardComment> {
     const comment = this.get(id);
-    if (!text.trim()) throw new Refused("a reply needs a message", `tabula comment reply ${id} --text "<message>"`);
+    if (!text.trim()) throw new Refused("a reply needs a message", `canvae comment reply ${id} --text "<message>"`);
     if ((comment.status === "resolved" || comment.status === "held") && author !== USER)
-      throw new Refused(`comment ${id} is ${comment.status}; agents leave it until the user moves it back to the queue`, "tabula comments --open");
+      throw new Refused(`comment ${id} is ${comment.status}; agents leave it until the user moves it back to the queue`, "canvae comments --open");
     const message: CommentMessage = { author, at: new Date().toISOString(), text, ...(where ? { where } : {}) };
     comment.thread.push(message);
     comment.status = statusAfter(author);
@@ -136,7 +137,7 @@ export class CommentStore {
   }
 
   resolve(id: string, author: string): BoardComment {
-    if (author !== USER) throw new Refused("only the user resolves a comment; an agent's reply marks it answered", `tabula comment reply ${id} --text "<what was done>"`);
+    if (author !== USER) throw new Refused("only the user resolves a comment; an agent's reply marks it answered", `canvae comment reply ${id} --text "<what was done>"`);
     const comment = this.get(id);
     comment.status = "resolved";
     comment.updatedAt = new Date().toISOString();
@@ -146,7 +147,7 @@ export class CommentStore {
 
   /** A move on the board: the user parks, releases, resolves or reopens a comment, or sets its place in the Queue. */
   move(id: string, author: string, status?: CommentStatus, rank?: number): BoardComment {
-    if (author !== USER) throw new Refused("only the user moves comments on the board", `tabula comment reply ${id} --text "<answer>"`);
+    if (author !== USER) throw new Refused("only the user moves comments on the board", `canvae comment reply ${id} --text "<answer>"`);
     const comment = this.get(id);
     if (status !== undefined) {
       if (!["open", "answered", "held", "resolved"].includes(status)) throw new Refused(`no status ${status}`, "status is open, answered, held or resolved");
@@ -242,7 +243,7 @@ export class CommentStore {
     const page = await browser.newPage({ viewport, deviceScaleFactor: size?.density ?? 1 });
     try {
       await page.goto(`${this.base()}/?shot=${encodeURIComponent(pageId)}&region=${x},${y},${w},${h}`, { waitUntil: "load" });
-      await page.waitForFunction(() => (window as unknown as { __TABULA_READY__?: boolean }).__TABULA_READY__ === true, null, { timeout: 30_000 });
+      await page.waitForFunction(() => (window as unknown as { __CANVAE_READY__?: boolean }).__CANVAE_READY__ === true, null, { timeout: 30_000 });
       await framesReady(page);
       await page.screenshot({ path: file });
       return true;
@@ -289,7 +290,7 @@ export class CommentStore {
     const heights = () => this.store.cardsOf(pageId).map((card) => `${card.id}:${card.y}:${card.h}`).join(",");
     try {
       await page.goto(`${this.base()}/?shot=${encodeURIComponent(pageId)}&region=${x},${y},${w},${h}&settle=1`, { waitUntil: "load" });
-      await page.waitForFunction(() => (window as unknown as { __TABULA_READY__?: boolean }).__TABULA_READY__ === true, null, { timeout: 30_000 });
+      await page.waitForFunction(() => (window as unknown as { __CANVAE_READY__?: boolean }).__CANVAE_READY__ === true, null, { timeout: 30_000 });
       await framesReady(page);
       let last = heights();
       for (let quiet = 0, i = 0; quiet < 3 && i < 40; i++) {

@@ -1,9 +1,9 @@
 /**
  * Opening a page in the browser of the machine an SSH session came from, through that session, taken from folio
  * (`folio/packages/cli/src/sessionopen.ts`, `folio/spec/live/session-opener.md`). The session carries two forwards set
- * in the user's ssh config: tabula's port home (`LocalForward 4321 127.0.0.1:4321`) and a return channel to
+ * in the user's ssh config: canvae's port home (`LocalForward 4321 127.0.0.1:4321`) and a return channel to
  * `folio opener` on the user's machine (`RemoteForward`). Both ends share a secret in `~/.folio/opener.json`, so
- * tabula reuses folio's opener and needs no helper of its own.
+ * canvae reuses folio's opener and needs no helper of its own.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";

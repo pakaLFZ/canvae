@@ -1,5 +1,5 @@
 /**
- * What every tabula HTTP surface shares: JSON routes that answer a refusal as 400 with its fix, an event stream, and
+ * What every canvae HTTP surface shares: JSON routes that answer a refusal as 400 with its fix, an event stream, and
  * files served from inside one folder only.
  */
 import { createHash } from "node:crypto";
@@ -57,7 +57,7 @@ export class Routes {
       reply(200, await found[0](found[1], await readBody(req)));
     } catch (error) {
       if (error instanceof Refused) reply(400, { error: error.message, fix: error.fix });
-      else reply(500, { error: (error as Error).stack ?? String(error), fix: "this is a tabula bug; the server log has the trace" });
+      else reply(500, { error: (error as Error).stack ?? String(error), fix: "this is a canvae bug; the server log has the trace" });
     }
     return true;
   }
@@ -65,7 +65,7 @@ export class Routes {
 
 export function notFound(res: ServerResponse, path: string, method = "GET"): void {
   res.writeHead(404, { "content-type": "application/json" });
-  res.end(JSON.stringify({ error: `no ${method} ${path}`, fix: "tabula --help" }));
+  res.end(JSON.stringify({ error: `no ${method} ${path}`, fix: "canvae --help" }));
 }
 
 export function forbidden(res: ServerResponse, error: string, fix: string): void {

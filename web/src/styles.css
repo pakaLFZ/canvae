@@ -1,5 +1,5 @@
 /*
- * tabula's chrome follows the cavitas world its sibling tools share (folio/theme/cavitas/design.md): the canvas owns
+ * canvae's chrome follows the cavitas world its sibling tools share (folio/theme/cavitas/design.md): the canvas owns
  * the window, the chrome is frosted panes floating over it, achromatic ink, hairline borders made of translucent ink,
  * pills for controls, numbers in tabular monospace. Colour on screen belongs to the cards' own content.
  */
@@ -37,7 +37,7 @@
   --dur: 200ms;
   --dur-slow: 300ms;
 
-  /* Tabula's shorter names, each an alias of a cavitas token above. */
+  /* Canvae's shorter names, each an alias of a cavitas token above. */
   --ink: var(--color-ink);
   --ink-muted: var(--color-ink-muted);
   --ink-faint: var(--color-ink-faint);

@@ -41,7 +41,7 @@ export const boardFile = z
     /** The board's address, `/<token>/`: 8 hex digits made once, kept when the board moves between projects. */
     token: z.string().regex(TOKEN).optional(),
     archived: z.boolean().optional(),
-    /** The screen a page must fit, in page units; `tabula check` reports a page whose cards reach past it. */
+    /** The screen a page must fit, in page units; `canvae check` reports a page whose cards reach past it. */
     screen: z.object({ w: z.number().positive(), h: z.number().positive() }).strict().optional(),
     /** "paper": cards have no border, background or title bar, the page is white and a card's title is its caption, as in a printed figure. */
     look: z.enum(["cards", "paper"]).optional(),
@@ -189,9 +189,9 @@ export const cardFile = z
     stack: id.optional(),
     /** "user": the user put this card where it is by hand (a drag, a resize, a drop), so it may overlap others and agents leave it alone. */
     placed: z.literal("user").optional(),
-    /** A table's style laid over the one its script prints (`tabula card set --table-style`). */
+    /** A table's style laid over the one its script prints (`canvae card set --table-style`). */
     tableStyle: tableStyle.optional(),
-    /** A table's column widths in px (null: automatic), set by dragging the header's edges or `tabula card set --column-widths`; they win over the script's. */
+    /** A table's column widths in px (null: automatic), set by dragging the header's edges or `canvae card set --column-widths`; they win over the script's. */
     columnWidths: columnWidths.optional(),
   })
   .strict()
@@ -354,13 +354,13 @@ export function dependedValues(card: Pick<CardFile, "depends">, page: PageFile):
 export function withValue(current: Variable, raw: string | number, name: string): Variable {
   if (current.type === "number") {
     const value = typeof raw === "number" ? raw : Number(raw);
-    if (!Number.isFinite(value)) throw new Refused(`variable ${name} is a number; ${raw} is not`, `tabula var set ${name} <number>`);
+    if (!Number.isFinite(value)) throw new Refused(`variable ${name} is a number; ${raw} is not`, `canvae var set ${name} <number>`);
     if (value < current.min || value > current.max)
-      throw new Refused(`variable ${name} runs from ${current.min} to ${current.max}; ${value} is outside`, `tabula var set ${name} <value between ${current.min} and ${current.max}>`);
+      throw new Refused(`variable ${name} runs from ${current.min} to ${current.max}; ${value} is outside`, `canvae var set ${name} <value between ${current.min} and ${current.max}>`);
     return { ...current, value };
   }
   const value = String(raw);
-  if (!current.options.includes(value)) throw new Refused(`variable ${name} is one of ${current.options.join(", ")}; not ${value}`, `tabula var set ${name} <one of ${current.options.join("|")}>`);
+  if (!current.options.includes(value)) throw new Refused(`variable ${name} is one of ${current.options.join(", ")}; not ${value}`, `canvae var set ${name} <one of ${current.options.join("|")}>`);
   return { ...current, value };
 }
 

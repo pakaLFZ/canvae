@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const TABULA = fileURLToPath(new URL("../bin/tabula", import.meta.url));
-const root = join(mkdtempSync(join(tmpdir(), "tabula-ws-")), "work");
+const CANVAE = fileURLToPath(new URL("../bin/canvae", import.meta.url));
+const root = join(mkdtempSync(join(tmpdir(), "canvae-ws-")), "work");
 let failures = 0;
 
 function check(name: string, ok: boolean, detail = ""): void {
@@ -18,30 +18,30 @@ function check(name: string, ok: boolean, detail = ""): void {
   process.stdout.write(`${ok ? "pass" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}\n`);
 }
 
-function tabula(args: string[], cwd = root): { status: number | null; stdout: string; stderr: string } {
-  return spawnSync(TABULA, args, { encoding: "utf8", cwd });
+function canvae(args: string[], cwd = root): { status: number | null; stdout: string; stderr: string } {
+  return spawnSync(CANVAE, args, { encoding: "utf8", cwd });
 }
 
 function ok(args: string[], cwd = root): string {
-  const run = tabula(args, cwd);
-  if (run.status !== 0) throw new Error(`tabula ${args.join(" ")} failed: ${run.stderr}`);
+  const run = canvae(args, cwd);
+  if (run.status !== 0) throw new Error(`canvae ${args.join(" ")} failed: ${run.stderr}`);
   return run.stdout;
 }
 
-const made = spawnSync(TABULA, ["init", root, "--title", "Lab"], { encoding: "utf8" });
-check("tabula init makes a workspace", made.status === 0 && existsSync(join(root, "tabula.json")), made.stderr.trim());
+const made = spawnSync(CANVAE, ["init", root, "--title", "Lab"], { encoding: "utf8" });
+check("canvae init makes a workspace", made.status === 0 && existsSync(join(root, "canvae.json")), made.stderr.trim());
 ok(["serve"]);
-const port = (JSON.parse(readFileSync(join(root, ".tabula", "server.json"), "utf8")) as { port: number }).port;
+const port = (JSON.parse(readFileSync(join(root, ".canvae", "server.json"), "utf8")) as { port: number }).port;
 const origin = `http://127.0.0.1:${port}`;
 const project = JSON.parse(ok(["project", "create", "NEB bands"])) as { slug: string };
 check("a project is a folder with project.json", project.slug === "neb-bands" && existsSync(join(root, "boards", "neb-bands", "project.json")));
 const inProject = JSON.parse(ok(["new", "--title", "CO2 hop", "--into", "neb-bands"])) as { token: string; project: string };
 const loose = JSON.parse(ok(["new", "--title", "Loose board"])) as { token: string; project: string | null };
-check("tabula new makes boards in and out of a project", inProject.project === "neb-bands" && loose.project === null);
+check("canvae new makes boards in and out of a project", inProject.project === "neb-bands" && loose.project === null);
 const looseDir = join(root, "boards", "loose-board");
 ok(["page", "add", "one", "--title", "One"], looseDir);
 ok(["page", "add", "two", "--title", "Two"], looseDir);
-const refused = tabula(["new", "--title", "x", "--into", "nope"]);
+const refused = canvae(["new", "--title", "x", "--into", "nope"]);
 check("a board into a missing project is refused by name", refused.status === 2 && refused.stderr.includes("no project nope"), refused.stderr.trim().split("\n")[0]);
 
 const browser = await chromium.launch();
@@ -79,17 +79,17 @@ try {
   await page.getByRole("button", { name: "Delete the page" }).click();
   await page.waitForFunction(() => ![...document.querySelectorAll(".rail-row")].some((r) => r.textContent?.includes("Two")), null, { timeout: 10_000 });
   const boardFile = JSON.parse(readFileSync(join(root, "boards", "neb-bands", "loose-board", "board.json"), "utf8")) as { pages: string[] };
-  const trash = join(root, "boards", "neb-bands", "loose-board", ".tabula", "trash");
+  const trash = join(root, "boards", "neb-bands", "loose-board", ".canvae", "trash");
   check("deleting a page in the panel takes it off the board and keeps it in the trash", !boardFile.pages.includes("two") && existsSync(trash) && readdirSync(trash).some((n) => n.startsWith("two-")), boardFile.pages.join(","));
-  const viaCli = tabula(["page", "rm", "one"], join(root, "boards", "neb-bands", "loose-board"));
-  check("tabula page rm deletes a page too", viaCli.status === 0 && !(JSON.parse(readFileSync(join(root, "boards", "neb-bands", "loose-board", "board.json"), "utf8")) as { pages: string[] }).pages.includes("one"), viaCli.stderr.trim());
+  const viaCli = canvae(["page", "rm", "one"], join(root, "boards", "neb-bands", "loose-board"));
+  check("canvae page rm deletes a page too", viaCli.status === 0 && !(JSON.parse(readFileSync(join(root, "boards", "neb-bands", "loose-board", "board.json"), "utf8")) as { pages: string[] }).pages.includes("one"), viaCli.stderr.trim());
   check("no page errors", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("the browser run finished", false, (error as Error).message.split("\n")[0]);
 } finally {
   await browser.close();
-  const stopped = tabula(["stop"]);
-  check("tabula stop stops the workspace server", stopped.status === 0, stopped.stdout.trim());
+  const stopped = canvae(["stop"]);
+  check("canvae stop stops the workspace server", stopped.status === 0, stopped.stdout.trim());
   if (!failures) rmSync(join(root, ".."), { recursive: true, force: true });
   else process.stdout.write(`workspace kept for a look: ${root}\n`);
 }

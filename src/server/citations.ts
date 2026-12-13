@@ -1,8 +1,8 @@
 /**
  * Citations resolved to full references with Citation.js (DOI content negotiation, PubMed, ISBN, Wikidata, BibTeX), and
- * matched to a paperbank library when the workspace names one (`"paperbank": {"command", "library"}` in tabula.json, or
- * TABULA_PAPERBANK_COMMAND and TABULA_PAPERBANK_LIBRARY), so a cited paper's PDF opens from the board. Resolved
- * records are kept in `<workspace>/.tabula/citations.json`, so a key is looked up once.
+ * matched to a paperbank library when the workspace names one (`"paperbank": {"command", "library"}` in canvae.json, or
+ * CANVAE_PAPERBANK_COMMAND and CANVAE_PAPERBANK_LIBRARY), so a cited paper's PDF opens from the board. Resolved
+ * records are kept in `<workspace>/.canvae/citations.json`, so a key is looked up once.
  */
 import { Cite, plugins } from "@citation-js/core";
 import "@citation-js/plugin-bibtex";
@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { canonicalKey } from "../core/board.js";
 import { writeAtomic } from "./store.js";
+import { stateDir, setting } from "../core/names.js";
 
 (plugins.config.get("@isbn") as { api: string[] }).api = ["googlebooks", "openlibrary"];
 
@@ -59,10 +60,10 @@ export class Citations {
   readonly paperbank: Paperbank | null;
 
   constructor(root: string, config: { paperbank?: Partial<Paperbank> } = {}) {
-    this.file = join(root, ".tabula", "citations.json");
+    this.file = join(stateDir(root), "citations.json");
     this.kept = existsSync(this.file) ? (JSON.parse(readFileSync(this.file, "utf8")) as Record<string, Kept>) : {};
-    const command = config.paperbank?.command ?? process.env.TABULA_PAPERBANK_COMMAND;
-    const library = config.paperbank?.library ?? process.env.TABULA_PAPERBANK_LIBRARY;
+    const command = config.paperbank?.command ?? setting("PAPERBANK_COMMAND");
+    const library = config.paperbank?.library ?? setting("PAPERBANK_LIBRARY");
     this.paperbank = command && library ? { command, library } : null;
   }
 

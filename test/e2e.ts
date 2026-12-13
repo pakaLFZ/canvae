@@ -11,9 +11,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { commentViewChecks } from "./commentview";
 
-const TABULA = fileURLToPath(new URL("../bin/tabula", import.meta.url));
-const PYTHON = process.env.TABULA_PYTHON ?? "python3";
-const dir = mkdtempSync(join(tmpdir(), "tabula-e2e-"));
+const CANVAE = fileURLToPath(new URL("../bin/canvae", import.meta.url));
+const PYTHON = process.env.CANVAE_PYTHON ?? "python3";
+const dir = mkdtempSync(join(tmpdir(), "canvae-e2e-"));
 const board = join(dir, "board");
 let failures = 0;
 
@@ -31,9 +31,9 @@ async function until(test: () => boolean, ms = 8000): Promise<boolean> {
   return test();
 }
 
-function tabula(...args: string[]): string {
-  const run = spawnSync(TABULA, [...args, "--board", board], { encoding: "utf8", env: { ...process.env, TABULA_PYTHON: PYTHON } });
-  if (run.status !== 0) throw new Error(`tabula ${args.join(" ")} failed: ${run.stderr}`);
+function canvae(...args: string[]): string {
+  const run = spawnSync(CANVAE, [...args, "--board", board], { encoding: "utf8", env: { ...process.env, CANVAE_PYTHON: PYTHON } });
+  if (run.status !== 0) throw new Error(`canvae ${args.join(" ")} failed: ${run.stderr}`);
   return run.stdout;
 }
 
@@ -65,37 +65,37 @@ writeFileSync(
 );
 writeFileSync(join(dir, "broken.py"), `import sys\nsys.exit("this card is broken on purpose")\n`);
 
-const runStatus = spawnSync(TABULA, ["new", board, "--title", "E2E"], { encoding: "utf8" });
-check("tabula new makes a board", runStatus.status === 0, runStatus.stderr);
+const runStatus = spawnSync(CANVAE, ["new", board, "--title", "E2E"], { encoding: "utf8" });
+check("canvae new makes a board", runStatus.status === 0, runStatus.stderr);
 const madeBoard = JSON.parse(readFileSync(join(board, "board.json"), "utf8")) as { grid?: { columns: number } };
 check("a new board is on the page grid", madeBoard.grid?.columns === 12, JSON.stringify(madeBoard.grid));
 // The checks below were written for free placement; this board drops its grid to keep them, and the grid has its own board further down.
 delete madeBoard.grid;
 writeFileSync(join(board, "board.json"), JSON.stringify(madeBoard, null, 2));
-tabula("serve");
-const port = (JSON.parse(readFileSync(join(board, ".tabula", "server.json"), "utf8")) as { port: number; pid: number }).port;
+canvae("serve");
+const port = (JSON.parse(readFileSync(join(board, ".canvae", "server.json"), "utf8")) as { port: number; pid: number }).port;
 const origin = `http://127.0.0.1:${port}`;
 const token = (JSON.parse(readFileSync(join(board, "board.json"), "utf8")) as { token: string }).token;
 const base = `${origin}/${token}`;
-tabula("page", "add", "main", "--title", "Main");
-tabula("var", "add", "n", "--number", "0,20,1", "--value", "0", "--x", "0", "--y", "360", "--w", "600", "--h", "64");
-tabula("card", "add", "table", "--script", join(dir, "table.py"), "--x", "0", "--y", "0", "--w", "300", "--h", "140", "--depends", "n");
-tabula("card", "add", "dot", "--script", join(dir, "svg.py"), "--x", "340", "--y", "0", "--w", "260", "--h", "160", "--depends", "n");
-tabula("card", "add", "live", "--script", join(dir, "live.py"), "--x", "0", "--y", "200", "--w", "300", "--h", "120", "--bind", "n");
-tabula("card", "add", "chart", "--title", "Chart", "--script", join(dir, "chart.py"), "--x", "640", "--y", "0", "--w", "420", "--h", "300");
-tabula("card", "add", "long", "--title", "Long table", "--script", join(dir, "long.py"), "--x", "1100", "--y", "0", "--w", "300", "--h", "260", "--fixed");
-tabula("card", "add", "drag", "--title", "Drag", "--script", join(dir, "drag.py"), "--x", "1100", "--y", "300", "--w", "300", "--h", "200");
-tabula("card", "add", "broken", "--script", join(dir, "broken.py"), "--x", "340", "--y", "560", "--w", "260", "--h", "120");
+canvae("page", "add", "main", "--title", "Main");
+canvae("var", "add", "n", "--number", "0,20,1", "--value", "0", "--x", "0", "--y", "360", "--w", "600", "--h", "64");
+canvae("card", "add", "table", "--script", join(dir, "table.py"), "--x", "0", "--y", "0", "--w", "300", "--h", "140", "--depends", "n");
+canvae("card", "add", "dot", "--script", join(dir, "svg.py"), "--x", "340", "--y", "0", "--w", "260", "--h", "160", "--depends", "n");
+canvae("card", "add", "live", "--script", join(dir, "live.py"), "--x", "0", "--y", "200", "--w", "300", "--h", "120", "--bind", "n");
+canvae("card", "add", "chart", "--title", "Chart", "--script", join(dir, "chart.py"), "--x", "640", "--y", "0", "--w", "420", "--h", "300");
+canvae("card", "add", "long", "--title", "Long table", "--script", join(dir, "long.py"), "--x", "1100", "--y", "0", "--w", "300", "--h", "260", "--fixed");
+canvae("card", "add", "drag", "--title", "Drag", "--script", join(dir, "drag.py"), "--x", "1100", "--y", "300", "--w", "300", "--h", "200");
+canvae("card", "add", "broken", "--script", join(dir, "broken.py"), "--x", "340", "--y", "560", "--w", "260", "--h", "120");
 writeFileSync(
   join(dir, "viewer.py"),
   `import json, os, sys\nr = json.load(sys.stdin)\nopen(os.path.join(r["out_dir"], "viewer.html"), "w").write('<body style="margin:0;height:100vh"><div id="host" style="width:100%;height:100%"></div><b id="wheel">0</b> <b id="right">0</b><script>let w = 0, r = 0; const c = document.createElement("canvas"); c.width = 300; c.height = 170; c.style.cssText = "width:100%;height:100%;display:block"; document.getElementById("host").attachShadow({ mode: "open" }).append(c); c.addEventListener("wheel", e => { e.preventDefault(); document.getElementById("wheel").textContent = ++w }, { passive: false }); c.addEventListener("pointermove", e => { if (e.buttons === 2) document.getElementById("right").textContent = ++r }); c.addEventListener("contextmenu", e => e.preventDefault())</script></body>')\nprint(json.dumps({"html": "viewer.html"}))\n`,
 );
 
 
-const refused = spawnSync(TABULA, ["var", "set", "n", "99", "--board", board], { encoding: "utf8" });
+const refused = spawnSync(CANVAE, ["var", "set", "n", "99", "--board", board], { encoding: "utf8" });
 check("an out-of-range value is refused by name", refused.status === 2 && refused.stderr.includes("runs from 0 to 20"), refused.stderr.trim());
 
-const watcher = spawn(TABULA, ["watch", "--once", "--board", board], { stdio: ["ignore", "pipe", "pipe"] });
+const watcher = spawn(CANVAE, ["watch", "--once", "--board", board], { stdio: ["ignore", "pipe", "pipe"] });
 let watched = "";
 watcher.stdout.on("data", (chunk: Buffer) => (watched += chunk.toString()));
 
@@ -105,7 +105,7 @@ const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
 const coolPages = (token: string, pages: string[]) => {
   const off: Record<string, boolean> = {};
   for (const id of pages) off[id] = false;
-  return `localStorage.setItem("tabula.warm.${token}", ${JSON.stringify(JSON.stringify(off))})`;
+  return `localStorage.setItem("canvae.warm.${token}", ${JSON.stringify(JSON.stringify(off))})`;
 };
 const errors: string[] = [];
 page.on("pageerror", (error) => errors.push(String(error)));
@@ -152,7 +152,7 @@ try {
   const moved = JSON.parse(readFileSync(join(board, "pages", "main", "cards", "table", "card.json"), "utf8")) as { x: number; y: number };
   check("dragging a card writes its position to card.json", moved.x > 20 && moved.y > 20, `x ${moved.x}, y ${moved.y}`);
 
-  const cameraNow = () => page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { getCamera(): { x: number; y: number; z: number } } }).__TABULA_EDITOR__.getCamera());
+  const cameraNow = () => page.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { getCamera(): { x: number; y: number; z: number } } }).__CANVAE_EDITOR__.getCamera());
   await page.locator("[data-card=long] .card-title").waitFor({ timeout: 20_000 });
   const longBody = (await page.locator("[data-card=long] .card-table-wrap").boundingBox())!;
   await page.mouse.move(longBody.x + longBody.width / 2, longBody.y + longBody.height / 2);
@@ -189,7 +189,7 @@ try {
   await page.getByRole("button", { name: "Fit all cards" }).click();
   await page.waitForTimeout(400);
 
-  const camera = () => page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { getCamera(): { x: number; y: number; z: number } } }).__TABULA_EDITOR__.getCamera());
+  const camera = () => page.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { getCamera(): { x: number; y: number; z: number } } }).__CANVAE_EDITOR__.getCamera());
   const zoomBefore = (await camera()).z;
   await page.getByRole("button", { name: "Zoom in" }).click();
   await page.waitForTimeout(400);
@@ -218,9 +218,9 @@ try {
   await page.waitForTimeout(300);
   check("a pinch (ctrl + wheel) zooms the canvas", (await camera()).z > pinchFrom, `${pinchFrom} -> ${(await camera()).z}`);
   const cameraBeforeViewer = await camera();
-  tabula("card", "add", "viewer", "--title", "Viewer", "--script", join(dir, "viewer.py"), "--x", "1100", "--y", "760", "--w", "300", "--h", "200", "--fixed");
+  canvae("card", "add", "viewer", "--title", "Viewer", "--script", join(dir, "viewer.py"), "--x", "1100", "--y", "760", "--w", "300", "--h", "200", "--fixed");
   await page.locator("[data-card=viewer]").waitFor({ timeout: 20_000 });
-  await page.evaluate(() => void (window as unknown as { __TABULA_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__TABULA_EDITOR__.centerOnPoint({ x: 1250, y: 860 }, { immediate: true }));
+  await page.evaluate(() => void (window as unknown as { __CANVAE_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__CANVAE_EDITOR__.centerOnPoint({ x: 1250, y: 860 }, { immediate: true }));
   await page.waitForTimeout(400);
   const viewerFrame = page.frameLocator("[data-card=viewer] iframe");
   const viewerBox = (await page.locator("[data-card=viewer] .card-body").boundingBox())!;
@@ -255,8 +255,8 @@ try {
   await page.getByRole("switch", { name: "Smart cards keep the right-button drag" }).check();
   await page.keyboard.press("Escape");
   if (!panelWasOpen) await page.locator(".panel-toggle").click();
-  tabula("card", "rm", "viewer");
-  await page.evaluate((c) => void (window as unknown as { __TABULA_EDITOR__: { setCamera(c: object, o: object): void } }).__TABULA_EDITOR__.setCamera(c, { immediate: true }), { x: cameraBeforeViewer.x, y: cameraBeforeViewer.y, z: cameraBeforeViewer.z });
+  canvae("card", "rm", "viewer");
+  await page.evaluate((c) => void (window as unknown as { __CANVAE_EDITOR__: { setCamera(c: object, o: object): void } }).__CANVAE_EDITOR__.setCamera(c, { immediate: true }), { x: cameraBeforeViewer.x, y: cameraBeforeViewer.y, z: cameraBeforeViewer.z });
   await page.waitForTimeout(400);
   const pageZoomHeld = (selector: string) =>
     page.evaluate((s) => {
@@ -317,7 +317,7 @@ try {
 
   await page.keyboard.press("t");
   const free = (await page.locator(".text-capture").boundingBox())!;
-  const empty = await page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { pageToScreen(p: { x: number; y: number }): { x: number; y: number } } }).__TABULA_EDITOR__.pageToScreen({ x: 20, y: 470 }));
+  const empty = await page.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { pageToScreen(p: { x: number; y: number }): { x: number; y: number } } }).__CANVAE_EDITOR__.pageToScreen({ x: 20, y: 470 }));
   await page.mouse.click(empty.x, empty.y);
   await page.waitForFunction(() => document.activeElement?.classList.contains("text-edit"), null, { timeout: 10_000 });
   await page.keyboard.type("Notes on the band");
@@ -365,13 +365,13 @@ try {
   const titled = await page.evaluate(() => [...document.querySelectorAll("[title]")].map((el) => el.outerHTML.slice(0, 160)));
   check("no element has a title attribute", titled.length === 0, titled.join(" | "));
 
-  // Copy page reference puts a sentence naming the tabula board and page, with its <token>/<page> link, on the clipboard.
+  // Copy page reference puts a sentence naming the canvae board and page, with its <token>/<page> link, on the clipboard.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const mainRow = page.locator(".rail-row-wrap", { hasText: "Main" });
   await mainRow.hover();
   await mainRow.getByRole("button", { name: "Copy page reference" }).click();
   const clipped = await page.evaluate(() => navigator.clipboard.readText());
-  check("Copy page reference puts a short line with the board id and page id on the clipboard", clipped.startsWith(`tabula page ${token}/main: "Main"`) && clipped.includes(`board id ${token}, page id main`) && clipped.includes("tabula outline --page main") && clipped.length < 160, clipped);
+  check("Copy page reference puts a short line with the board id and page id on the clipboard", clipped.startsWith(`canvae page ${token}/main: "Main"`) && clipped.includes(`board id ${token}, page id main`) && clipped.includes("canvae outline --page main") && clipped.length < 160, clipped);
 
   // The home button goes to the workspace home, and the board is reached again after.
   await page.getByRole("button", { name: "Back to the workspace home" }).click();
@@ -417,7 +417,7 @@ try {
   await page.waitForTimeout(300);
   check("opening the comment in the panel draws its box", (await page.locator(".comment-box").count()) === 1);
   for (let i = 0; i < 50 && !watched; i++) await new Promise((r) => setTimeout(r, 100));
-  check("tabula watch prints the user's comment", watched.includes("is this right?"));
+  check("canvae watch prints the user's comment", watched.includes("is this right?"));
 
   await page.getByRole("tab", { name: "Board" }).click();
   await page.waitForTimeout(400);
@@ -461,14 +461,14 @@ try {
   await page.getByLabel("Reply").press("Enter");
   await page.waitForFunction(() => [...document.querySelectorAll(".message")].some((m) => m.textContent?.includes("and the chart axis")), null, { timeout: 30_000 });
   check("the shared input sends a reply", true);
-  await commentViewChecks({ browser, origin, token, board, dir, tabula, check, bin: TABULA, errors });
+  await commentViewChecks({ browser, origin, token, board, dir, canvae, check, bin: CANVAE, errors });
 
   writeFileSync(join(board, "references.bib"), "@article{smith2020, title={A band}, author={Smith, Jane}, year={2020}, journal={J. Tests}}\n");
-  tabula("text", "add", "notes", "--page", "main", "--text", "# Notes\n- one [@smith2020, p. 2]\n  - nested $E_\\mathrm{a}$\n\nSee [the table](main/table).", "--x", "0", "--y", "900", "--w", "400");
-  tabula("card", "add", "tall", "--page", "main", "--script", join(dir, "tall.py"), "--x", "1500", "--y", "0", "--w", "300", "--h", "100");
-  tabula("text", "add", "under", "--page", "main", "--text", "under the tall card", "--below", "tall");
-  tabula("card", "add", "pop", "--page", "main", "--title", "Popout", "--script", join(dir, "tall.py"), "--collapsed", "--x", "1500", "--y", "-200", "--w", "300");
-  tabula("button", "add", "go", "--page", "main", "--label", "Go to the table", "--link", "main/table", "--x", "1850", "--y", "0");
+  canvae("text", "add", "notes", "--page", "main", "--text", "# Notes\n- one [@smith2020, p. 2]\n  - nested $E_\\mathrm{a}$\n\nSee [the table](main/table).", "--x", "0", "--y", "900", "--w", "400");
+  canvae("card", "add", "tall", "--page", "main", "--script", join(dir, "tall.py"), "--x", "1500", "--y", "0", "--w", "300", "--h", "100");
+  canvae("text", "add", "under", "--page", "main", "--text", "under the tall card", "--below", "tall");
+  canvae("card", "add", "pop", "--page", "main", "--title", "Popout", "--script", join(dir, "tall.py"), "--collapsed", "--x", "1500", "--y", "-200", "--w", "300");
+  canvae("button", "add", "go", "--page", "main", "--label", "Go to the table", "--link", "main/table", "--x", "1850", "--y", "0");
   await page.waitForFunction(() => document.querySelector(".cite")?.textContent === "(Smith, 2020, p. 2)", null, { timeout: 20_000 }).catch(() => undefined);
   check("a citation shows its author and year, the page and its reference", (await page.locator(".cite").first().textContent()) === "(Smith, 2020, p. 2)" && ((await page.locator("ol.references").first().textContent()) ?? "").includes("A band"), (await page.locator(".cite").first().textContent()) ?? "");
   check("Markdown renders nested lists and math", (await page.locator(".markdown li li").count()) === 1 && (await page.locator(".markdown .katex").count()) >= 1);
@@ -479,9 +479,9 @@ try {
   check("a card takes the height of its content", tallCard().h > 300, `h ${tallCard().h}`);
   check("the card below it moves down to keep its gap", underCard().y === tallCard().y + tallCard().h + 24, `under y ${underCard().y}, tall bottom ${tallCard().y + tallCard().h}`);
   writeFileSync(join(dir, "shown.py"), "def square(n):\n    return n * n\n");
-  tabula("code", "add", "listing", "--page", "main", "--file", join(dir, "shown.py"), "--x", "2700", "--y", "0", "--w", "420");
-  const cameraBeforeCode = await page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { getCamera(): { x: number; y: number; z: number } } }).__TABULA_EDITOR__.getCamera());
-  await page.evaluate(() => void (window as unknown as { __TABULA_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__TABULA_EDITOR__.centerOnPoint({ x: 2900, y: 60 }, { immediate: true }));
+  canvae("code", "add", "listing", "--page", "main", "--file", join(dir, "shown.py"), "--x", "2700", "--y", "0", "--w", "420");
+  const cameraBeforeCode = await page.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { getCamera(): { x: number; y: number; z: number } } }).__CANVAE_EDITOR__.getCamera());
+  await page.evaluate(() => void (window as unknown as { __CANVAE_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__CANVAE_EDITOR__.centerOnPoint({ x: 2900, y: 60 }, { immediate: true }));
   const codeShown = await page.locator(".code-card .hljs-keyword").first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
   check("a code card shows its file highlighted, under the file's name", codeShown && (await page.locator(".code-card .code-caption").first().textContent()) === "shown.py" && ((await page.locator(".code-card code").first().textContent()) ?? "").includes("def square"), (await page.locator(".code-card").first().textContent().catch(() => "none")) ?? "");
   const codeGrew = await until(() => (JSON.parse(readFileSync(join(board, "pages", "main", "cards", "listing", "card.json"), "utf8")) as { h: number }).h > 60, 8000);
@@ -490,7 +490,7 @@ try {
   const codeBox = (await page.locator(".code-card pre").first().boundingBox())!;
   const firstWord = (await page.locator(".code-card .hljs-keyword").first().boundingBox())!;
   await page.mouse.click(codeBox.x + codeBox.width - 10, firstWord.y + firstWord.height / 2);
-  const pickedByMargin = await page.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { getSelectedShapeIds(): string[] } }).__TABULA_EDITOR__.getSelectedShapeIds());
+  const pickedByMargin = await page.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { getSelectedShapeIds(): string[] } }).__CANVAE_EDITOR__.getSelectedShapeIds());
   check("a click on a code card beside its text selects the card", pickedByMargin.length === 1 && pickedByMargin[0]!.endsWith("listing"), JSON.stringify(pickedByMargin));
   await page.mouse.move(firstWord.x + 1, firstWord.y + firstWord.height / 2);
   await page.mouse.down();
@@ -500,9 +500,9 @@ try {
   check("a drag over a code card selects its text, and the card stays put", selectedCode.includes("square") && /"x": 2700/.test(readFileSync(join(board, "pages", "main", "cards", "listing", "card.json"), "utf8")), JSON.stringify(selectedCode));
   writeFileSync(join(dir, "shown.py"), "def cube(n):\n    return n * n * n\n");
   check("a code card follows its file", await page.waitForFunction(() => document.querySelector(".code-card code")?.textContent?.includes("def cube"), null, { timeout: 10_000 }).then(() => true, () => false));
-  check("outline names a code card", /listing\s+code/.test(tabula("outline")));
-  tabula("card", "rm", "listing", "--page", "main");
-  await page.evaluate((c) => void (window as unknown as { __TABULA_EDITOR__: { setCamera(c: object, o: object): void } }).__TABULA_EDITOR__.setCamera(c, { immediate: true }), { x: cameraBeforeCode.x, y: cameraBeforeCode.y, z: cameraBeforeCode.z });
+  check("outline names a code card", /listing\s+code/.test(canvae("outline")));
+  canvae("card", "rm", "listing", "--page", "main");
+  await page.evaluate((c) => void (window as unknown as { __CANVAE_EDITOR__: { setCamera(c: object, o: object): void } }).__CANVAE_EDITOR__.setCamera(c, { immediate: true }), { x: cameraBeforeCode.x, y: cameraBeforeCode.y, z: cameraBeforeCode.z });
   await page.waitForTimeout(300);
   const popTitle = (await page.locator("[data-card=pop] .card-title").boundingBox())!;
   await page.mouse.click(popTitle.x + 30, popTitle.y + popTitle.height / 2);
@@ -511,12 +511,12 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   check("Escape closes it", (await page.locator("[data-card=pop] .popout").count()) === 0);
-  tabula("card", "add", "covered", "--page", "main", "--title", "Covered", "--script", join(dir, "covered.py"), "--x", "1500", "--y", "-700", "--w", "300", "--h", "240", "--fixed");
-  await page.evaluate(() => void (window as unknown as { __TABULA_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__TABULA_EDITOR__.centerOnPoint({ x: 1650, y: -580 }, { immediate: true }));
+  canvae("card", "add", "covered", "--page", "main", "--title", "Covered", "--script", join(dir, "covered.py"), "--x", "1500", "--y", "-700", "--w", "300", "--h", "240", "--fixed");
+  await page.evaluate(() => void (window as unknown as { __CANVAE_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__CANVAE_EDITOR__.centerOnPoint({ x: 1650, y: -580 }, { immediate: true }));
   await page.mouse.move(5, 5);
   const coverAsPoster = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=covered] img.card-poster")?.src.includes("cover.svg"), null, { timeout: 15_000 }).then(() => true, () => false);
   check("a smart card's cover stands in as its picture while it is not live", coverAsPoster);
-  tabula("card", "set", "covered", "--page", "main", "--trigger");
+  canvae("card", "set", "covered", "--page", "main", "--trigger");
   const coverShown = await page.locator("[data-card=covered] img.card-cover").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   await page.mouse.move(5, 5);
   await page.waitForTimeout(800);
@@ -533,15 +533,15 @@ try {
   check("the close button brings the cover back and drops the frame", (await page.locator("[data-card=covered] iframe").count()) === 0 && (await page.locator("[data-card=covered] img.card-cover").count()) === 1);
   const pictureFile = join(dir, "own-cover.svg");
   writeFileSync(pictureFile, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#0c0"/></svg>');
-  tabula("card", "set", "covered", "--page", "main", "--cover", pictureFile);
+  canvae("card", "set", "covered", "--page", "main", "--cover", pictureFile);
   const ownCover = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=covered] img.card-cover")?.src.includes("/cover/main/covered"), null, { timeout: 10_000 }).then(() => true, () => false);
-  check("tabula card set --cover lays the card's own picture over the script's", ownCover);
+  check("canvae card set --cover lays the card's own picture over the script's", ownCover);
   check("the card's own cover is served", (await fetch(`${base}/cover/main/covered`)).headers.get("content-type")?.includes("svg") ?? false);
-  const refusedCover = spawnSync(TABULA, ["card", "set", "notes", "--page", "main", "--cover", pictureFile, "--board", board], { encoding: "utf8" });
+  const refusedCover = spawnSync(CANVAE, ["card", "set", "notes", "--page", "main", "--cover", pictureFile, "--board", board], { encoding: "utf8" });
   check("a text block refuses a cover, naming why", refusedCover.status !== 0 && refusedCover.stderr.includes("cover"), refusedCover.stderr.trim().split("\n")[0]);
-  tabula("card", "set", "covered", "--page", "main", "--cover", "none");
+  canvae("card", "set", "covered", "--page", "main", "--cover", "none");
   check("--cover none takes the card's own cover off", !readFileSync(join(board, "pages", "main", "cards", "covered", "card.json"), "utf8").includes('"cover"'));
-  tabula("card", "add", "plaintrig", "--page", "main", "--title", "Triggered", "--script", join(dir, "live.py"), "--x", "1850", "--y", "-700", "--w", "300", "--h", "200", "--fixed", "--trigger");
+  canvae("card", "add", "plaintrig", "--page", "main", "--title", "Triggered", "--script", join(dir, "live.py"), "--x", "1850", "--y", "-700", "--w", "300", "--h", "200", "--fixed", "--trigger");
   const posterCover = await page.waitForFunction(() => document.querySelector<HTMLImageElement>("[data-card=plaintrig] img.card-cover")?.src.includes("/posters/main/plaintrig.png"), null, { timeout: 15_000 }).then(() => true, () => false);
   check("a triggered card with no cover of its own shows the server's picture of it until clicked", posterCover && (await page.locator("[data-card=plaintrig] iframe").count()) === 0);
   const posterAlpha = await page.evaluate(async () => {
@@ -553,15 +553,15 @@ try {
     return pen.getImageData(img.naturalWidth - 2, img.naturalHeight - 2, 1, 1).data[3];
   });
   check("the server's picture of a page with no background is transparent there", posterAlpha === 0, String(posterAlpha));
-  tabula("card", "set", "plaintrig", "--page", "main", "--clear");
+  canvae("card", "set", "plaintrig", "--page", "main", "--clear");
   const clearCard = await page
     .waitForFunction(() => document.querySelector("[data-card=plaintrig]")?.classList.contains("clear") && getComputedStyle(document.querySelector("[data-card=plaintrig] .cover-host")!).backgroundColor === "rgba(0, 0, 0, 0)", null, { timeout: 10_000 })
     .then(() => true, () => false);
   check("--clear gives an HTML card no fill of its own, so what is behind it shows through", clearCard);
-  tabula("card", "set", "plaintrig", "--page", "main", "--no-trigger");
+  canvae("card", "set", "plaintrig", "--page", "main", "--no-trigger");
   check("--no-trigger makes it an ordinary smart card again", !readFileSync(join(board, "pages", "main", "cards", "plaintrig", "card.json"), "utf8").includes('"trigger": true'));
-  tabula("card", "rm", "plaintrig", "--page", "main");
-  tabula("card", "rm", "covered", "--page", "main");
+  canvae("card", "rm", "plaintrig", "--page", "main");
+  canvae("card", "rm", "covered", "--page", "main");
   const go = (await page.locator(".button-face").boundingBox())!;
   await page.mouse.click(go.x + 20, go.y + go.height / 2);
   await page.waitForTimeout(600);
@@ -575,7 +575,7 @@ try {
   check("search finds a card by its words", ((await page.locator(".search-hit-title").first().textContent()) ?? "").length > 0);
   await page.keyboard.press("Escape");
   const under = JSON.parse(readFileSync(join(board, "pages", "main", "cards", "under", "card.json"), "utf8")) as { x: number; y: number; w: number; h: number };
-  await page.evaluate((p) => void (window as unknown as { __TABULA_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__TABULA_EDITOR__.centerOnPoint(p, { immediate: true }), { x: under.x + under.w / 2, y: under.y + under.h / 2 });
+  await page.evaluate((p) => void (window as unknown as { __CANVAE_EDITOR__: { centerOnPoint(p: { x: number; y: number }, o: object): void } }).__CANVAE_EDITOR__.centerOnPoint(p, { immediate: true }), { x: under.x + under.w / 2, y: under.y + under.h / 2 });
   await page.waitForTimeout(300);
   const underBox = (await page.locator(".text-words", { hasText: "under the tall card" }).boundingBox())!;
   await page.mouse.click(underBox.x + 20, underBox.y + 8);
@@ -584,66 +584,66 @@ try {
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => [...document.querySelectorAll(".text-words")].some((t) => t.textContent?.includes("under the tall card")), null, { timeout: 10_000 }).catch(() => undefined);
   check("Ctrl+Z brings a deleted card back from the trash", existsSync(join(board, "pages", "main", "cards", "under", "card.json")));
-  tabula("card", "add", "broken2", "--page", "main", "--script", join(dir, "broken.py"), "--x", "2200", "--y", "0", "--w", "200");
+  canvae("card", "add", "broken2", "--page", "main", "--script", join(dir, "broken.py"), "--x", "2200", "--y", "0", "--w", "200");
   await page.waitForTimeout(1500);
-  const outline = tabula("outline");
-  check("tabula outline lists every card in one line", outline.includes("tall") && outline.includes("button") && outline.includes("collapsed"), outline.split("\n").length + " lines");
-  const checked = spawnSync(TABULA, ["check", "--board", board], { encoding: "utf8" });
-  check("tabula check names each problem with its fix", checked.stdout.includes("failed") && checked.stdout.includes("fix:"), checked.stdout.split("\n")[0]);
+  const outline = canvae("outline");
+  check("canvae outline lists every card in one line", outline.includes("tall") && outline.includes("button") && outline.includes("collapsed"), outline.split("\n").length + " lines");
+  const checked = spawnSync(CANVAE, ["check", "--board", board], { encoding: "utf8" });
+  check("canvae check names each problem with its fix", checked.stdout.includes("failed") && checked.stdout.includes("fix:"), checked.stdout.split("\n")[0]);
   writeFileSync(join(dir, "plan.json"), JSON.stringify({ pages: [{ id: "plan", title: "Plan", cards: [{ id: "a", text: "first" }, { id: "b", text: "second", below: "a" }], arrows: [{ from: "a", to: "b" }] }] }));
-  const applied = JSON.parse(tabula("apply", join(dir, "plan.json"))) as { made: string[] };
-  check("tabula apply builds a page in one call", applied.made.length === 2 && tabula("outline").includes("arrow a-to-b"), JSON.stringify(applied));
+  const applied = JSON.parse(canvae("apply", join(dir, "plan.json"))) as { made: string[] };
+  check("canvae apply builds a page in one call", applied.made.length === 2 && canvae("outline").includes("arrow a-to-b"), JSON.stringify(applied));
 
 
-  tabula("page", "add", "grp", "--title", "Grouping");
-  tabula("text", "add", "ga", "--page", "grp", "--text", "alpha", "--x", "0", "--y", "0", "--w", "300");
-  tabula("text", "add", "gb", "--page", "grp", "--text", "beta", "--x", "400", "--y", "0", "--w", "300");
-  tabula("text", "add", "gc", "--page", "grp", "--text", "gamma", "--x", "0", "--y", "200", "--w", "300");
-  tabula("text", "add", "gd", "--page", "grp", "--text", "delta", "--x", "400", "--y", "200", "--w", "300");
+  canvae("page", "add", "grp", "--title", "Grouping");
+  canvae("text", "add", "ga", "--page", "grp", "--text", "alpha", "--x", "0", "--y", "0", "--w", "300");
+  canvae("text", "add", "gb", "--page", "grp", "--text", "beta", "--x", "400", "--y", "0", "--w", "300");
+  canvae("text", "add", "gc", "--page", "grp", "--text", "gamma", "--x", "0", "--y", "200", "--w", "300");
+  canvae("text", "add", "gd", "--page", "grp", "--text", "delta", "--x", "400", "--y", "200", "--w", "300");
   const groupsOf = (pageId: string) => (JSON.parse(readFileSync(join(board, "pages", pageId, "page.json"), "utf8")) as { groups?: Record<string, { cards: string[]; title?: string }> }).groups ?? {};
   const cardAt = (pageId: string, id: string) => JSON.parse(readFileSync(join(board, "pages", pageId, "cards", id, "card.json"), "utf8")) as { x: number; y: number };
 
-  const added = JSON.parse(tabula("group", "add", "pair", "ga,gb", "--page", "grp", "--title", "Pair")) as { id: string };
-  check("tabula group add writes the group into the page file", added.id === "pair" && groupsOf("grp").pair?.cards.join() === "ga,gb" && groupsOf("grp").pair?.title === "Pair", JSON.stringify(groupsOf("grp")));
-  const grouped = tabula("outline", "--page", "grp");
-  check("tabula outline shows each card's group and the group", grouped.includes("group pair") && grouped.includes("group pair: ga, gb"), grouped.split("\n").filter((l) => l.includes("group")).join(" | "));
-  check("tabula show includes the groups", (JSON.parse(tabula("show")) as { pages: { id: string; groups?: object }[] }).pages.find((p) => p.id === "grp")?.groups !== undefined);
-  tabula("group", "move", "pair", "--x", "100", "--y", "50", "--page", "grp");
-  check("tabula group move shifts every member by the same offset", cardAt("grp", "ga").x === 100 && cardAt("grp", "ga").y === 50 && cardAt("grp", "gb").x === 500 && cardAt("grp", "gb").y === 50, JSON.stringify([cardAt("grp", "ga"), cardAt("grp", "gb")]));
-  tabula("group", "move", "pair", "--x", "0", "--y", "0", "--page", "grp");
-  tabula("group", "add", "other", "gb,gc", "--page", "grp");
+  const added = JSON.parse(canvae("group", "add", "pair", "ga,gb", "--page", "grp", "--title", "Pair")) as { id: string };
+  check("canvae group add writes the group into the page file", added.id === "pair" && groupsOf("grp").pair?.cards.join() === "ga,gb" && groupsOf("grp").pair?.title === "Pair", JSON.stringify(groupsOf("grp")));
+  const grouped = canvae("outline", "--page", "grp");
+  check("canvae outline shows each card's group and the group", grouped.includes("group pair") && grouped.includes("group pair: ga, gb"), grouped.split("\n").filter((l) => l.includes("group")).join(" | "));
+  check("canvae show includes the groups", (JSON.parse(canvae("show")) as { pages: { id: string; groups?: object }[] }).pages.find((p) => p.id === "grp")?.groups !== undefined);
+  canvae("group", "move", "pair", "--x", "100", "--y", "50", "--page", "grp");
+  check("canvae group move shifts every member by the same offset", cardAt("grp", "ga").x === 100 && cardAt("grp", "ga").y === 50 && cardAt("grp", "gb").x === 500 && cardAt("grp", "gb").y === 50, JSON.stringify([cardAt("grp", "ga"), cardAt("grp", "gb")]));
+  canvae("group", "move", "pair", "--x", "0", "--y", "0", "--page", "grp");
+  canvae("group", "add", "other", "gb,gc", "--page", "grp");
   check("a card put in a new group leaves its old one, which dissolves below two cards", Object.keys(groupsOf("grp")).join() === "other", JSON.stringify(groupsOf("grp")));
-  tabula("group", "rm", "other", "--page", "grp");
-  check("tabula group rm ungroups and leaves the cards", Object.keys(groupsOf("grp")).length === 0 && existsSync(join(board, "pages", "grp", "cards", "gb", "card.json")));
-  tabula("group", "add", "trio", "ga,gb,gc", "--page", "grp");
-  tabula("card", "rm", "gc", "--page", "grp");
+  canvae("group", "rm", "other", "--page", "grp");
+  check("canvae group rm ungroups and leaves the cards", Object.keys(groupsOf("grp")).length === 0 && existsSync(join(board, "pages", "grp", "cards", "gb", "card.json")));
+  canvae("group", "add", "trio", "ga,gb,gc", "--page", "grp");
+  canvae("card", "rm", "gc", "--page", "grp");
   check("removing a card takes it out of its group", groupsOf("grp").trio?.cards.join() === "ga,gb", JSON.stringify(groupsOf("grp")));
-  tabula("card", "rm", "gb", "--page", "grp");
+  canvae("card", "rm", "gb", "--page", "grp");
   check("a group left with one card dissolves", Object.keys(groupsOf("grp")).length === 0);
-  tabula("text", "add", "gb", "--page", "grp", "--text", "beta", "--x", "400", "--y", "0", "--w", "300");
-  tabula("text", "add", "gc", "--page", "grp", "--text", "gamma", "--x", "0", "--y", "200", "--w", "300");
+  canvae("text", "add", "gb", "--page", "grp", "--text", "beta", "--x", "400", "--y", "0", "--w", "300");
+  canvae("text", "add", "gc", "--page", "grp", "--text", "gamma", "--x", "0", "--y", "200", "--w", "300");
 
   const planCards = [{ id: "a", text: "one" }, { id: "b", text: "two", below: "a" }, { id: "c", text: "three", below: "b" }, { id: "d", text: "four", below: "c" }];
   writeFileSync(join(dir, "groups-plan.json"), JSON.stringify({ pages: [{ id: "gplan", title: "Group plan", cards: planCards, groups: [{ id: "ab", cards: ["a", "b"], title: "First two" }, { id: "cd", cards: ["c", "d"] }] }] }));
-  tabula("apply", join(dir, "groups-plan.json"));
-  check("tabula apply makes the groups of a plan", Object.keys(groupsOf("gplan")).join() === "ab,cd" && groupsOf("gplan").ab?.title === "First two", JSON.stringify(groupsOf("gplan")));
+  canvae("apply", join(dir, "groups-plan.json"));
+  check("canvae apply makes the groups of a plan", Object.keys(groupsOf("gplan")).join() === "ab,cd" && groupsOf("gplan").ab?.title === "First two", JSON.stringify(groupsOf("gplan")));
   writeFileSync(join(dir, "groups-plan2.json"), JSON.stringify({ pages: [{ id: "gplan", title: "Group plan", cards: planCards, groups: [{ id: "ab", cards: ["a", "b"] }] }] }));
-  tabula("apply", join(dir, "groups-plan2.json"));
+  canvae("apply", join(dir, "groups-plan2.json"));
   check("without --prune a plan leaves the groups it does not list", Object.keys(groupsOf("gplan")).join() === "ab,cd", JSON.stringify(groupsOf("gplan")));
-  tabula("apply", join(dir, "groups-plan2.json"), "--prune");
+  canvae("apply", join(dir, "groups-plan2.json"), "--prune");
   check("--prune removes the groups the plan no longer lists", Object.keys(groupsOf("gplan")).join() === "ab", JSON.stringify(groupsOf("gplan")));
   writeFileSync(join(dir, "groups-plan3.json"), JSON.stringify({ pages: [{ id: "gplan", title: "Group plan", cards: planCards, groups: [{ id: "outer", cards: ["c"], groups: ["ab"], title: "Outer" }, { id: "ab", cards: ["a", "b"] }] }] }));
-  tabula("apply", join(dir, "groups-plan3.json"), "--prune");
+  canvae("apply", join(dir, "groups-plan3.json"), "--prune");
   check("a plan nests a group in a group, in any order", groupsOf("gplan").outer?.groups?.join() === "ab" && groupsOf("gplan").ab?.cards.join() === "a,b", JSON.stringify(groupsOf("gplan")));
-  tabula("group", "add", "top", "outer,d", "--page", "gplan");
-  check("tabula group add takes groups as members", (groupsOf("gplan").top as { groups?: string[] } | undefined)?.groups?.join() === "outer" && groupsOf("gplan").top?.cards.join() === "d", JSON.stringify(groupsOf("gplan")));
-  const nestedOutline = tabula("outline", "--page", "gplan");
-  check("tabula outline shows the nesting", nestedOutline.includes("group ab in outer in top") && nestedOutline.includes("group top: d; holds group outer") && nestedOutline.includes("    group outer: c; holds group ab"), nestedOutline.split("\n").filter((l) => l.includes("group")).join(" | "));
-  const circle = spawnSync(TABULA, ["group", "add", "ab", "a,top", "--page", "gplan", "--board", board], { encoding: "utf8" });
+  canvae("group", "add", "top", "outer,d", "--page", "gplan");
+  check("canvae group add takes groups as members", (groupsOf("gplan").top as { groups?: string[] } | undefined)?.groups?.join() === "outer" && groupsOf("gplan").top?.cards.join() === "d", JSON.stringify(groupsOf("gplan")));
+  const nestedOutline = canvae("outline", "--page", "gplan");
+  check("canvae outline shows the nesting", nestedOutline.includes("group ab in outer in top") && nestedOutline.includes("group top: d; holds group outer") && nestedOutline.includes("    group outer: c; holds group ab"), nestedOutline.split("\n").filter((l) => l.includes("group")).join(" | "));
+  const circle = spawnSync(CANVAE, ["group", "add", "ab", "a,top", "--page", "gplan", "--board", board], { encoding: "utf8" });
   check("a group that would hold a group around it is refused", circle.status === 2 && circle.stderr.includes("cannot hold it"), circle.stderr.trim());
-  tabula("group", "rm", "top", "--page", "gplan");
-  check("tabula group rm takes one level apart", !groupsOf("gplan").top && groupsOf("gplan").outer?.groups?.join() === "ab", JSON.stringify(groupsOf("gplan")));
-  tabula("apply", join(dir, "groups-plan2.json"), "--prune");
+  canvae("group", "rm", "top", "--page", "gplan");
+  check("canvae group rm takes one level apart", !groupsOf("gplan").top && groupsOf("gplan").outer?.groups?.join() === "ab", JSON.stringify(groupsOf("gplan")));
+  canvae("apply", join(dir, "groups-plan2.json"), "--prune");
   writeFileSync(join(dir, "nested-sections.json"), JSON.stringify({ pages: [{ id: "nest", title: "Nested sections", cards: [
     { id: "outer", section: true, title: "Outer", x: 0, y: 0, w: 1000, h: 600 },
     { id: "inner", section: true, title: "Inner", in: "outer", x: 20, y: 40, w: 400, h: 300 },
@@ -652,27 +652,27 @@ try {
     { id: "loose", text: "loose in outer", x: 20, y: 400, w: 300, h: 60, fixed: true },
     { id: "next", section: true, title: "Next", x: 0, y: 700, w: 400, h: 100 },
   ] }] }));
-  tabula("apply", join(dir, "nested-sections.json"));
-  const nestLine = (id: string) => tabula("outline", "--page", "nest").split("\n").find((line) => line.trim().startsWith(`${id} `)) ?? "";
+  canvae("apply", join(dir, "nested-sections.json"));
+  const nestLine = (id: string) => canvae("outline", "--page", "nest").split("\n").find((line) => line.trim().startsWith(`${id} `)) ?? "";
   const outerNumber = /"(\d+)\. Outer"/.exec(nestLine("outer"))?.[1];
   check("a section inside another is numbered within it and indented under it in the outline", !!outerNumber && nestLine("inner").includes(`"${outerNumber}.1 Inner"`) && nestLine("inner").startsWith("    inner") && nestLine("deep").startsWith("      deep") && nestLine("next").includes(`"${Number(outerNumber) + 1}. Next"`), [nestLine("outer"), nestLine("inner"), nestLine("deep"), nestLine("next")].join(" | "));
-  tabula("section", "set", "outer", "--x", "100", "--page", "nest");
+  canvae("section", "set", "outer", "--x", "100", "--page", "nest");
   check("moving the outer section moves the inner section and every card in both", cardAt("nest", "inner").x === 120 && cardAt("nest", "deep").x === 140 && cardAt("nest", "loose").x === 120 && cardAt("nest", "next").x === 0, JSON.stringify([cardAt("nest", "inner").x, cardAt("nest", "deep").x, cardAt("nest", "loose").x, cardAt("nest", "next").x]));
-  tabula("card", "set", "deep", "--h", "140", "--page", "nest");
+  canvae("card", "set", "deep", "--h", "140", "--page", "nest");
   check("a card that grows pushes only its innermost section's cards; that section grows and pushes the outer's cards below it", cardAt("nest", "under").y === 240 && (cardAt("nest", "inner") as { h: number }).h === 340 && cardAt("nest", "loose").y === 440, JSON.stringify([cardAt("nest", "under").y, (cardAt("nest", "inner") as { h: number }).h, cardAt("nest", "loose").y]));
-  const nestCheck = spawnSync(TABULA, ["check", "--board", board], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes("nest/"));
+  const nestCheck = spawnSync(CANVAE, ["check", "--board", board], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes("nest/"));
   check("check does not report a nested section as crossing its outer one", !nestCheck.some((l) => l.includes("crosses-section")), nestCheck.join(" | "));
-  tabula("section", "add", "half", "--title", "Half", "--x", "300", "--y", "300", "--w", "300", "--h", "100", "--page", "nest");
-  const halfCheck = spawnSync(TABULA, ["check", "--board", board], { encoding: "utf8" }).stdout;
+  canvae("section", "add", "half", "--title", "Half", "--x", "300", "--y", "300", "--w", "300", "--h", "100", "--page", "nest");
+  const halfCheck = spawnSync(CANVAE, ["check", "--board", board], { encoding: "utf8" }).stdout;
   check("check reports a section that lies partly inside another", halfCheck.includes("section half lies partly inside section inner"), halfCheck.split("\n").filter((l) => l.includes("half")).join(" | "));
-  tabula("card", "rm", "half", "--page", "nest");
-  const outside = spawnSync(TABULA, ["section", "add", "wide", "--title", "Wide", "--in", "inner", "--x", "120", "--y", "100", "--w", "800", "--h", "100", "--page", "nest", "--board", board], { encoding: "utf8" });
+  canvae("card", "rm", "half", "--page", "nest");
+  const outside = spawnSync(CANVAE, ["section", "add", "wide", "--title", "Wide", "--in", "inner", "--x", "120", "--y", "100", "--w", "800", "--h", "100", "--page", "nest", "--board", board], { encoding: "utf8" });
   check("a section placed --in another that would not fit inside it is refused", outside.status === 2 && outside.stderr.includes("would not lie wholly inside section inner"), outside.stderr.trim());
-  tabula("section", "set", "inner", "--fill", "none", "--border", "#000", "--border-width", "2", "--page", "nest");
+  canvae("section", "set", "inner", "--fill", "none", "--border", "#000", "--border-width", "2", "--page", "nest");
   check("a section's look is stored and shown by outline", nestLine("inner").includes("fill none  border #000  border-width 2") && !nestLine("outer").includes("fill"), nestLine("inner"));
-  const badLook = spawnSync(TABULA, ["section", "set", "inner", "--fill", "blurple", "--page", "nest", "--board", board], { encoding: "utf8" });
+  const badLook = spawnSync(CANVAE, ["section", "set", "inner", "--fill", "blurple", "--page", "nest", "--board", board], { encoding: "utf8" });
   check("an unknown section fill is refused by name", badLook.status === 2 && badLook.stderr.includes('fill "blurple" is unknown'), badLook.stderr.trim());
-  const textLook = spawnSync(TABULA, ["text", "set", "deep", "--text", "deep", "--border", "#000", "--page", "nest", "--board", board], { encoding: "utf8" });
+  const textLook = spawnSync(CANVAE, ["text", "set", "deep", "--text", "deep", "--border", "#000", "--page", "nest", "--board", board], { encoding: "utf8" });
   check("only a section takes a look", textLook.status === 2 && textLook.stderr.includes("only a section has a fill"), textLook.stderr.trim());
   const lp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   await lp.goto(`${base}/?page=nest`);
@@ -689,7 +689,7 @@ try {
   await gp.locator(".text-words", { hasText: "alpha" }).waitFor({ timeout: 20_000 });
   await gp.getByRole("button", { name: "Fit all cards" }).click();
   await gp.waitForTimeout(500);
-  const selectedCount = () => gp.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { getSelectedShapeIds(): string[] } }).__TABULA_EDITOR__.getSelectedShapeIds().length);
+  const selectedCount = () => gp.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { getSelectedShapeIds(): string[] } }).__CANVAE_EDITOR__.getSelectedShapeIds().length);
   const wordsOf = (text: string) => gp.locator(".text-words", { hasText: text });
   const centre = async (text: string) => {
     const box = (await wordsOf(text).boundingBox())!;
@@ -702,7 +702,7 @@ try {
     for (const key of modifiers) await gp.keyboard.up(key);
   };
   const clickEmpty = async () => {
-    const at = await gp.evaluate(() => (window as unknown as { __TABULA_EDITOR__: { pageToScreen(p: { x: number; y: number }): { x: number; y: number } } }).__TABULA_EDITOR__.pageToScreen({ x: 850, y: 420 }));
+    const at = await gp.evaluate(() => (window as unknown as { __CANVAE_EDITOR__: { pageToScreen(p: { x: number; y: number }): { x: number; y: number } } }).__CANVAE_EDITOR__.pageToScreen({ x: 850, y: 420 }));
     await gp.mouse.click(at.x, at.y);
   };
 
@@ -765,7 +765,7 @@ try {
   await gp.keyboard.press("Control+Shift+g");
   check("Ctrl+Shift+G ungroups the selected group", await until(() => Object.keys(groupsOf("grp")).length === 0), JSON.stringify(groupsOf("grp")));
 
-  tabula("group", "add", "kept", "ga,gb", "--page", "grp");
+  canvae("group", "add", "kept", "ga,gb", "--page", "grp");
   await gp.reload();
   await wordsOf("alpha").waitFor({ timeout: 20_000 });
   await gp.getByRole("button", { name: "Fit all cards" }).click();
@@ -819,14 +819,14 @@ try {
   check("an empty page title is refused with the server's message", pageTitleOnDisk() === "Grouping" && ((await gp.locator(".problem").textContent()) ?? "").includes("cannot be empty"));
   await gp.close();
 
-  tabula("page", "add", "tables", "--title", "Tables");
+  canvae("page", "add", "tables", "--title", "Tables");
   writeFileSync(
     join(dir, "styled.py"),
     `import json\nprint(json.dumps({"table": {"columns": ["name", "value"], "rows": [["alpha", 1.5], ["beta", 22.25], ["gamma", 333.125], ["delta", 4]], "style": {"border": "grid", "stripes": True, "align": ["left", "right"], "density": "compact"}}}))\n`,
   );
   writeFileSync(join(dir, "badstyle.py"), `import json\nprint(json.dumps({"table": {"columns": ["a"], "rows": [[1]], "style": {"colour": "red"}}}))\n`);
-  tabula("card", "add", "styled", "--page", "tables", "--script", join(dir, "styled.py"), "--x", "12", "--y", "16", "--w", "456", "--h", "200");
-  tabula("card", "add", "badstyle", "--page", "tables", "--script", join(dir, "badstyle.py"), "--x", "12", "--y", "400", "--w", "456", "--h", "120");
+  canvae("card", "add", "styled", "--page", "tables", "--script", join(dir, "styled.py"), "--x", "12", "--y", "16", "--w", "456", "--h", "200");
+  canvae("card", "add", "badstyle", "--page", "tables", "--script", join(dir, "badstyle.py"), "--x", "12", "--y", "400", "--w", "456", "--h", "120");
   const tp = await browser.newPage({ viewport: { width: 1133, height: 744 } });
   tp.on("pageerror", (error) => errors.push(String(error)));
   await tp.goto(`${base}/?page=tables`);
@@ -888,18 +888,18 @@ try {
   const reset = await until(() => styledCard().columnWidths?.[0] === null);
   const sizedAfterReset = await styled.evaluate((table) => table.dataset.sized !== undefined);
   check("a double-click on the edge makes the column automatic again", reset && !sizedAfterReset, `${JSON.stringify(styledCard().columnWidths)}, fixed layout ${sizedAfterReset}`);
-  tabula("card", "set", "styled", "--page", "tables", "--table-style", '{"border": "none"}');
+  canvae("card", "set", "styled", "--page", "tables", "--table-style", '{"border": "none"}');
   const borderNone = await tp.waitForFunction(() => (document.querySelector("[data-card=styled] .card-table table") as HTMLElement | null)?.dataset.border === "none", null, { timeout: 10_000 }).then(() => true, () => false);
   const stripesKept = await styled.evaluate((table) => table.dataset.stripes !== undefined);
   const noLine = await styled.evaluate((table) => getComputedStyle(table.querySelector("tbody td")!).borderBottomWidth);
   check("card set --table-style changes the rendered border, laid over the script's style", borderNone && stripesKept && noLine === "0px" && JSON.stringify(styledCard().tableStyle) === '{"border":"none"}', `border none ${borderNone}, stripes kept ${stripesKept}, cell line ${noLine}`);
-  tabula("card", "set", "styled", "--page", "tables", "--table-style", "{}", "--column-widths", "150,auto");
+  canvae("card", "set", "styled", "--page", "tables", "--table-style", "{}", "--column-widths", "150,auto");
   const cleared = await tp.waitForFunction(() => (document.querySelector("[data-card=styled] .card-table table") as HTMLElement | null)?.dataset.border === "grid", null, { timeout: 10_000 }).then(() => true, () => false);
   await tp.waitForFunction(() => (document.querySelector("[data-card=styled] th") as HTMLElement | null)?.offsetWidth === 150, null, { timeout: 10_000 }).catch(() => undefined);
   const cliWidth = (await headerSize()).width;
   check("--table-style '{}' clears the card's style and --column-widths sets widths", cleared && styledCard().tableStyle === undefined && JSON.stringify(styledCard().columnWidths) === "[150,null]" && Math.abs(cliWidth - 150) <= 2, `border back ${cleared}, ${JSON.stringify(styledCard())}, width ${cliWidth}`);
-  const unknownKey = spawnSync(TABULA, ["card", "set", "styled", "--page", "tables", "--table-style", '{"colour": "red"}', "--board", board], { encoding: "utf8" });
-  const badWidth = spawnSync(TABULA, ["card", "set", "styled", "--page", "tables", "--column-widths", "120,wide", "--board", board], { encoding: "utf8" });
+  const unknownKey = spawnSync(CANVAE, ["card", "set", "styled", "--page", "tables", "--table-style", '{"colour": "red"}', "--board", board], { encoding: "utf8" });
+  const badWidth = spawnSync(CANVAE, ["card", "set", "styled", "--page", "tables", "--column-widths", "120,wide", "--board", board], { encoding: "utf8" });
   check(
     "a style with an unknown key and a width that is no number are refused, each with its fix",
     unknownKey.status === 2 && unknownKey.stderr.includes('Unrecognized key: "colour"') && unknownKey.stderr.includes("Fix: --table-style") && badWidth.status === 2 && badWidth.stderr.includes('"wide"') && badWidth.stderr.includes("Fix: --column-widths"),
@@ -941,67 +941,67 @@ try {
   await drawViewer.locator(".drawing-layer [data-stroke]").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
   check("the read-only address shows the drawing and offers no pencil", (await drawViewer.locator(".drawing-layer [data-stroke]").count()) === 1 && (await drawViewer.locator('.toolbar button[aria-label="Draw"]').count()) === 0);
   await drawViewer.close();
-  tabula("drawing", "clear", "--page", "main");
-  check("tabula drawing clear takes the strokes off the page", strokesSaved().length === 0);
-  tabula("page", "add", "thr", "--title", "Threads");
-  for (const [id, x, y] of [["ta", 0, 0], ["tb", 0, 100], ["tc", 400, 0], ["td", 400, 300]] as const) tabula("text", "add", id, "--page", "thr", "--text", id, "--x", String(x), "--y", String(y), "--w", "300", "--h", "60");
-  tabula("group", "add", "g1", "ta,tb", "--page", "thr");
-  tabula("thread", "add", "t1", "--title", "One", "--page", "thr");
-  tabula("thread", "add", "t2", "--title", "Two", "--page", "thr");
+  canvae("drawing", "clear", "--page", "main");
+  check("canvae drawing clear takes the strokes off the page", strokesSaved().length === 0);
+  canvae("page", "add", "thr", "--title", "Threads");
+  for (const [id, x, y] of [["ta", 0, 0], ["tb", 0, 100], ["tc", 400, 0], ["td", 400, 300]] as const) canvae("text", "add", id, "--page", "thr", "--text", id, "--x", String(x), "--y", String(y), "--w", "300", "--h", "60");
+  canvae("group", "add", "g1", "ta,tb", "--page", "thr");
+  canvae("thread", "add", "t1", "--title", "One", "--page", "thr");
+  canvae("thread", "add", "t2", "--title", "Two", "--page", "thr");
   const threadsOf = (pageId: string) => (JSON.parse(readFileSync(join(board, "pages", pageId, "page.json"), "utf8")) as { threads?: { id: string; title: string; groups: string[] }[] }).threads ?? [];
   const order = (pageId: string) => threadsOf(pageId).map((t) => `${t.id}:${t.groups.join("+")}`).join(" ");
   check("a thread added to a page adopts its groups and loose cards into the last thread", order("thr") === "t1:g1+tc+td t2:", order("thr"));
-  tabula("card", "set", "tc", "--thread", "t2", "--page", "thr");
+  canvae("card", "set", "tc", "--thread", "t2", "--page", "thr");
   check("a card in no group goes to a thread as a group of one", order("thr") === "t1:g1+td t2:tc", order("thr"));
   check("threads lay out side by side: the second starts one thread width and a gap to the right", cardAt("thr", "tc").x === 348 && cardAt("thr", "tc").y === 44 && cardAt("thr", "td").x === 0 && cardAt("thr", "td").y === 228, JSON.stringify([cardAt("thr", "tc"), cardAt("thr", "td")]));
-  const tree = tabula("outline", "--page", "thr");
-  check("tabula outline shows thread, group and card", tree.includes('thread t1 "One"') && tree.includes("    group g1") && tree.includes("      ta ") && tree.includes("    td "), tree);
-  tabula("text", "add", "late", "--page", "thr", "--text", "late", "--x", "900", "--y", "900", "--w", "300", "--h", "60");
+  const tree = canvae("outline", "--page", "thr");
+  check("canvae outline shows thread, group and card", tree.includes('thread t1 "One"') && tree.includes("    group g1") && tree.includes("      ta ") && tree.includes("    td "), tree);
+  canvae("text", "add", "late", "--page", "thr", "--text", "late", "--x", "900", "--y", "900", "--w", "300", "--h", "60");
   check("a card added to a threaded page without a place is adopted at the foot of the last thread", order("thr") === "t1:g1+td t2:tc+late" && cardAt("thr", "late").x === 348 && cardAt("thr", "late").y === 128, order("thr") + " " + JSON.stringify(cardAt("thr", "late")));
-  tabula("card", "rm", "late", "--page", "thr");
-  const refusedMove = spawnSync(TABULA, ["card", "set", "td", "--x", "5", "--page", "thr", "--board", board], { encoding: "utf8" });
+  canvae("card", "rm", "late", "--page", "thr");
+  const refusedMove = spawnSync(CANVAE, ["card", "set", "td", "--x", "5", "--page", "thr", "--board", board], { encoding: "utf8" });
   check("a laid-out card's x is refused with the command that moves it", refusedMove.status === 2 && refusedMove.stderr.includes("--thread"), refusedMove.stderr.trim());
-  tabula("card", "set", "ta", "--h", "200", "--page", "thr");
+  canvae("card", "set", "ta", "--h", "200", "--page", "thr");
   check("a card growing inside a group pushes its group and the groups below it in its thread, and no other thread", cardAt("thr", "tb").y === 284 && cardAt("thr", "td").y === 368 && cardAt("thr", "tc").y === 44, JSON.stringify([cardAt("thr", "tb"), cardAt("thr", "td"), cardAt("thr", "tc")]));
-  tabula("card", "set", "ta", "--w", "500", "--page", "thr");
+  canvae("card", "set", "ta", "--w", "500", "--page", "thr");
   check("a group that widens its thread shifts the threads to the right", cardAt("thr", "tc").x === 548 && cardAt("thr", "td").x === 0, JSON.stringify([cardAt("thr", "tc"), cardAt("thr", "td")]));
-  tabula("card", "set", "ta", "--w", "300", "--h", "60", "--page", "thr");
-  tabula("thread", "move", "t2", "--first", "--page", "thr");
-  check("tabula thread move reorders the threads and the layout follows", order("thr") === "t2:tc t1:g1+td" && cardAt("thr", "tc").x === 0 && cardAt("thr", "ta").x === 348, order("thr"));
-  tabula("thread", "move", "t2", "--after", "t1", "--page", "thr");
-  tabula("thread", "set", "t2", "--title", "Second", "--page", "thr");
-  check("tabula thread set renames a thread", threadsOf("thr").find((t) => t.id === "t2")?.title === "Second");
-  const checkedThr = spawnSync(TABULA, ["check", "--board", board], { encoding: "utf8" });
-  check("tabula check reports no overlap between groups laid out by threads", !checkedThr.stdout.split("\n").some((l) => l.includes("overlap") && l.includes("thr/")), checkedThr.stdout.split("\n").filter((l) => l.includes("thr/")).join(" | "));
+  canvae("card", "set", "ta", "--w", "300", "--h", "60", "--page", "thr");
+  canvae("thread", "move", "t2", "--first", "--page", "thr");
+  check("canvae thread move reorders the threads and the layout follows", order("thr") === "t2:tc t1:g1+td" && cardAt("thr", "tc").x === 0 && cardAt("thr", "ta").x === 348, order("thr"));
+  canvae("thread", "move", "t2", "--after", "t1", "--page", "thr");
+  canvae("thread", "set", "t2", "--title", "Second", "--page", "thr");
+  check("canvae thread set renames a thread", threadsOf("thr").find((t) => t.id === "t2")?.title === "Second");
+  const checkedThr = spawnSync(CANVAE, ["check", "--board", board], { encoding: "utf8" });
+  check("canvae check reports no overlap between groups laid out by threads", !checkedThr.stdout.split("\n").some((l) => l.includes("overlap") && l.includes("thr/")), checkedThr.stdout.split("\n").filter((l) => l.includes("thr/")).join(" | "));
 
   writeFileSync(join(dir, "threads-plan.json"), JSON.stringify({ pages: [{ id: "tplan", title: "Thread plan", cards: [{ id: "a", text: "one" }, { id: "b", text: "two", below: "a" }, { id: "c", text: "three", below: "b" }], threads: [{ id: "x", title: "X", groups: ["a", "b"] }, { id: "y", title: "Y", groups: ["c"] }] }] }));
-  tabula("apply", join(dir, "threads-plan.json"));
-  check("tabula apply makes the threads of a plan, in the plan's order", order("tplan") === "x:a+b y:c" && threadsOf("tplan")[0]?.title === "X", order("tplan"));
+  canvae("apply", join(dir, "threads-plan.json"));
+  check("canvae apply makes the threads of a plan, in the plan's order", order("tplan") === "x:a+b y:c" && threadsOf("tplan")[0]?.title === "X", order("tplan"));
   writeFileSync(join(dir, "threads-plan2.json"), JSON.stringify({ pages: [{ id: "tplan", title: "Thread plan", cards: [{ id: "a", text: "one" }, { id: "b", text: "two" }, { id: "c", text: "three" }], threads: [{ id: "z", title: "Z", groups: ["c", "a", "b"] }] }] }));
-  tabula("apply", join(dir, "threads-plan2.json"));
+  canvae("apply", join(dir, "threads-plan2.json"));
   check("without --prune a plan leaves the threads it does not list", order("tplan") === "z:c+a+b x: y:", order("tplan"));
-  tabula("apply", join(dir, "threads-plan2.json"), "--prune");
+  canvae("apply", join(dir, "threads-plan2.json"), "--prune");
   check("--prune removes the threads the plan no longer lists", order("tplan") === "z:c+a+b", order("tplan"));
 
-  tabula("page", "add", "stk", "--title", "Stack");
-  for (const [id, y] of [["sx", 0], ["sy", 100], ["sz", 200]] as const) tabula("text", "add", id, "--page", "stk", "--text", id, "--x", "0", "--y", String(y), "--w", "300");
-  tabula("stack", "set", "col", "sx,sy,sz", "--page", "stk");
-  tabula("card", "set", "sx", "--y", "600", "--page", "stk");
-  tabula("card", "set", "sy", "--h", "120", "--page", "stk");
+  canvae("page", "add", "stk", "--title", "Stack");
+  for (const [id, y] of [["sx", 0], ["sy", 100], ["sz", 200]] as const) canvae("text", "add", id, "--page", "stk", "--text", id, "--x", "0", "--y", String(y), "--w", "300");
+  canvae("stack", "set", "col", "sx,sy,sz", "--page", "stk");
+  canvae("card", "set", "sx", "--y", "600", "--page", "stk");
+  canvae("card", "set", "sy", "--h", "120", "--page", "stk");
   const stacked = ["sx", "sy", "sz"].map((id) => cardAt("stk", id).y);
   check("a stack keeps its stored order when its head card is moved: members stay below it", stacked[0]! === 600 && stacked[1]! > stacked[0]! && stacked[2]! > stacked[1]!, stacked.join(" "));
   check("the stack's order is stored in the page file", (JSON.parse(readFileSync(join(board, "pages", "stk", "page.json"), "utf8")) as { stacks: { col: { cards: string[] } } }).stacks.col.cards.join() === "sx,sy,sz");
 
-  tabula("page", "add", "far", "--title", "Far");
-  tabula("text", "add", "near", "--page", "far", "--text", "near", "--x", "0", "--y", "0", "--w", "300");
-  tabula("text", "add", "remote", "--page", "far", "--text", "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix", "--x", "6000", "--y", "6000", "--w", "300");
-  const settled = spawnSync(TABULA, ["settle", "--page", "far", "--board", board], { encoding: "utf8" });
-  check("tabula settle measures a card far outside the viewport", settled.status === 0 && (JSON.parse(readFileSync(join(board, "pages", "far", "cards", "remote", "card.json"), "utf8")) as { h: number }).h > 150, `h ${(JSON.parse(readFileSync(join(board, "pages", "far", "cards", "remote", "card.json"), "utf8")) as { h: number }).h} ${settled.stderr.trim()}`);
+  canvae("page", "add", "far", "--title", "Far");
+  canvae("text", "add", "near", "--page", "far", "--text", "near", "--x", "0", "--y", "0", "--w", "300");
+  canvae("text", "add", "remote", "--page", "far", "--text", "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix", "--x", "6000", "--y", "6000", "--w", "300");
+  const settled = spawnSync(CANVAE, ["settle", "--page", "far", "--board", board], { encoding: "utf8" });
+  check("canvae settle measures a card far outside the viewport", settled.status === 0 && (JSON.parse(readFileSync(join(board, "pages", "far", "cards", "remote", "card.json"), "utf8")) as { h: number }).h > 150, `h ${(JSON.parse(readFileSync(join(board, "pages", "far", "cards", "remote", "card.json"), "utf8")) as { h: number }).h} ${settled.stderr.trim()}`);
 
   // Controls: a choice whose options fit is a segmented control, a long one a select with a menu, a number a slider; each is keyboard-operable and has no frame of its own.
-  tabula("page", "add", "ctl", "--title", "Controls");
-  tabula("var", "add", "kind", "--page", "ctl", "--choice", "first path,sideways path,1x1x1 cell", "--value", "first path", "--x", "12", "--y", "40", "--w", "456", "--h", "48");
-  tabula("var", "add", "atom", "--page", "ctl", "--choice", "H,He,Li,Be,B,C,N,O,F,Ne,Na,Mg", "--value", "C", "--x", "12", "--y", "120", "--w", "456", "--h", "48");
+  canvae("page", "add", "ctl", "--title", "Controls");
+  canvae("var", "add", "kind", "--page", "ctl", "--choice", "first path,sideways path,1x1x1 cell", "--value", "first path", "--x", "12", "--y", "40", "--w", "456", "--h", "48");
+  canvae("var", "add", "atom", "--page", "ctl", "--choice", "H,He,Li,Be,B,C,N,O,F,Ne,Na,Mg", "--value", "C", "--x", "12", "--y", "120", "--w", "456", "--h", "48");
   const ctlValue = (name: string) => (JSON.parse(readFileSync(join(board, "pages", "ctl", "page.json"), "utf8")) as { variables: Record<string, { value: string }> }).variables[name]!.value;
   const cp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   cp.on("pageerror", (error) => errors.push(String(error)));
@@ -1025,12 +1025,12 @@ try {
   check("no control carries a native tooltip", (await cp.locator(".control-card [title], .control-menu [title]").count()) === 0);
   await cp.close();
 
-  tabula("page", "add", "thd", "--title", "Drag");
-  for (const [id, x, y, text] of [["da", 0, 0, "alpha"], ["db", 0, 100, "beta"], ["dc", 400, 0, "gamma"], ["dd", 400, 300, "delta"]] as const) tabula("text", "add", id, "--page", "thd", "--text", text, "--x", String(x), "--y", String(y), "--w", "300", "--h", "60");
-  tabula("group", "add", "dg", "da,db", "--page", "thd");
-  tabula("thread", "add", "u1", "--title", "Left", "--page", "thd");
-  tabula("thread", "add", "u2", "--title", "Right", "--page", "thd");
-  tabula("card", "set", "dc", "--thread", "u2", "--page", "thd");
+  canvae("page", "add", "thd", "--title", "Drag");
+  for (const [id, x, y, text] of [["da", 0, 0, "alpha"], ["db", 0, 100, "beta"], ["dc", 400, 0, "gamma"], ["dd", 400, 300, "delta"]] as const) canvae("text", "add", id, "--page", "thd", "--text", text, "--x", String(x), "--y", String(y), "--w", "300", "--h", "60");
+  canvae("group", "add", "dg", "da,db", "--page", "thd");
+  canvae("thread", "add", "u1", "--title", "Left", "--page", "thd");
+  canvae("thread", "add", "u2", "--title", "Right", "--page", "thd");
+  canvae("card", "set", "dc", "--thread", "u2", "--page", "thd");
   const td = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   td.on("pageerror", (error) => errors.push(String(error)));
   await td.goto(`${base}/?page=thd`);
@@ -1038,8 +1038,8 @@ try {
   await td.locator(".thread-header").first().waitFor({ timeout: 20_000 });
   await td.getByRole("button", { name: "Fit all cards" }).click();
   await td.waitForTimeout(500);
-  const editorOf = <T,>(fn: string, ...args: unknown[]) => td.evaluate(({ fn, args }) => ((window as unknown as { __TABULA_EDITOR__: Record<string, (...a: unknown[]) => unknown> }).__TABULA_EDITOR__[fn] as (...a: unknown[]) => unknown)(...args), { fn, args }) as Promise<T>;
-  const shapeY = (card: string) => td.evaluate((id) => (window as unknown as { __TABULA_EDITOR__: { getShape(id: string): { y: number } } }).__TABULA_EDITOR__.getShape(id).y, `shape:thd__${card}`);
+  const editorOf = <T,>(fn: string, ...args: unknown[]) => td.evaluate(({ fn, args }) => ((window as unknown as { __CANVAE_EDITOR__: Record<string, (...a: unknown[]) => unknown> }).__CANVAE_EDITOR__[fn] as (...a: unknown[]) => unknown)(...args), { fn, args }) as Promise<T>;
+  const shapeY = (card: string) => td.evaluate((id) => (window as unknown as { __CANVAE_EDITOR__: { getShape(id: string): { y: number } } }).__CANVAE_EDITOR__.getShape(id).y, `shape:thd__${card}`);
   check("a thread's header is drawn above its column", (await td.locator(".thread-header").count()) === 2 && ((await td.locator(".thread-header").first().textContent()) ?? "").includes("Left"));
   const alpha = (await td.locator(".text-words", { hasText: "alpha" }).boundingBox())!;
   await td.mouse.click(alpha.x + 30, alpha.y + 12);
@@ -1112,27 +1112,27 @@ try {
   const statusOf = (url: string) => new Promise<number>((done, fail) => get(url, (res) => (res.resume(), done(res.statusCode ?? 0))).on("error", fail));
   const [home, open, hidden] = await Promise.all([statusOf(`${at}/`), statusOf(`${at}/${token}/api/board`), statusOf(`${at}/${secret}/${token}/api/board`)]);
   check("the direct listener answers only the secret address", home === 404 && open === 404 && hidden === 200, `${home} ${open} ${hidden}`);
-  const linked = spawnSync(TABULA, ["link", "--board", board], { encoding: "utf8", env: { ...process.env, SSH_CONNECTION: "10.0.0.9 5000 127.0.0.2 22" } });
-  check("tabula link prints the read-only address on the ssh address", linked.stdout.includes(`http://127.0.0.2:${direct.port}/${secret}/${token}/`), linked.stdout.trim() || linked.stderr.trim());
+  const linked = spawnSync(CANVAE, ["link", "--board", board], { encoding: "utf8", env: { ...process.env, SSH_CONNECTION: "10.0.0.9 5000 127.0.0.2 22" } });
+  check("canvae link prints the read-only address on the ssh address", linked.stdout.includes(`http://127.0.0.2:${direct.port}/${secret}/${token}/`), linked.stdout.trim() || linked.stderr.trim());
   await viewer.close();
 
   // A workspace with two boards: the copied <token>/<page> link navigates across boards.
-  const wsDir = mkdtempSync(join(tmpdir(), "tabula-ws-"));
+  const wsDir = mkdtempSync(join(tmpdir(), "canvae-ws-"));
   const wsRoot = join(wsDir, "lab");
-  check("tabula init makes a workspace", spawnSync(TABULA, ["init", wsRoot, "--title", "Lab"], { encoding: "utf8" }).status === 0);
-  spawnSync(TABULA, ["new", join(wsRoot, "boards", "alpha"), "--title", "Alpha"], { encoding: "utf8" });
-  spawnSync(TABULA, ["new", join(wsRoot, "boards", "beta"), "--title", "Beta"], { encoding: "utf8" });
-  const served = spawnSync(TABULA, ["serve", wsRoot], { encoding: "utf8" });
+  check("canvae init makes a workspace", spawnSync(CANVAE, ["init", wsRoot, "--title", "Lab"], { encoding: "utf8" }).status === 0);
+  spawnSync(CANVAE, ["new", join(wsRoot, "boards", "alpha"), "--title", "Alpha"], { encoding: "utf8" });
+  spawnSync(CANVAE, ["new", join(wsRoot, "boards", "beta"), "--title", "Beta"], { encoding: "utf8" });
+  const served = spawnSync(CANVAE, ["serve", wsRoot], { encoding: "utf8" });
   check("the workspace serves", served.status === 0, served.stderr.trim());
-  const wsPort = (JSON.parse(readFileSync(join(wsRoot, ".tabula", "server.json"), "utf8")) as { port: number }).port;
+  const wsPort = (JSON.parse(readFileSync(join(wsRoot, ".canvae", "server.json"), "utf8")) as { port: number }).port;
   const wsOrigin = `http://127.0.0.1:${wsPort}`;
   const alphaDir = join(wsRoot, "boards", "alpha");
   const betaDir = join(wsRoot, "boards", "beta");
   const tokenAlpha = (JSON.parse(readFileSync(join(alphaDir, "board.json"), "utf8")) as { token: string }).token;
   const tokenBeta = (JSON.parse(readFileSync(join(betaDir, "board.json"), "utf8")) as { token: string }).token;
-  spawnSync(TABULA, ["page", "add", "one", "--title", "One", "--board", alphaDir], { encoding: "utf8" });
-  spawnSync(TABULA, ["page", "add", "b", "--title", "Beta", "--board", betaDir], { encoding: "utf8" });
-  spawnSync(TABULA, ["button", "add", "go", "--page", "b", "--label", "To alpha", "--link", `${tokenAlpha}/one`, "--board", betaDir], { encoding: "utf8" });
+  spawnSync(CANVAE, ["page", "add", "one", "--title", "One", "--board", alphaDir], { encoding: "utf8" });
+  spawnSync(CANVAE, ["page", "add", "b", "--title", "Beta", "--board", betaDir], { encoding: "utf8" });
+  spawnSync(CANVAE, ["button", "add", "go", "--page", "b", "--label", "To alpha", "--link", `${tokenAlpha}/one`, "--board", betaDir], { encoding: "utf8" });
   const cross = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   cross.on("pageerror", (error) => errors.push(String(error)));
   await cross.goto(`${wsOrigin}/${tokenBeta}/`);
@@ -1141,8 +1141,8 @@ try {
   await cross.waitForURL((url) => url.pathname.includes(`/${tokenAlpha}/`) && url.searchParams.get("page") === "one", { timeout: 10_000 });
   check("a <token>/<page> link on another board navigates there", true, cross.url());
   await cross.close();
-  spawnSync(TABULA, ["page", "add", "two", "--title", "Two", "--board", alphaDir], { encoding: "utf8" });
-  spawnSync(TABULA, ["page", "add", "three", "--title", "Three", "--board", alphaDir], { encoding: "utf8" });
+  spawnSync(CANVAE, ["page", "add", "two", "--title", "Two", "--board", alphaDir], { encoding: "utf8" });
+  spawnSync(CANVAE, ["page", "add", "three", "--title", "Three", "--board", alphaDir], { encoding: "utf8" });
   const sorter = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   sorter.on("pageerror", (error) => errors.push(String(error)));
   await sorter.goto(`${wsOrigin}/${tokenAlpha}/?page=one`);
@@ -1164,18 +1164,18 @@ try {
   await sorter.locator(".panel-toggle").click();
   await sorter.waitForTimeout(300);
   const copyOpen = await sorter.locator(".panel-copy").boundingBox();
-  check("the right panel opens from its toggle", (await sorter.locator(".panel-toggle").getAttribute("aria-expanded")) === "true" && (await sorter.locator(".panel-lock").count()) === 1, `expanded ${await sorter.locator(".panel-toggle").getAttribute("aria-expanded")}, locks ${await sorter.locator(".panel-lock").count()}, stored ${await sorter.evaluate(() => localStorage.getItem("tabula.panel"))}`);
+  check("the right panel opens from its toggle", (await sorter.locator(".panel-toggle").getAttribute("aria-expanded")) === "true" && (await sorter.locator(".panel-lock").count()) === 1, `expanded ${await sorter.locator(".panel-toggle").getAttribute("aria-expanded")}, locks ${await sorter.locator(".panel-lock").count()}, stored ${await sorter.evaluate(() => localStorage.getItem("canvae.panel"))}`);
   await sorter.getByRole("button", { name: "Read only" }).click();
   await sorter.waitForTimeout(300);
-  const lockedState = await sorter.evaluate(() => ({ toolbar: document.querySelectorAll(".toolbar").length, readonly: (window as unknown as { __TABULA_EDITOR__: { getInstanceState(): { isReadonly: boolean } } }).__TABULA_EDITOR__.getInstanceState().isReadonly, newPage: document.querySelectorAll('[aria-label="New page"]').length > 0 }));
+  const lockedState = await sorter.evaluate(() => ({ toolbar: document.querySelectorAll(".toolbar").length, readonly: (window as unknown as { __CANVAE_EDITOR__: { getInstanceState(): { isReadonly: boolean } } }).__CANVAE_EDITOR__.getInstanceState().isReadonly, newPage: document.querySelectorAll('[aria-label="New page"]').length > 0 }));
   check("Read only hides the tool row and locks the canvas and the page list", lockedState.toolbar === 0 && lockedState.readonly && !lockedState.newPage, JSON.stringify(lockedState));
   await sorter.getByRole("button", { name: "Read only" }).click();
   await sorter.waitForTimeout(300);
-  const unlockedState = await sorter.evaluate(() => ({ toolbar: document.querySelectorAll(".toolbar").length, readonly: (window as unknown as { __TABULA_EDITOR__: { getInstanceState(): { isReadonly: boolean } } }).__TABULA_EDITOR__.getInstanceState().isReadonly }));
+  const unlockedState = await sorter.evaluate(() => ({ toolbar: document.querySelectorAll(".toolbar").length, readonly: (window as unknown as { __CANVAE_EDITOR__: { getInstanceState(): { isReadonly: boolean } } }).__CANVAE_EDITOR__.getInstanceState().isReadonly }));
   check("Read only switched off brings the tool row back and unlocks the canvas", unlockedState.toolbar === 1 && !unlockedState.readonly, JSON.stringify(unlockedState));
   check("the right panel's Copy page reference shows open and shut, in one place", !!copyShut && !!copyOpen && copyShut.x === copyOpen.x && copyShut.y === copyOpen.y, `${JSON.stringify(copyShut)} ${JSON.stringify(copyOpen)}`);
   await sorter.close();
-  spawnSync(TABULA, ["stop", wsRoot], { encoding: "utf8" });
+  spawnSync(CANVAE, ["stop", wsRoot], { encoding: "utf8" });
   rmSync(wsDir, { recursive: true, force: true });
 
 
@@ -1185,10 +1185,10 @@ try {
   const glScript = (extra: string) => `import json, os, sys\nr = json.load(sys.stdin)\nopen(os.path.join(r["out_dir"], "gl.html"), "w").write(${JSON.stringify(glHtml + extra)})\nprint(json.dumps({"html": "gl.html"}))\n`;
   writeFileSync(join(dir, "gl.py"), glScript(""));
   writeFileSync(join(dir, "gl2.py"), glScript("<!-- changed -->"));
-  tabula("page", "add", "gl", "--title", "GL");
-  for (let i = 0; i < 42; i++) tabula("card", "add", `gl-${i}`, "--page", "gl", "--script", join(dir, "gl.py"), "--x", String((i % 7) * 340), "--y", String(Math.floor(i / 7) * 260), "--w", "300", "--h", "200", "--fixed");
+  canvae("page", "add", "gl", "--title", "GL");
+  for (let i = 0; i < 42; i++) canvae("card", "add", `gl-${i}`, "--page", "gl", "--script", join(dir, "gl.py"), "--x", String((i % 7) * 340), "--y", String(Math.floor(i / 7) * 260), "--w", "300", "--h", "200", "--fixed");
   const posterFiles = () => {
-    const cache = join(board, ".tabula", "cache");
+    const cache = join(board, ".canvae", "cache");
     const found: string[] = [];
     for (const name of existsSync(cache) ? readdirSync(cache) : []) for (const file of readdirSync(join(cache, name))) if (file === "poster-clear-298x171@2x.png") found.push(join(cache, name, file));
     return found;
@@ -1220,8 +1220,8 @@ try {
   const redder = (rgb: number[]) => rgb[0]! > 150 && rgb[2]! < 100;
   const bluer = (rgb: number[]) => rgb[2]! > 150 && rgb[0]! < 100;
   writeFileSync(join(dir, "gl-embed.html"), glHtml);
-  tabula("card", "add", "gl-embed", "--page", "gl", "--html", join(dir, "gl-embed.html"), "--x", "0", "--y", "1600", "--w", "300", "--h", "200", "--fixed");
-  check("a static HTML card gets a poster too", (await pngMagic(`${base}/posters/gl/gl-embed.png`)) > 100 && existsSync(join(board, ".tabula", "posters")));
+  canvae("card", "add", "gl-embed", "--page", "gl", "--html", join(dir, "gl-embed.html"), "--x", "0", "--y", "1600", "--w", "300", "--h", "200", "--fixed");
+  check("a static HTML card gets a poster too", (await pngMagic(`${base}/posters/gl/gl-embed.png`)) > 100 && existsSync(join(board, ".canvae", "posters")));
   const posterOne = join(dir, "poster-gl-5.png");
   writeFileSync(posterOne, new Uint8Array(await (await fetch(`${base}/posters/gl/gl-5.png`)).arrayBuffer()));
   check("the poster is a picture of the card's own HTML", bluer(await pixelOf(posterOne, 40, 40)), JSON.stringify(await pixelOf(posterOne, 40, 40)));
@@ -1229,7 +1229,7 @@ try {
   const glp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   await glp.addInitScript(coolPages(token, ["gl"]));
   glp.on("pageerror", (error) => errors.push(String(error)));
-  const glCamera = (x: number, y: number) => glp.evaluate(({ x, y }) => void (window as unknown as { __TABULA_EDITOR__: { setCamera(c: { x: number; y: number; z: number }, o: object): void } }).__TABULA_EDITOR__.setCamera({ x, y, z: 1 }, { immediate: true }), { x, y });
+  const glCamera = (x: number, y: number) => glp.evaluate(({ x, y }) => void (window as unknown as { __CANVAE_EDITOR__: { setCamera(c: { x: number; y: number; z: number }, o: object): void } }).__CANVAE_EDITOR__.setCamera({ x, y, z: 1 }, { immediate: true }), { x, y });
   await glp.goto(`${base}/?page=gl`);
   await glp.locator("[data-card=gl-0]").waitFor({ timeout: 30_000 });
   await glCamera(300, 100);
@@ -1269,7 +1269,7 @@ try {
   check("after panning, the cards left behind drop theirs", (await glp.locator("[data-card=gl-0] .card-poster, [data-card=gl-0] iframe").count()) === 0);
   // A frame that keeps no buffer of its own and answers no snapshot: red inside the board, blue when the server renders it alone for its poster.
   writeFileSync(join(dir, "gl-quiet.html"), "<body style=\"margin:0\"><canvas id=\"c\" width=\"600\" height=\"374\" style=\"width:100%;height:100%;display:block\"></canvas><script>\nvar c = document.getElementById(\"c\");\nvar gl = c.getContext(\"webgl\");\nvar framed = window.parent !== window;\nif (gl) { gl.clearColor(framed ? 0.86 : 0.16, 0.16, framed ? 0.16 : 0.86, 1); gl.clear(gl.COLOR_BUFFER_BIT); }\n</script></body>");
-  tabula("card", "add", "gl-quiet", "--page", "gl", "--html", join(dir, "gl-quiet.html"), "--x", "0", "--y", "2000", "--w", "600", "--h", "400", "--fixed");
+  canvae("card", "add", "gl-quiet", "--page", "gl", "--html", join(dir, "gl-quiet.html"), "--x", "0", "--y", "2000", "--w", "600", "--h", "400", "--fixed");
   await glp.waitForTimeout(800);
   await glp.mouse.move(1350, 780);
   await glCamera(100, -1900);
@@ -1285,7 +1285,7 @@ try {
   await glCamera(100, -6000);
   const quietSlept = await glp.waitForFunction(() => document.querySelectorAll("[data-card=gl-quiet] iframe").length === 0, null, { timeout: 6_000 }).then(() => true, () => false);
   check("a large card out of view goes back to its poster", quietSlept);
-  await glp.evaluate(() => void (window as unknown as { __TABULA_EDITOR__: { setCamera(c: { x: number; y: number; z: number }, o: object): void } }).__TABULA_EDITOR__.setCamera({ x: 400, y: -900, z: 0.4 }, { immediate: true }));
+  await glp.evaluate(() => void (window as unknown as { __CANVAE_EDITOR__: { setCamera(c: { x: number; y: number; z: number }, o: object): void } }).__CANVAE_EDITOR__.setCamera({ x: 400, y: -900, z: 0.4 }, { immediate: true }));
   await glp.waitForTimeout(1200);
   const quietPoster = (await glp.locator("[data-card=gl-quiet] .card-poster").getAttribute("src")) ?? "";
   const quietPixel = await glp.evaluate(async (data) => {
@@ -1321,29 +1321,29 @@ try {
   await glp.close();
 
   const before = posterFiles().length;
-  tabula("card", "set", "gl-3", "--page", "gl", "--script", join(dir, "gl2.py"));
+  canvae("card", "set", "gl-3", "--page", "gl", "--script", join(dir, "gl2.py"));
   check("a new output makes the server render a new poster", await until(() => posterFiles().length > before, 30_000), `${before} -> ${posterFiles().length}`);
 
-  const settled = spawnSync(TABULA, ["settle", "--page", "gl", "--board", board], { encoding: "utf8", env: { ...process.env, TABULA_PYTHON: PYTHON } });
-  check("tabula settle still works on the page of 42 frames", settled.status === 0, settled.stderr.trim() || settled.stdout.trim());
-  const shotOut = JSON.parse(spawnSync(TABULA, ["shot", "--page", "gl", "--card", "gl-0", "--board", board], { encoding: "utf8", env: { ...process.env, TABULA_PYTHON: PYTHON } }).stdout) as { shot: string };
+  const settled = spawnSync(CANVAE, ["settle", "--page", "gl", "--board", board], { encoding: "utf8", env: { ...process.env, CANVAE_PYTHON: PYTHON } });
+  check("canvae settle still works on the page of 42 frames", settled.status === 0, settled.stderr.trim() || settled.stdout.trim());
+  const shotOut = JSON.parse(spawnSync(CANVAE, ["shot", "--page", "gl", "--card", "gl-0", "--board", board], { encoding: "utf8", env: { ...process.env, CANVAE_PYTHON: PYTHON } }).stdout) as { shot: string };
   const shotSize = readFileSync(shotOut.shot).length;
   const shotPixel = await pixelOf(shotOut.shot, 120, 120);
-  check("tabula shot shows the live frame, not the poster", shotSize > 1000 && redder(shotPixel), JSON.stringify(shotPixel));
+  check("canvae shot shows the live frame, not the poster", shotSize > 1000 && redder(shotPixel), JSON.stringify(shotPixel));
 
   }
   {
-  // The page grid: a board made by tabula new, agents refused on overlap, tabula space, reflow inside a section, check, migrate-grid.
+  // The page grid: a board made by canvae new, agents refused on overlap, canvae space, reflow inside a section, check, migrate-grid.
   const gridBoard = join(dir, "grid-board");
-  spawnSync(TABULA, ["new", gridBoard, "--title", "Grid"], { encoding: "utf8" });
-  const gt = (...args: string[]) => spawnSync(TABULA, [...args, "--board", gridBoard], { encoding: "utf8", env: { ...process.env, TABULA_PYTHON: PYTHON } });
+  spawnSync(CANVAE, ["new", gridBoard, "--title", "Grid"], { encoding: "utf8" });
+  const gt = (...args: string[]) => spawnSync(CANVAE, [...args, "--board", gridBoard], { encoding: "utf8", env: { ...process.env, CANVAE_PYTHON: PYTHON } });
   gt("serve");
   const gridCard = (pageId: string, id: string) => JSON.parse(readFileSync(join(gridBoard, "pages", pageId, "cards", id, "card.json"), "utf8")) as { x: number; y: number; w: number; h: number; placed?: string };
   writeFileSync(join(dir, "grid-plan.json"), JSON.stringify({ pages: [{ id: "g", title: "Grid", cards: [{ id: "a", text: "first", x: 5, y: 3, w: 350, h: 197, fixed: true }] }] }));
   gt("apply", join(dir, "grid-plan.json"));
   check("an agent's off-grid box is stored on the grid, its width a standard span", JSON.stringify(gridCard("g", "a")) .includes('"x":12,"y":0,"w":336,"h":200'), JSON.stringify(gridCard("g", "a")));
   const onTop = gt("text", "add", "b", "--page", "g", "--text", "second", "--x", "40", "--y", "40", "--w", "360");
-  check("a card added on top of another is refused, naming both, the nearest free cell and the space command", onTop.status === 2 && onTop.stderr.includes("b would overlap a") && onTop.stderr.includes("--x") && onTop.stderr.includes("tabula space"), onTop.stderr.trim());
+  check("a card added on top of another is refused, naming both, the nearest free cell and the space command", onTop.status === 2 && onTop.stderr.includes("b would overlap a") && onTop.stderr.includes("--x") && onTop.stderr.includes("canvae space"), onTop.stderr.trim());
   writeFileSync(join(dir, "grid-plan2.json"), JSON.stringify({ pages: [{ id: "g", title: "Grid", cards: [{ id: "a", x: 12, y: 300 }, { id: "c", text: "third", x: 12, y: 0, w: 360, h: 200, fixed: true }] }] }));
   const passing = gt("apply", join(dir, "grid-plan2.json"));
   check("a plan may pass through an overlap on its way to a clean end", passing.status === 0, passing.stderr.trim());
@@ -1380,11 +1380,11 @@ try {
   gt("apply", join(dir, "grid-plan5.json"));
   gt("settle", "--page", "cut");
   const cutCheck = gt("check");
-  check("a card with no room to grow stays, and check reports it cut off with the space command", gridCard("cut", "notes").h === 40 && cutCheck.stdout.includes("cut-off") && cutCheck.stdout.includes("tabula space --at notes --down"), cutCheck.stdout.split("\n").filter((l) => l.includes("notes")).join(" | "));
-  const room = /tabula space --at notes --down (\d+)/.exec(cutCheck.stdout)?.[1] ?? "40";
+  check("a card with no room to grow stays, and check reports it cut off with the space command", gridCard("cut", "notes").h === 40 && cutCheck.stdout.includes("cut-off") && cutCheck.stdout.includes("canvae space --at notes --down"), cutCheck.stdout.split("\n").filter((l) => l.includes("notes")).join(" | "));
+  const room = /canvae space --at notes --down (\d+)/.exec(cutCheck.stdout)?.[1] ?? "40";
   gt("space", "--at", "notes", "--down", room, "--page", "cut");
   check("once space is made, the cut-off card grows into it", await until(() => gridCard("cut", "notes").h > 40, 8000), String(gridCard("cut", "notes").h));
-  const gbase = `http://127.0.0.1:${(JSON.parse(readFileSync(join(gridBoard, ".tabula", "server.json"), "utf8")) as { port: number }).port}/${(JSON.parse(readFileSync(join(gridBoard, "board.json"), "utf8")) as { token: string }).token}`;
+  const gbase = `http://127.0.0.1:${(JSON.parse(readFileSync(join(gridBoard, ".canvae", "server.json"), "utf8")) as { port: number }).port}/${(JSON.parse(readFileSync(join(gridBoard, "board.json"), "utf8")) as { token: string }).token}`;
   const gp3 = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   gp3.on("pageerror", (error) => errors.push(String(error)));
   await gp3.goto(`${gbase}/?page=sec`);
@@ -1398,9 +1398,9 @@ try {
   gt("text", "add", "held", "--text", "held", "--x", "12", "--y", "80", "--w", "336", "--h", "80", "--fixed", "--page", "margins");
   check("a section placed --in another starts below the title and its own margin", gridCard("margins", "inner").y === 40, JSON.stringify(gridCard("margins", "inner")));
   const crowding = gt("text", "add", "crowding", "--text", "too close", "--x", "12", "--y", "568", "--w", "336", "--h", "40", "--fixed", "--page", "margins");
-  check("a card in a section's margin is refused with the space command that makes room", crowding.status === 2 && crowding.stderr.includes("closer than 8 to the frame of section outer") && crowding.stderr.includes("tabula space --at row:71 --down"), crowding.stderr.trim());
+  check("a card in a section's margin is refused with the space command that makes room", crowding.status === 2 && crowding.stderr.includes("closer than 8 to the frame of section outer") && crowding.stderr.includes("canvae space --at row:71 --down"), crowding.stderr.trim());
   const beside = gt("section", "add", "beside", "--title", "Beside", "--x", "1452", "--y", "0", "--w", "456", "--h", "200", "--page", "margins");
-  check("a section whose frame would come within 8 of another's is refused with the space command", beside.status === 2 && beside.stderr.includes("frames of sections") && beside.stderr.includes("tabula space --at col:13 --right 1"), beside.stderr.trim());
+  check("a section whose frame would come within 8 of another's is refused with the space command", beside.status === 2 && beside.stderr.includes("frames of sections") && beside.stderr.includes("canvae space --at col:13 --right 1"), beside.stderr.trim());
   const mp = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   mp.on("pageerror", (error) => errors.push(String(error)));
   await mp.goto(`${gbase}/?page=margins`);
@@ -1475,11 +1475,11 @@ try {
   check("check lists the user's overlap apart, not as a defect", userCheck.stdout.includes("placed by the user, not defects") && (userCheck.stdout.includes("left and mid overlap") || userCheck.stdout.includes("mid and left overlap")), userCheck.stdout.split("\n").filter((l) => l.includes("overlap")).join(" | "));
   await gp2.close();
   const freeBoard = join(dir, "free-board");
-  spawnSync(TABULA, ["new", freeBoard, "--title", "Free"], { encoding: "utf8" });
+  spawnSync(CANVAE, ["new", freeBoard, "--title", "Free"], { encoding: "utf8" });
   const freeJson = JSON.parse(readFileSync(join(freeBoard, "board.json"), "utf8")) as Record<string, unknown>;
   delete freeJson.grid;
   writeFileSync(join(freeBoard, "board.json"), JSON.stringify(freeJson));
-  const ft = (...args: string[]) => spawnSync(TABULA, [...args, "--board", freeBoard], { encoding: "utf8", env: { ...process.env, TABULA_PYTHON: PYTHON } });
+  const ft = (...args: string[]) => spawnSync(CANVAE, [...args, "--board", freeBoard], { encoding: "utf8", env: { ...process.env, CANVAE_PYTHON: PYTHON } });
   ft("serve");
   writeFileSync(join(dir, "free-plan.json"), JSON.stringify({ pages: [{ id: "f", title: "Free", cards: [
     { id: "p", text: "p", x: 0, y: 50, w: 300, h: 100, fixed: true },
@@ -1500,9 +1500,9 @@ try {
   gt("stop");
   }
 
-  tabula("page", "add", "src", "--title", "Source text");
+  canvae("page", "add", "src", "--title", "Source text");
   writeFileSync(join(dir, "kept.md"), "# Kept in a file\n\nWords that live in kept.md.\n");
-  tabula("text", "add", "kept", "--page", "src", "--file", join(dir, "kept.md"), "--x", "12", "--y", "16", "--w", "456");
+  canvae("text", "add", "kept", "--page", "src", "--file", join(dir, "kept.md"), "--x", "12", "--y", "16", "--w", "456");
   const sp = await browser.newPage({ viewport: { width: 1133, height: 744 } });
   sp.on("pageerror", (error) => errors.push(String(error)));
   await sp.goto(`${base}/?page=src`);
@@ -1515,7 +1515,7 @@ try {
   await sp.mouse.click(1000, 650);
   check("double-clicking a text block shown from a file edits it and saves into the file", keptEditing && (await until(() => readFileSync(join(dir, "kept.md"), "utf8").endsWith("Typed on the board."))), JSON.stringify(readFileSync(join(dir, "kept.md"), "utf8")));
   await sp.evaluate(() => {
-    const editor = (window as unknown as { __TABULA_EDITOR__: { getCamera(): { x: number; y: number; z: number }; setCamera(c: { x: number; y: number; z: number }, o: { immediate: boolean }): void } }).__TABULA_EDITOR__;
+    const editor = (window as unknown as { __CANVAE_EDITOR__: { getCamera(): { x: number; y: number; z: number }; setCamera(c: { x: number; y: number; z: number }, o: { immediate: boolean }): void } }).__CANVAE_EDITOR__;
     const camera = editor.getCamera();
     editor.setCamera({ x: camera.x, y: camera.y, z: 3 }, { immediate: true });
   });
@@ -1539,8 +1539,8 @@ try {
 } finally {
   await browser.close();
   watcher.kill();
-  const stopped = spawnSync(TABULA, ["stop", "--board", board], { encoding: "utf8" });
-  check("tabula stop stops the server", stopped.status === 0 && stopped.stdout.includes("stopped"), stopped.stdout.trim());
+  const stopped = spawnSync(CANVAE, ["stop", "--board", board], { encoding: "utf8" });
+  check("canvae stop stops the server", stopped.status === 0 && stopped.stdout.includes("stopped"), stopped.stdout.trim());
   if (!failures) rmSync(dir, { recursive: true, force: true });
   else process.stdout.write(`board kept for a look: ${board}\n`);
 }

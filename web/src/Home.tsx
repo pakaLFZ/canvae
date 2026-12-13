@@ -24,7 +24,7 @@ interface Project {
 
 type Sort = "edited" | "name";
 
-const SORT_KEY = "tabula.home.sort";
+const SORT_KEY = "canvae.home.sort";
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -217,7 +217,7 @@ export function Home() {
     <div className="home">
       <div className="home-inner">
         <header className="home-head">
-          <h1>{workspace?.name ?? "tabula"}</h1>
+          <h1>{workspace?.name ?? "canvae"}</h1>
           {workspace && !workspace.single ? (
             <span className="home-actions">
               <button className="pill outline" onClick={() => setMaking("board")}>
@@ -297,7 +297,7 @@ export function Home() {
           ) : null}
           {boards === null && !error ? <p className="listing-note">Reading the workspace</p> : null}
           {boards !== null && empty && !making ? (
-            <p className="listing-note">{q ? `No board matches ${query.trim()}.` : archived ? "No archived boards." : project ? "This project is empty. Make a board in it with New board." : "No boards yet. Make one with New board, or: tabula new --title <title>"}</p>
+            <p className="listing-note">{q ? `No board matches ${query.trim()}.` : archived ? "No archived boards." : project ? "This project is empty. Make a board in it with New board." : "No boards yet. Make one with New board, or: canvae new --title <title>"}</p>
           ) : null}
           {projectRows.map((p) => {
             let count = 0;

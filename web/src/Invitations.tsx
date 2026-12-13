@@ -1,5 +1,5 @@
 /**
- * Invitations: an agent asks the user to look at a page, a card or a region (`tabula invite`). Every open view of the
+ * Invitations: an agent asks the user to look at a page, a card or a region (`canvae invite`). Every open view of the
  * board shows the oldest pending one as a dialog: who invites, the message (Markdown and $math$, as a text card shows
  * it), the target in words, and Follow or Not now; the others wait behind it with a count. Follow takes the view to the
  * target (page switched, camera flown so the target fills the clear part of the screen, the target ringed for a

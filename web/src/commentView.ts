@@ -37,7 +37,7 @@ interface FrameShot {
   picture: Promise<HTMLCanvasElement | null>;
 }
 
-const FRAME_MARK = "data-tabula-picture-frame";
+const FRAME_MARK = "data-canvae-picture-frame";
 /** A rule given as a function makes SnapDOM copy afresh every time, never reuse an earlier copy it thinks unchanged: a canvas redrawn or a frame's page changed leaves no trace it watches. */
 const keepAll = () => true;
 const isFrame = (element: Element) => element.tagName === "IFRAME";
@@ -94,7 +94,7 @@ function pictureFrames(snapdom: Snapdom, density: number): FrameShot[] {
 /** A SnapDOM plugin that lays each frame's picture into the copied window where the frame stands, under whatever covers it there. */
 function frameLayer(shots: FrameShot[]) {
   return {
-    name: "tabula-frames",
+    name: "canvae-frames",
     async afterClone(context: { clone?: HTMLElement | SVGElement | null }) {
       for (const [index, shot] of shots.entries()) {
         const canvas = await shot.picture;

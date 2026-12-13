@@ -16,9 +16,9 @@ import { addFolder, addPage, board, copyText, deleteFolder, deletePage, moveFold
 
 const SLIDE = { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 
-const OPEN_KEY = "tabula.rail";
-const WIDTH_KEY = "tabula.rail.width";
-const SHUT_KEY = `tabula.rail.shut.${TOKEN}`;
+const OPEN_KEY = "canvae.rail";
+const WIDTH_KEY = "canvae.rail.width";
+const SHUT_KEY = `canvae.rail.shut.${TOKEN}`;
 const MIN_W = 220;
 const MAX_W = 420;
 

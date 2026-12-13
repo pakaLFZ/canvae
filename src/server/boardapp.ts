@@ -26,6 +26,7 @@ import { Posters } from "./posters.js";
 import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendSharedFile, text, type Body } from "./http.js";
 import { Runner, type CardState } from "./runner.js";
 import { BoardStore, writeAtomic } from "./store.js";
+import { stateDir, setting } from "../core/names.js";
 
 export const GAP = 24;
 
@@ -122,7 +123,7 @@ export class BoardApp {
   ) {
     this.store = new BoardStore(root);
     this.token = this.store.ensureToken();
-    this.runner = new Runner(this.store, this.store.board.python ?? process.env.TABULA_PYTHON ?? "python3", (page, card, state) => {
+    this.runner = new Runner(this.store, this.store.board.python ?? setting("PYTHON") ?? "python3", (page, card, state) => {
       this.emit({ type: "card-state", page, card, state: this.publicState(state) });
       if (!state.running && state.output && "html" in state.output) this.posters.refresh(page, card);
     });
@@ -206,7 +207,7 @@ export class BoardApp {
       if (file !== null && (!isAbsolute(file) || !existsSync(file) || !statSync(file).isFile()))
         throw new Refused(`${file} is neither a web address nor an existing file given by its absolute path`, "--url https://..., or --file <path to the file>");
     if (card.embed && !isUrl(card.embed) && isModel(card.embed) && !this.options.netron)
-      throw new Refused(`${basename(card.embed)} is a model file, shown with netron, and this server has no netron`, `add "netron": "<netron checkout>" to the workspace's tabula.json (a lone board: its board.json), or set TABULA_NETRON, then tabula serve again`);
+      throw new Refused(`${basename(card.embed)} is a model file, shown with netron, and this server has no netron`, `add "netron": "<netron checkout>" to the workspace's canvae.json (a lone board: its board.json), or set CANVAE_NETRON, then canvae serve again`);
   }
 
   private linkProblem(card: Card): string | null {
@@ -235,7 +236,7 @@ export class BoardApp {
     const span = fields.span;
     delete fields.span;
     if (span !== undefined) {
-      if (typeof span !== "number" || !Number.isInteger(span) || span < 1) throw new Refused(`--span is a whole number of columns, 1 or more; got ${String(span)}`, "tabula section set <id> --span 22");
+      if (typeof span !== "number" || !Number.isInteger(span) || span < 1) throw new Refused(`--span is a whole number of columns, 1 or more; got ${String(span)}`, "canvae section set <id> --span 22");
       fields.w = spanWidth(grid ?? DEFAULT_GRID, span);
     }
     if (!grid) return;
@@ -245,7 +246,7 @@ export class BoardApp {
     if (typeof fields.h === "number") fields.h = Math.max(grid.row, toRow(grid, fields.h));
   }
 
-  /** Refuse an agent's boxes that would overlap a card, naming the cards, the nearest free cell of the same size, and the `tabula space` command that would make room. */
+  /** Refuse an agent's boxes that would overlap a card, naming the cards, the nearest free cell of the same size, and the `canvae space` command that would make room. */
   private refuseOverlap(pageId: string, moving: { id: string; box: Box }[], ignore: Set<string>, cards: Card[] = this.store.cardsOf(pageId)): void {
     const obstacles = cards.filter((c) => !ignore.has(c.id) && !c.section);
     for (const { id, box } of moving) {
@@ -302,17 +303,17 @@ export class BoardApp {
     if (box.y + box.h > holder.y + holder.h) grow.push(`--h ${upToRow(grid, box.y + box.h + grid.row - holder.y)}`);
     throw new Refused(
       `${id} at ${box.x},${box.y} ${box.w}x${box.h} would not lie wholly inside section ${within} (${holder.x},${holder.y} ${holder.w}x${holder.h})`,
-      grow.length && box.x >= holder.x && box.y >= holder.y ? `give a box inside it, or make the section larger first: tabula section set ${within} ${grow.join(" ")} --page ${pageId}` : `give a box inside it: x from ${holder.x}, y from ${holder.y}, at most ${holder.w}x${holder.h}`,
+      grow.length && box.x >= holder.x && box.y >= holder.y ? `give a box inside it, or make the section larger first: canvae section set ${within} ${grow.join(" ")} --page ${pageId}` : `give a box inside it: x from ${holder.x}, y from ${holder.y}, at most ${holder.w}x${holder.h}`,
     );
   }
 
-  /** The `tabula space` command that clears a box of the cards in its way, when they all lie below its top or right of its left edge. */
+  /** The `canvae space` command that clears a box of the cards in its way, when they all lie below its top or right of its left edge. */
   private roomCommand(pageId: string, box: Box, hits: Card[]): string | null {
     const grid = this.grid() ?? DEFAULT_GRID;
     const top = Math.min(...hits.map((h) => h.y));
     const left = Math.min(...hits.map((h) => h.x));
-    if (top >= box.y) return `tabula space --at row:${Math.floor(box.y / grid.row)} --down ${Math.ceil((box.y + box.h + grid.gutter - top) / grid.row)} --page ${pageId}`;
-    if (left >= box.x) return `tabula space --at col:${columnAt(grid, box.x) + 1} --right ${Math.ceil((box.x + box.w + grid.gutter - left) / pitch(grid))} --page ${pageId}`;
+    if (top >= box.y) return `canvae space --at row:${Math.floor(box.y / grid.row)} --down ${Math.ceil((box.y + box.h + grid.gutter - top) / grid.row)} --page ${pageId}`;
+    if (left >= box.x) return `canvae space --at col:${columnAt(grid, box.x) + 1} --right ${Math.ceil((box.x + box.w + grid.gutter - left) / pitch(grid))} --page ${pageId}`;
     return null;
   }
 
@@ -329,8 +330,8 @@ export class BoardApp {
    */
   private space(pageId: string, body: Body): Record<string, unknown> {
     const page = this.store.page(pageId);
-    if (page.threads?.length) throw new Refused(`page ${pageId} is laid out by threads, which own its places`, "move groups between threads instead: tabula group move <group> --thread <thread>");
-    const usage = `tabula space --at <card> | --at col:N | --at row:N  --right N | --down N --page ${pageId}`;
+    if (page.threads?.length) throw new Refused(`page ${pageId} is laid out by threads, which own its places`, "move groups between threads instead: canvae group move <group> --thread <thread>");
+    const usage = `canvae space --at <card> | --at col:N | --at row:N  --right N | --down N --page ${pageId}`;
     const raw = text(body.at, "--at", usage);
     const right = typeof body.right === "number" ? body.right : undefined;
     const down = typeof body.down === "number" ? body.down : undefined;
@@ -400,7 +401,7 @@ export class BoardApp {
     const placed = { ...rest };
     if (typeof within === "string") {
       const holder = cards.find((c) => c.id === within) ?? this.store.card(pageId, within);
-      if (!holder.section) throw new Refused(`${within} is not a section, so nothing can be placed in it`, "tabula outline  # lists the sections");
+      if (!holder.section) throw new Refused(`${within} is not a section, so nothing can be placed in it`, "canvae outline  # lists the sections");
       const grid = this.grid() ?? DEFAULT_GRID;
       let bottom = holder.y + 32 + (rest.section && this.grid() ? SECTION_MARGIN : 0);
       for (const other of cards) if (other.id !== holder.id && other.id !== rest.id && inside(other, holder)) bottom = Math.max(bottom, other.y + footprint(other) + grid.gutter);
@@ -763,7 +764,7 @@ export class BoardApp {
   /** Move every card of a group by the same offset, so the group's top-left corner lands on (x, y). */
   private moveGroup(pageId: string, name: string, x: number, y: number): Card[] {
     const group = this.store.page(pageId).groups?.[name];
-    if (!group) throw new Refused(`page ${pageId} has no group ${name}`, "tabula outline  # lists the groups");
+    if (!group) throw new Refused(`page ${pageId} has no group ${name}`, "canvae outline  # lists the groups");
     const members = cardsIn(this.store.page(pageId).groups!, name).map((id) => this.store.card(pageId, id));
     const dx = x - Math.min(...members.map((m) => m.x));
     const dy = y - Math.min(...members.map((m) => m.y));
@@ -792,7 +793,7 @@ export class BoardApp {
     const { id, script, from, ...raw } = body;
     const user = byUser(from);
     const fields = this.place(page, raw);
-    const name = text(id, "id", "tabula card add <id> ...");
+    const name = text(id, "id", "canvae card add <id> ...");
     const threaded = !!this.store.page(page).threads?.length;
     if (!threaded) this.snapFields(fields, user, !!fields.section);
     this.refuseOutside(page, name, fields);
@@ -813,7 +814,7 @@ export class BoardApp {
   private patchCard(page: string, id: string, body: Body, checked = false): { card: Card; moved: Card[] } {
     const { script, from, fit: _fit, ...patch } = body;
     const before = this.store.card(page, id);
-    if (patch.in !== undefined) throw new Refused(`--in places a new card; ${id} is already on page ${page}`, `move it inside the section with --x X --y Y: tabula card set ${id} --x X --y Y --page ${page}`);
+    if (patch.in !== undefined) throw new Refused(`--in places a new card; ${id} is already on page ${page}`, `move it inside the section with --x X --y Y: canvae card set ${id} --x X --y Y --page ${page}`);
     if (this.laidOut(before)) delete patch.span;
     const user = byUser(from);
     const draggedOnThreads = user && this.laidOut(before) && ((typeof patch.x === "number" && patch.x !== before.x) || (typeof patch.y === "number" && patch.y !== before.y));
@@ -832,7 +833,7 @@ export class BoardApp {
       else if (before.placed) patch.placed = null;
     }
     if (from === "cli" && this.laidOut(before) && ((typeof patch.x === "number" && patch.x !== before.x) || (typeof patch.y === "number" && patch.y !== before.y)))
-      throw new Refused(`card ${id} is laid out by the threads of page ${page}, which own its place`, `tabula card set ${id} --thread <thread> [--after <group or card>] --page ${page}, or tabula group move <group> --thread <thread>`);
+      throw new Refused(`card ${id} is laid out by the threads of page ${page}, which own its place`, `canvae card set ${id} --thread <thread> [--after <group or card>] --page ${page}, or canvae group move <group> --thread <thread>`);
     const nulls: Record<string, undefined> = {};
     for (const [key, value] of Object.entries(patch)) if (value === null) nulls[key] = undefined;
     const merged = { ...before, ...patch, ...nulls } as Card;
@@ -864,7 +865,7 @@ export class BoardApp {
         const grid = this.grid() ?? DEFAULT_GRID;
         let outermost: Card | null = null;
         for (const other of this.store.cardsOf(page)) if (other.section && other.id !== id && inside(before, other) && (!outermost || other.w * other.h > outermost.w * outermost.h)) outermost = other;
-        throw new Refused(`${id} would grow into the cards below it on page ${page}, which only their own container may move`, `make room first: tabula space --at ${outermost?.id ?? id} --down ${Math.ceil((footprint(merged) - footprint(before)) / grid.row)} --page ${page}`);
+        throw new Refused(`${id} would grow into the cards below it on page ${page}, which only their own container may move`, `make room first: canvae space --at ${outermost?.id ?? id} --down ${Math.ceil((footprint(merged) - footprint(before)) / grid.row)} --page ${page}`);
       }
       reflowed = result;
     }
@@ -932,7 +933,7 @@ export class BoardApp {
   /** Apply a whole board plan in one call: pages, their variables, cards (made or changed), stacks, arrows and groups. With `prune`, cards a listed page holds but the plan does not go to the trash, and groups it does not list are dissolved. */
   private apply(plan: Body): Record<string, unknown> {
     const pages = Array.isArray(plan.pages) ? (plan.pages as Body[]) : null;
-    if (!pages) throw new Refused("a plan is {\"pages\": [{\"id\", \"title\", \"variables\", \"stacks\", \"cards\": [...], \"arrows\": [...], \"groups\": [...], \"threads\": [...]}], \"folders\": [{\"id\", \"title\", \"pages\": [...]}]}", "tabula apply --help");
+    if (!pages) throw new Refused("a plan is {\"pages\": [{\"id\", \"title\", \"variables\", \"stacks\", \"cards\": [...], \"arrows\": [...], \"groups\": [...], \"threads\": [...]}], \"folders\": [{\"id\", \"title\", \"pages\": [...]}]}", "canvae apply --help");
     const made: string[] = [];
     const changed: string[] = [];
     const removed: string[] = [];
@@ -1040,28 +1041,28 @@ export class BoardApp {
       for (const card of cards) {
         const wanted = this.blocked.get(`${pageId}/${card.id}`);
         if (wanted !== undefined && wanted > card.h)
-          problems.push({ kind: "cut-off", page: pageId, card: card.id, message: `${card.id} needs ${wanted} px for its content but has ${card.h}: the cells below it are taken`, fix: `make room: tabula space --at ${card.id} --down ${Math.ceil((wanted - card.h) / (grid ?? DEFAULT_GRID).row)} --page ${pageId}, and it grows into it` });
+          problems.push({ kind: "cut-off", page: pageId, card: card.id, message: `${card.id} needs ${wanted} px for its content but has ${card.h}: the cells below it are taken`, fix: `make room: canvae space --at ${card.id} --down ${Math.ceil((wanted - card.h) / (grid ?? DEFAULT_GRID).row)} --page ${pageId}, and it grows into it` });
         const content = this.overflow.get(`${pageId}/${card.id}`);
         if (content !== undefined && content > card.h + 2)
-          problems.push({ kind: "cut-off", page: pageId, card: card.id, message: `${card.id} shows ${card.h} px of ${content} px of content`, fix: card.fixed ? `tabula card set ${card.id} --no-fixed --page ${pageId}, or --h ${Math.ceil(content)}` : `tabula card set ${card.id} --h ${Math.ceil(content)} --page ${pageId}` });
+          problems.push({ kind: "cut-off", page: pageId, card: card.id, message: `${card.id} shows ${card.h} px of ${content} px of content`, fix: card.fixed ? `canvae card set ${card.id} --no-fixed --page ${pageId}, or --h ${Math.ceil(content)}` : `canvae card set ${card.id} --h ${Math.ceil(content)} --page ${pageId}` });
         if (card.link !== undefined) {
           const broken = this.linkProblem(card);
-          if (broken) problems.push({ kind: "broken-link", page: pageId, card: card.id, message: broken, fix: `tabula card set ${card.id} --link <${LINK_TARGETS}> --page ${pageId}` });
+          if (broken) problems.push({ kind: "broken-link", page: pageId, card: card.id, message: broken, fix: `canvae card set ${card.id} --link <${LINK_TARGETS}> --page ${pageId}` });
         }
         const state = runs(card) ? this.runner.state(card) : null;
-        if (state?.error) problems.push({ kind: "failed", page: pageId, card: card.id, message: state.error.split("\n")[0]!, fix: `fix ${join(this.store.cardDir(pageId, card.id), card.script)}, then tabula card run ${card.id} --page ${pageId}` });
+        if (state?.error) problems.push({ kind: "failed", page: pageId, card: card.id, message: state.error.split("\n")[0]!, fix: `fix ${join(this.store.cardDir(pageId, card.id), card.script)}, then canvae card run ${card.id} --page ${pageId}` });
         const texts = [card.text, card.title].filter((t): t is string => !!t);
         for (const words of texts)
           for (const name of fillValues(words, (ref) => { const [where, id] = ref.includes("/") ? ref.split("/") : [pageId, ref]; const other = this.store.cards.get(where!)?.get(id!); return other && runs(other) ? this.runner.state(other).values : undefined; }).missing)
             problems.push({ kind: "unresolved", page: pageId, card: card.id, message: `{{${name}}} names no value: card ${name.split(".")[0]} has not printed it`, fix: `print it from that card's script ("values": {"${name.split(".").slice(1).join(".")}": ...}), or fix the reference` });
         for (const input of state ? this.runner.changedInputs(card) : [])
-          problems.push({ kind: "stale", page: pageId, card: card.id, message: `${input} changed since the card ran`, fix: `tabula card run ${card.id} --page ${pageId}` });
+          problems.push({ kind: "stale", page: pageId, card: card.id, message: `${input} changed since the card ran`, fix: `canvae card run ${card.id} --page ${pageId}` });
         const cover = this.coverFile(card);
         const coverWidth = cover ? pngWidth(cover) : null;
         if (coverWidth !== null && coverWidth < COVER_DENSITY * card.w)
-          problems.push({ kind: "low-res-cover", page: pageId, card: card.id, message: `${cover} is ${coverWidth} px wide for a card ${card.w} px wide: it turns soft on a retina screen and when the board is zoomed in`, fix: `write it at least ${COVER_DENSITY * card.w} px wide (cavitas: size=(${card.w}, <height>) with scale=2, the default of save_frames, save_trace and trace_band, or scale=3 for a board read zoomed in), then tabula card run ${card.id} --page ${pageId}` });
+          problems.push({ kind: "low-res-cover", page: pageId, card: card.id, message: `${cover} is ${coverWidth} px wide for a card ${card.w} px wide: it turns soft on a retina screen and when the board is zoomed in`, fix: `write it at least ${COVER_DENSITY * card.w} px wide (cavitas: size=(${card.w}, <height>) with scale=2, the default of save_frames, save_trace and trace_band, or scale=3 for a board read zoomed in), then canvae card run ${card.id} --page ${pageId}` });
         const file = this.fileOf(card);
-        if (file && !existsSync(file)) problems.push({ kind: "missing-file", page: pageId, card: card.id, message: `${file} is missing`, fix: `restore the file, or tabula card rm ${card.id} --page ${pageId}` });
+        if (file && !existsSync(file)) problems.push({ kind: "missing-file", page: pageId, card: card.id, message: `${file} is missing`, fix: `restore the file, or canvae card rm ${card.id} --page ${pageId}` });
         const keys = this.citationKeys(card);
         if (keys.length && this.options.citations) {
           const resolved = await this.options.citations.resolve(keys, this.bibFiles());
@@ -1189,18 +1190,18 @@ export class BoardApp {
   private defineRoutes(): void {
     this.routes.on("GET", "/api/board", () => this.boardView());
     this.routes.on("GET", "/api/outline", () => ({ outline: this.outline() }));
-    this.routes.on("POST", "/api/search", (_p, body) => searchIn(this.searchEntries(), text(body.query, "query", 'tabula search "<words>"')));
+    this.routes.on("POST", "/api/search", (_p, body) => searchIn(this.searchEntries(), text(body.query, "query", 'canvae search "<words>"')));
     this.routes.on("GET", "/api/check", async () => this.check());
     this.routes.on("POST", "/api/apply", (_p, body) => this.apply(body));
     this.routes.on("POST", "/api/pages/([^/]+)/space", ([page], body) => this.space(page!, body));
     this.routes.on("POST", "/api/migrate-grid", () => this.migrateGrid());
     this.routes.on("POST", "/api/pages", (_p, body) => {
-      const page = this.store.addPage(text(body.id, "id", "tabula page add <id> --title <title>"), text(body.title, "title", "tabula page add <id> --title <title>"), typeof body.folder === "string" ? body.folder : null);
+      const page = this.store.addPage(text(body.id, "id", "canvae page add <id> --title <title>"), text(body.title, "title", "canvae page add <id> --title <title>"), typeof body.folder === "string" ? body.folder : null);
       this.emit({ type: "board" });
       return page;
     });
     this.routes.on("PATCH", "/api/pages/([^/]+)", ([page], body) => {
-      const updated = this.store.setPageTitle(page!, text(body.title, "title", `tabula page set ${page} --title <title>`));
+      const updated = this.store.setPageTitle(page!, text(body.title, "title", `canvae page set ${page} --title <title>`));
       this.emit({ type: "board" });
       return updated;
     });
@@ -1210,13 +1211,13 @@ export class BoardApp {
       return { pages: this.store.board.pages, ...this.store.tree() };
     });
     this.routes.on("POST", "/api/folders", (_p, body) => {
-      const id = text(body.id, "id", "tabula folder add <id> --title <title>");
-      this.store.addFolder(id, text(body.title, "title", `tabula folder add ${id} --title <title>`), typeof body.before === "string" ? body.before : null);
+      const id = text(body.id, "id", "canvae folder add <id> --title <title>");
+      this.store.addFolder(id, text(body.title, "title", `canvae folder add ${id} --title <title>`), typeof body.before === "string" ? body.before : null);
       this.emit({ type: "board" });
       return this.store.tree();
     });
     this.routes.on("PATCH", "/api/folders/([^/]+)", ([folder], body) => {
-      this.store.renameFolder(folder!, text(body.title, "title", `tabula folder set ${folder} --title <title>`));
+      this.store.renameFolder(folder!, text(body.title, "title", `canvae folder set ${folder} --title <title>`));
       this.emit({ type: "board" });
       return this.store.tree();
     });
@@ -1249,7 +1250,7 @@ export class BoardApp {
       return { removed: page, kept };
     });
     this.routes.on("POST", "/api/pages/([^/]+)/variables", ([page], body) => {
-      const name = text(body.name, "name", "tabula var add <name> ...");
+      const name = text(body.name, "name", "canvae var add <name> ...");
       const updated = this.store.addVariable(page!, name, body.variable);
       if (body.place !== false) {
         const box = (body.place && typeof body.place === "object" ? body.place : {}) as Record<string, number>;
@@ -1267,7 +1268,7 @@ export class BoardApp {
     });
     this.routes.on("PUT", "/api/pages/([^/]+)/variables/([^/]+)", ([page, name], body) => {
       const value = body.value;
-      if (typeof value !== "string" && typeof value !== "number") throw new Refused("value is missing", `tabula var set ${name} <value>`);
+      if (typeof value !== "string" && typeof value !== "number") throw new Refused("value is missing", `canvae var set ${name} <value>`);
       const variable = this.store.setVariable(page!, name!, value);
       this.emit({ type: "variable", page, name, variable, from: body.from ?? null });
       this.refreshDependents(page!, name!);
@@ -1350,7 +1351,7 @@ export class BoardApp {
     });
     this.routes.on("POST", "/api/pages/([^/]+)/groups/([^/]+)/move", ([page, name], body) => {
       if (typeof body.thread === "string") {
-        if (!this.store.page(page!).groups?.[name!]) throw new Refused(`page ${page} has no group ${name}`, "tabula outline  # lists the groups");
+        if (!this.store.page(page!).groups?.[name!]) throw new Refused(`page ${page} has no group ${name}`, "canvae outline  # lists the groups");
         this.store.placeItem(page!, name!, body.thread, typeof body.after === "string" ? body.after : undefined);
         this.layoutThreads(page!);
         this.emit({ type: "board" });
@@ -1358,14 +1359,14 @@ export class BoardApp {
       }
       const members = cardsIn(this.store.page(page!).groups ?? {}, name!);
       if (members.length && this.laidOut(this.store.card(page!, members[0]!)))
-        throw new Refused(`group ${name} is laid out by the threads of page ${page}, which own its place`, `tabula group move ${name} --thread <thread> [--after <group or card>] --page ${page}`);
-      if (typeof body.x !== "number" || typeof body.y !== "number") throw new Refused("a group move gives the top-left corner as x and y", `tabula group move ${name} --x X --y Y`);
+        throw new Refused(`group ${name} is laid out by the threads of page ${page}, which own its place`, `canvae group move ${name} --thread <thread> [--after <group or card>] --page ${page}`);
+      if (typeof body.x !== "number" || typeof body.y !== "number") throw new Refused("a group move gives the top-left corner as x and y", `canvae group move ${name} --x X --y Y`);
       const moved = this.moveGroup(page!, name!, body.x, body.y);
       this.emit({ type: "board" });
       return { group: name, moved: moved.map((c) => ({ id: c.id, x: c.x, y: c.y })) };
     });
     this.routes.on("POST", "/api/pages/([^/]+)/threads", ([page], body) => {
-      const id = text(body.id, "id", 'tabula thread add <id> --title "<title>"');
+      const id = text(body.id, "id", 'canvae thread add <id> --title "<title>"');
       this.store.addThread(page!, id, typeof body.title === "string" ? body.title : id, typeof body.after === "string" ? body.after : body.after === null ? null : undefined);
       this.layoutThreads(page!);
       this.emit({ type: "board" });
@@ -1379,7 +1380,7 @@ export class BoardApp {
       return { threads: this.store.page(page!).threads ?? [] };
     });
     this.routes.on("PATCH", "/api/pages/([^/]+)/threads/([^/]+)", ([page, id], body) => {
-      this.store.setThreadTitle(page!, id!, text(body.title, "title", `tabula thread set ${id} --title "<title>"`));
+      this.store.setThreadTitle(page!, id!, text(body.title, "title", `canvae thread set ${id} --title "<title>"`));
       this.emit({ type: "board" });
       return { thread: id, threads: this.store.page(page!).threads };
     });
@@ -1396,15 +1397,15 @@ export class BoardApp {
       return { thread: id, threads: this.store.page(page!).threads };
     });
     this.routes.on("POST", "/api/pages/([^/]+)/items/([^/]+)/move", ([page, item], body) => {
-      const thread = text(body.thread, "thread", `tabula card set ${item} --thread <thread>`);
+      const thread = text(body.thread, "thread", `canvae card set ${item} --thread <thread>`);
       this.store.placeItem(page!, item!, thread, typeof body.after === "string" ? body.after : body.after === null ? null : undefined, typeof body.index === "number" ? body.index : undefined);
       this.layoutThreads(page!);
       this.emit({ type: "board" });
       return { item, threads: this.store.page(page!).threads };
     });
     this.routes.on("POST", "/api/pages/([^/]+)/arrows", ([page], body) => {
-      const from = text(body.from, "from", "tabula arrow add <from card> <to card>");
-      const to = text(body.to, "to", "tabula arrow add <from card> <to card>");
+      const from = text(body.from, "from", "canvae arrow add <from card> <to card>");
+      const to = text(body.to, "to", "canvae arrow add <from card> <to card>");
       this.store.card(page!, from);
       this.store.card(page!, to);
       const id = typeof body.id === "string" ? body.id : `${from}-to-${to}`;
@@ -1415,7 +1416,7 @@ export class BoardApp {
     });
     this.routes.on("DELETE", "/api/pages/([^/]+)/arrows/([^/]+)", ([page, id]) => {
       const arrows = { ...(this.store.page(page!).arrows ?? {}) };
-      if (!arrows[id!]) throw new Refused(`page ${page} has no arrow ${id}`, "tabula outline  # lists the arrows");
+      if (!arrows[id!]) throw new Refused(`page ${page} has no arrow ${id}`, "canvae outline  # lists the arrows");
       delete arrows[id!];
       this.store.updatePage(page!, { arrows });
       this.emit({ type: "board" });
@@ -1462,7 +1463,7 @@ export class BoardApp {
     this.routes.on("GET", "/api/trash", () => this.store.trashed());
     this.routes.on("POST", "/api/trash/restore", (_p, body) => {
       const kept = typeof body.kept === "string" ? body.kept : this.store.trashed().find((t) => t.card === body.card && (!body.page || t.page === body.page))?.kept;
-      if (!kept) throw new Refused(`nothing in the trash for ${String(body.card)}`, "tabula trash  # lists what can be restored");
+      if (!kept) throw new Refused(`nothing in the trash for ${String(body.card)}`, "canvae trash  # lists what can be restored");
       const card = this.store.restoreCard(kept);
       this.runner.refresh(card);
       if (card.stack) this.layoutStack(card.page, card.stack);
@@ -1476,12 +1477,12 @@ export class BoardApp {
       return { queued: id };
     });
     this.routes.on("POST", "/api/citations", async (_p, body) => {
-      if (!this.options.citations) throw new Refused("this server resolves no citations", "tabula serve again");
+      if (!this.options.citations) throw new Refused("this server resolves no citations", "canvae serve again");
       const keys = Array.isArray(body.keys) ? body.keys.map(String).slice(0, 200) : [];
       return this.options.citations.resolve(keys, this.bibFiles());
     });
     this.routes.on("POST", "/api/refs", async (_p, body) => {
-      if (!this.options.citations) throw new Refused("this server resolves no citations", "tabula serve again");
+      if (!this.options.citations) throw new Refused("this server resolves no citations", "canvae serve again");
       const keys: string[] = [];
       for (const pageId of this.store.board.pages) for (const card of this.store.cardsOf(pageId)) for (const key of this.citationKeys(card)) if (!keys.includes(key)) keys.push(key);
       return { keys, text: await this.options.citations.export(keys, this.bibFiles(), body.format === "ris" ? "ris" : "bibtex") };
@@ -1518,7 +1519,7 @@ export class BoardApp {
         const card = this.store.card(page, body.card);
         region = [card.x - 16, card.y - 16, card.w + 32, footprint(card) + 32];
       }
-      const file = join(this.store.root, ".tabula", "shots", `${page}${typeof body.card === "string" ? `-${body.card}` : ""}.png`);
+      const file = join(stateDir(this.store.root), "shots", `${page}${typeof body.card === "string" ? `-${body.card}` : ""}.png`);
       mkdirSync(dirname(file), { recursive: true });
       const made = await this.comments.shot(page, region, file);
       if (!made) throw new Refused("no screenshot: Playwright's Chromium did not start", "bunx playwright install chromium");
@@ -1664,10 +1665,10 @@ export class BoardApp {
       if (!file) return (notFound(res, path, req.method), true);
       return (sendFile(res, dirname(file), basename(file)), true);
     }
-    const shared = join(this.store.root, ".tabula", "shared");
+    const shared = join(stateDir(this.store.root), "shared");
     const sharedFromFrame = `${"../".repeat(path.split("/").length - 2)}shared/`;
     if (path.startsWith("/shared/")) return (sendSharedFile(res, shared, path.slice("/shared/".length)), true);
-    if (path.startsWith("/cache/")) return (sendFrameFile(res, join(this.store.root, ".tabula", "cache"), path.slice("/cache/".length), IMMUTABLE, shared, sharedFromFrame), true);
+    if (path.startsWith("/cache/")) return (sendFrameFile(res, join(stateDir(this.store.root), "cache"), path.slice("/cache/".length), IMMUTABLE, shared, sharedFromFrame), true);
     if (path.startsWith("/comments/")) return (sendFile(res, this.comments.dir(), path.slice("/comments/".length)), true);
     const cover = /^\/cover\/([^/]+)\/([^/]+)$/.exec(path);
     if (cover) {

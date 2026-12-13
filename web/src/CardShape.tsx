@@ -1,12 +1,12 @@
 /**
- * The one shape on a tabula canvas, a card, in its kinds: a script's output (HTML, image, table, chart), a text block in
+ * The one shape on a canvae canvas, a card, in its kinds: a script's output (HTML, image, table, chart), a text block in
  * Markdown, a control, an embed (a file or a web address: HTML, PDF, image, video, YouTube, a link preview), a button,
  * a section, a paper. The title bar drags a card; the body belongs to its content.
  *
  * The wheel, the pinch and a right-button drag belong to the board: over any card they move and zoom the canvas, also
  * over an HTML frame, whose wheel events are passed up to the canvas and whose right-button drags pan it. A smart card
  * is the exception only where its page keeps a gesture: over a drawing surface in a frame (a canvas: a cavitas viewer,
- * a WebGL plot), inside an element marked data-tabula-gestures="wheel right", or wherever the frame's page prevents the
+ * a WebGL plot), inside an element marked data-canvae-gestures="wheel right", or wherever the frame's page prevents the
  * wheel itself, the wheel, the pinch and the right button belong to the card, so rotating, panning and zooming a
  * structure never moves the board. A wheel gesture that began on the board stays the board's while it lasts, even as a
  * smart card slides under the pointer. Clicking into a card hands it the scroll where its content can still scroll (a
@@ -16,7 +16,7 @@
  * until it is clicked.
  *
  * A card takes the height of its content: the browser measures it and the server stores it and moves the cards below.
- * A card with `fixed` keeps its height; one whose content is cut off says so to the server, for `tabula check`.
+ * A card with `fixed` keeps its height; one whose content is cut off says so to the server, for `canvae check`.
  */
 import { numberLabel } from "../../src/core/numbers";
 import { frameSpacing, sectionDepth, sectionOutsets, sectionParents } from "../../src/core/sections";
@@ -49,7 +49,7 @@ const SHOT = new URLSearchParams(location.search).has("shot");
 const SETTLE = new URLSearchParams(location.search).has("settle");
 const measuring = !READ_ONLY && (!SHOT || SETTLE);
 
-/** While the server measures every card headless (`tabula settle`), nothing is culled, so a card far off the screen is measured too. */
+/** While the server measures every card headless (`canvae settle`), nothing is culled, so a card far off the screen is measured too. */
 export const SETTLING = SETTLE;
 
 /** The grid a card on this page snaps to: the board's, unless the page is laid out by threads. */
@@ -89,13 +89,13 @@ const RIGHT_PAN_START = 4;
 const WHEEL_LATCH = 250;
 
 /**
- * Whether a frame's page keeps a gesture ("wheel" or "right") at a point: over a drawing surface (a canvas, also inside an open shadow root, where a cavitas viewer draws), or inside an element whose data-tabula-gestures names it (data-tabula-gestures="wheel right"), for a page that draws with SVG or HTML and turns or zooms it itself. Everywhere else a smart card's page leaves the gesture to the board.
+ * Whether a frame's page keeps a gesture ("wheel" or "right") at a point: over a drawing surface (a canvas, also inside an open shadow root, where a cavitas viewer draws), or inside an element whose data-canvae-gestures names it (data-canvae-gestures="wheel right"), for a page that draws with SVG or HTML and turns or zooms it itself. Everywhere else a smart card's page leaves the gesture to the board.
  */
 function pageKeeps(root: Document | ShadowRoot, x: number, y: number, gesture: "wheel" | "right", seen: Set<Document | ShadowRoot> = new Set()): boolean {
   seen.add(root);
   for (const element of root.elementsFromPoint(x, y)) {
     if (element.tagName === "CANVAS") return true;
-    const marked = element.closest("[data-tabula-gestures]")?.getAttribute("data-tabula-gestures") ?? "";
+    const marked = element.closest("[data-canvae-gestures]")?.getAttribute("data-canvae-gestures") ?? "";
     if (marked.split(/\s+/).includes(gesture)) return true;
     const shadow = element.shadowRoot;
     if (shadow && !seen.has(shadow) && pageKeeps(shadow, x, y, gesture, seen)) return true;
@@ -119,7 +119,7 @@ function scrollsAt(doc: Document, x: number, y: number, dx: number, dy: number, 
 /**
  * Every smart card (a same-site HTML frame) gets the board's gestures by default: its wheel and pinch move and zoom the
  * canvas, a right-button drag pans it, and the browser never zooms or shows its context menu. A gesture stays in the
- * card only where its page keeps it (pageKeeps: a canvas, an element marked data-tabula-gestures, or a wheel the page
+ * card only where its page keeps it (pageKeeps: a canvas, an element marked data-canvae-gestures, or a wheel the page
  * itself prevented); a card clicked into also keeps a plain scroll where its content can still scroll. A gesture the
  * page does not use is never swallowed, so a card whose content ignores the wheel still lets Ctrl + scroll zoom the board.
  */

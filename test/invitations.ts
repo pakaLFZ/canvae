@@ -1,6 +1,6 @@
 /**
- * The invitations check: a board in a temporary folder, invitations sent with `tabula invite`, answered in headless
- * Chromium. Run with `bun test/invitations.ts` (TABULA_SHOTS=<dir> keeps the screenshots); one line per check, exit 1 on
+ * The invitations check: a board in a temporary folder, invitations sent with `canvae invite`, answered in headless
+ * Chromium. Run with `bun test/invitations.ts` (CANVAE_SHOTS=<dir> keeps the screenshots); one line per check, exit 1 on
  * any failure.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -10,13 +10,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-const TABULA = fileURLToPath(new URL("../bin/tabula", import.meta.url));
-const dir = mkdtempSync(join(tmpdir(), "tabula-invite-"));
-const S = process.env.TABULA_SHOTS ?? dir;
+const CANVAE = fileURLToPath(new URL("../bin/canvae", import.meta.url));
+const dir = mkdtempSync(join(tmpdir(), "canvae-invite-"));
+const S = process.env.CANVAE_SHOTS ?? dir;
 mkdirSync(join(S, "shots"), { recursive: true });
 const BOARD = join(dir, "board");
-spawnSync(TABULA, ["new", BOARD, "--title", "Invitations"], { encoding: "utf8" });
-spawnSync(TABULA, ["serve", BOARD, "--port", "0"], { encoding: "utf8" });
+spawnSync(CANVAE, ["new", BOARD, "--title", "Invitations"], { encoding: "utf8" });
+spawnSync(CANVAE, ["serve", BOARD, "--port", "0"], { encoding: "utf8" });
 const plan = {
   pages: [
     { id: "intro", title: "Introduction", cards: [{ id: "hello", text: "## The question\nWhich cavity holds the CO2 longest?", x: 12, y: 0, w: 456, h: 120 }, { id: "other", text: "Another card on the first page.", x: 492, y: 0, w: 456, h: 120 }] },
@@ -24,15 +24,15 @@ const plan = {
   ],
 };
 writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
-spawnSync(TABULA, ["apply", join(dir, "plan.json"), "--board", BOARD], { encoding: "utf8" });
+spawnSync(CANVAE, ["apply", join(dir, "plan.json"), "--board", BOARD], { encoding: "utf8" });
 const token = JSON.parse(readFileSync(BOARD + "/board.json", "utf8")).token;
-const origin = `http://127.0.0.1:${JSON.parse(readFileSync(join(BOARD, ".tabula", "server.json"), "utf8")).port}`;
+const origin = `http://127.0.0.1:${JSON.parse(readFileSync(join(BOARD, ".canvae", "server.json"), "utf8")).port}`;
 let failures = 0;
 const check = (name: string, ok: boolean | null | undefined, detail = "") => { if (!ok) failures++; console.log((ok ? "pass" : "FAIL") + "  " + name + (detail ? "  (" + detail + ")" : "")); };
-const tab = (...a: string[]) => spawnSync(TABULA, [...a, "--board", BOARD], { encoding: "utf8" });
-const later = (...a: string[]) => { const p = spawn(TABULA, [...a, "--board", BOARD], { stdio: ["ignore", "pipe", "pipe"] }); let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c)); return { done: new Promise<{ code: number | null; out: string }>((r) => p.on("exit", (code) => r({ code, out }))), get out() { return out; } }; };
+const tab = (...a: string[]) => spawnSync(CANVAE, [...a, "--board", BOARD], { encoding: "utf8" });
+const later = (...a: string[]) => { const p = spawn(CANVAE, [...a, "--board", BOARD], { stdio: ["ignore", "pipe", "pipe"] }); let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c)); return { done: new Promise<{ code: number | null; out: string }>((r) => p.on("exit", (code) => r({ code, out }))), get out() { return out; } }; };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const watcher = (() => { const p = spawn(TABULA, ["watch", "--board", BOARD], { stdio: ["ignore", "pipe", "pipe"] }); const held = { out: "", kill: () => p.kill() }; p.stdout.on("data", (c) => (held.out += c)); return held; })();
+const watcher = (() => { const p = spawn(CANVAE, ["watch", "--board", BOARD], { stdio: ["ignore", "pipe", "pipe"] }); const held = { out: "", kill: () => p.kill() }; p.stdout.on("data", (c) => (held.out += c)); return held; })();
 await sleep(500);
 
 const browser = await chromium.launch();
@@ -41,7 +41,7 @@ const errors: string[] = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(origin + "/" + token + "/?page=intro");
 await page.locator("[data-shape-id='shape:intro__hello']").waitFor({ timeout: 20000 });
-const editorPage = () => page.evaluate(() => (window as any).__TABULA_EDITOR__.getCurrentPageId());
+const editorPage = () => page.evaluate(() => (window as any).__CANVAE_EDITOR__.getCurrentPageId());
 const dialog = page.locator(".invitation[role=alertdialog]");
 
 // 1. invite to a card on another page, Follow
@@ -117,7 +117,7 @@ check("no element has a title attribute", titled.length === 0, titled.join(" | "
 await page2.screenshot({ path: S + "/shots/5-on-load.png" });
 await dialog2.getByRole("button", { name: "Follow" }).click();
 await sleep(1000);
-check("Follow from a fresh load goes to the other page", (await page2.evaluate(() => (window as any).__TABULA_EDITOR__.getCurrentPageId())) === "page:intro");
+check("Follow from a fresh load goes to the other page", (await page2.evaluate(() => (window as any).__CANVAE_EDITOR__.getCurrentPageId())) === "page:intro");
 
 // 5. timeout
 const t0 = Date.now();
@@ -138,7 +138,7 @@ await sleep(500);
 await ro.screenshot({ path: S + "/shots/9-read-only.png" });
 await dialog3.getByRole("button", { name: "Follow" }).click();
 await sleep(1000);
-check("Follow on the read-only address moves the view", (await ro.evaluate(() => (window as any).__TABULA_EDITOR__.getCurrentPageId())) === "page:intro");
+check("Follow on the read-only address moves the view", (await ro.evaluate(() => (window as any).__CANVAE_EDITOR__.getCurrentPageId())) === "page:intro");
 const stillPending = JSON.parse(tab("invitations", "--pending").stdout) as { text: string }[];
 check("an answer on the read-only address changes nothing on the server", stillPending.some((i) => i.text === "Nobody answers this one."));
 await ro.reload();
@@ -168,25 +168,25 @@ await ipad.close();
 await sleep(300);
 const lines = watcher.out.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { invitation?: string; answer?: string });
 const answers = lines.filter((l) => l.invitation).map((l) => l.answer);
-check("tabula watch prints a line per answered invitation", answers.filter((a) => a === "followed").length >= 4 && answers.filter((a) => a === "declined").length >= 4, JSON.stringify(answers));
+check("canvae watch prints a line per answered invitation", answers.filter((a) => a === "followed").length >= 4 && answers.filter((a) => a === "declined").length >= 4, JSON.stringify(answers));
 tab("invite", "--page", "intro", "--text", "Left pending for the listing.");
 const all = JSON.parse(tab("invitations").stdout) as { status: string }[];
-check("tabula invitations lists pending and answered ones", all.some((i) => i.status === "pending") && all.some((i) => i.status === "followed") && all.some((i) => i.status === "declined"), all.map((i) => i.status).join(","));
+check("canvae invitations lists pending and answered ones", all.some((i) => i.status === "pending") && all.some((i) => i.status === "followed") && all.some((i) => i.status === "declined"), all.map((i) => i.status).join(","));
 const refusedBoth = tab("invite", "--page", "intro", "--card", "hello", "--region", "0,0,10,10", "--text", "x");
 check("a card and a region together are refused", refusedBoth.status === 2 && refusedBoth.stderr.includes("not both"), refusedBoth.stderr.trim());
 const refusedCard = tab("invite", "--page", "intro", "--card", "nope", "--text", "x");
 check("an unknown card is refused by name", refusedCard.status === 2 && refusedCard.stderr.includes("nope"), refusedCard.stderr.trim());
-const viaLink = spawnSync(TABULA, ["invite", "--to", token + "/results/energy", "--text", "By link."], { encoding: "utf8", cwd: BOARD });
+const viaLink = spawnSync(CANVAE, ["invite", "--to", token + "/results/energy", "--text", "By link."], { encoding: "utf8", cwd: BOARD });
 check("--to takes a link target with a board token", viaLink.status === 0 && (JSON.parse(viaLink.stdout || "{}") as { card?: string }).card === "energy", viaLink.stderr.trim());
-const viaToken = spawnSync(TABULA, ["invitations", "--pending", "--board", token], { encoding: "utf8", cwd: BOARD });
+const viaToken = spawnSync(CANVAE, ["invitations", "--pending", "--board", token], { encoding: "utf8", cwd: BOARD });
 check("--board takes a board token", viaToken.status === 0 && (JSON.parse(viaToken.stdout || "[]") as unknown[]).length >= 1, viaToken.stderr.trim());
 check("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 watcher.kill();
 const pendingBefore = tab("invitations", "--pending").stdout;
 tab("stop");
-spawnSync(TABULA, ["serve", BOARD, "--port", "0"], { encoding: "utf8" });
+spawnSync(CANVAE, ["serve", BOARD, "--port", "0"], { encoding: "utf8" });
 check("pending invitations survive a server restart", tab("invitations", "--pending").stdout === pendingBefore && JSON.parse(pendingBefore).length >= 1);
 const stopped = tab("stop");
-check("tabula stop stops the server", stopped.status === 0 && stopped.stdout.includes("stopped"), stopped.stdout.trim());
+check("canvae stop stops the server", stopped.status === 0 && stopped.stdout.includes("stopped"), stopped.stdout.trim());
 process.exit(failures ? 1 : 0);

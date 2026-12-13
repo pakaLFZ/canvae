@@ -1,11 +1,12 @@
 {
-  "name": "tabula",
+  "name": "canvae",
   "version": "0.1.0",
   "license": "Apache-2.0",
+  "repository": "github:pakaLFZ/canvae",
   "private": true,
   "type": "module",
   "bin": {
-    "tabula": "bin/tabula"
+    "canvae": "bin/canvae"
   },
   "scripts": {
     "build:web": "cd web && bunx vite build",

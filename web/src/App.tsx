@@ -80,9 +80,9 @@ export const boardPageOf = (editor: Editor) => editor.getCurrentPageId().slice("
 const query = new URLSearchParams(location.search);
 export const SHOT_PAGE = query.get("shot");
 const SHOT_REGION = query.get("region")?.split(",").map(Number) ?? null;
-const VIEW_KEY = `tabula.view.${TOKEN}`;
+const VIEW_KEY = `canvae.view.${TOKEN}`;
 
-(window as unknown as { __TABULA_EDITOR__: Editor }).__TABULA_EDITOR__ = editor;
+(window as unknown as { __CANVAE_EDITOR__: Editor }).__CANVAE_EDITOR__ = editor;
 if (SHOT_PAGE || SETTLING) document.documentElement.classList.add("no-cull");
 
 function cardShape(card: Card): CardShape {
@@ -162,7 +162,7 @@ function listen(): () => void {
   };
   events.onerror = () => {
     lost = true;
-    problem.set("lost the connection to the tabula server; it reconnects on its own when the server is back");
+    problem.set("lost the connection to the canvae server; it reconnects on its own when the server is back");
   };
   events.onopen = () => {
     problem.set(null);
@@ -362,7 +362,7 @@ async function shoot(): Promise<void> {
     await new Promise((r) => setTimeout(r, 200));
   }
   await new Promise((r) => setTimeout(r, 1500));
-  (window as unknown as { __TABULA_READY__: boolean }).__TABULA_READY__ = true;
+  (window as unknown as { __CANVAE_READY__: boolean }).__CANVAE_READY__ = true;
 }
 
 /** Tell the server how this page came to load (a first visit, a reload, Back/Forward, the browser restoring a discarded tab), so an unexpected reload can be traced. */

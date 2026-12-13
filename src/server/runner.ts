@@ -5,7 +5,7 @@
  * `{"table": {"columns", "rows"}}`. A finished output is cached under the hash of the script and the values it was
  * given, so moving a slider back to a value already seen shows the result at once. The output may also list
  * `"inputs": [paths]`, the files the script read; the runner keeps the sha256 of the script and of each input, so a
- * card can be traced to its bytes and `tabula check` can say when an input changed after the run.
+ * card can be traced to its bytes and `canvae check` can say when an input changed after the run.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,6 +14,7 @@ import { join, resolve, sep } from "node:path";
 import { cardOutput, chartVariables, COVER_FILE, dependedValues, runs, tableOutput, type Card, type CardOutput } from "../core/board.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
+import { stateDir } from "../core/names.js";
 
 export const RUNS_AT_ONCE = 4;
 const STDERR_KEPT = 4000;
@@ -59,7 +60,7 @@ export class Runner {
   ) {}
 
   cacheDir(key: string): string {
-    return join(this.store.root, ".tabula", "cache", key);
+    return join(stateDir(this.store.root), "cache", key);
   }
 
   keyOf(card: Card): string {

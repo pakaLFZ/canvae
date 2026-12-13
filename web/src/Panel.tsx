@@ -95,8 +95,8 @@ function Settings({ page }: { page: string }) {
   );
 }
 
-const OPEN_KEY = "tabula.panel";
-const WIDTH_KEY = "tabula.panel.width";
+const OPEN_KEY = "canvae.panel";
+const WIDTH_KEY = "canvae.panel.width";
 const MIN_W = 360;
 const MAX_W = 560;
 
@@ -255,7 +255,7 @@ function SortableTask({ comment, pageTitle, onOpen }: { comment: BoardComment; p
 /** A column, collapsed or expanded by its header (remembered per browser); a collapsed column still takes a dropped task. */
 function Column({ status, title, empty, cards, pageTitles, onOpen }: { status: CommentStatus; title: string; empty: string; cards: BoardComment[]; pageTitles: Record<string, string>; onOpen: (c: BoardComment) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: `column:${status}`, data: { status } });
-  const key = `tabula.column.${status}`;
+  const key = `canvae.column.${status}`;
   const [shut, setShut] = useState(() => stored(key) === "shut");
   const flip = () => {
     store(key, shut ? "open" : "shut");

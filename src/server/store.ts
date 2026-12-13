@@ -31,6 +31,7 @@ import { DEFAULT_GRID, type Grid } from "../core/grid.js";
 import { addFolder, folderOf, placeFolder, placePage, plant, removeFolder, renameFolder, reorder, takePage, treeOf, type Tree } from "../core/folders.js";
 import { reflowThreads, slotOf, withItemAt, withThreadAt } from "../core/layout.js";
 import { chainOf, dissolve, groupProblems, withGroup, withoutCards } from "../core/groups.js";
+import { stateDir } from "../core/names.js";
 
 export function writeAtomic(path: string, text: string | Uint8Array): void {
   const temporary = `${path}.${process.pid}.tmp`;
@@ -58,14 +59,14 @@ export class BoardStore {
 
   constructor(readonly root: string) {
     const boardPath = join(root, "board.json");
-    if (!existsSync(boardPath)) throw new Refused(`${root} has no board.json`, `tabula new ${root} --title "<title>"`);
+    if (!existsSync(boardPath)) throw new Refused(`${root} has no board.json`, `canvae new ${root} --title "<title>"`);
     this.board = parseRecord(boardFile, readJson(boardPath), boardPath, `fix ${boardPath}`);
     for (const pageId of this.board.pages) this.loadPage(pageId);
   }
 
   static create(root: string, title: string, python?: string, grid: Grid = DEFAULT_GRID): void {
-    if (existsSync(join(root, "board.json"))) throw new Refused(`${root} already holds a board`, `tabula serve ${root}`);
-    if (!title.trim()) throw new Refused("a board needs a title", 'tabula new <dir> --title "<title>"');
+    if (existsSync(join(root, "board.json"))) throw new Refused(`${root} already holds a board`, `canvae serve ${root}`);
+    if (!title.trim()) throw new Refused("a board needs a title", 'canvae new <dir> --title "<title>"');
     mkdirSync(join(root, "pages"), { recursive: true });
     const file: BoardFile = { title: title.trim(), pages: [], token: randomBytes(4).toString("hex"), ...(python ? { python } : {}), grid };
     writeAtomic(join(root, "board.json"), `${JSON.stringify(file, null, 2)}\n`);
@@ -87,7 +88,7 @@ export class BoardStore {
   }
 
   setTitle(title: string): void {
-    if (!title.trim()) throw new Refused("a board title cannot be empty", 'tabula board set --title "<title>"');
+    if (!title.trim()) throw new Refused("a board title cannot be empty", 'canvae board set --title "<title>"');
     this.board.title = title.trim();
     this.writeBoard();
   }
@@ -104,10 +105,10 @@ export class BoardStore {
     this.writeBoard();
   }
 
-  /** Take a page off the board. Its folder moves to `.tabula/trash/`, so nothing is lost; the path is returned. */
+  /** Take a page off the board. Its folder moves to `.canvae/trash/`, so nothing is lost; the path is returned. */
   removePage(pageId: string): string {
     this.page(pageId);
-    const trash = join(this.root, ".tabula", "trash");
+    const trash = join(stateDir(this.root), "trash");
     mkdirSync(trash, { recursive: true });
     const kept = join(trash, `${pageId}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
     renameSync(this.pageDir(pageId), kept);
@@ -142,7 +143,7 @@ export class BoardStore {
 
   addFolder(id: string, title: string, before: string | null): void {
     checkId("folder", id);
-    if (this.pages.has(id)) throw new Refused(`${id} is a page; a folder needs an id no page has`, `tabula folder add ${id}-folder --title "${title}"`);
+    if (this.pages.has(id)) throw new Refused(`${id} is a page; a folder needs an id no page has`, `canvae folder add ${id}-folder --title "${title}"`);
     this.growTree((tree) => addFolder(tree, id, title, before));
   }
 
@@ -192,7 +193,7 @@ export class BoardStore {
       if (!existsSync(cardPath)) continue;
       const card = parseRecord(cardFile, readJson(cardPath), cardPath, `fix ${cardPath}`);
       const missing = undeclared(card, page);
-      if (missing.length) throw new Refused(`${cardPath} uses ${missing.join(", ")}, which page ${pageId} does not declare`, `tabula var add ${missing[0]} --page ${pageId} ...`);
+      if (missing.length) throw new Refused(`${cardPath} uses ${missing.join(", ")}, which page ${pageId} does not declare`, `canvae var add ${missing[0]} --page ${pageId} ...`);
       cards.set(name, { id: name, page: pageId, ...card });
     }
     this.cards.set(pageId, cards);
@@ -200,13 +201,13 @@ export class BoardStore {
 
   page(pageId: string): Page {
     const page = this.pages.get(pageId);
-    if (!page) throw new Refused(`no page ${pageId}; pages are ${this.board.pages.join(", ") || "none yet"}`, `tabula page add ${pageId} --title "<title>"`);
+    if (!page) throw new Refused(`no page ${pageId}; pages are ${this.board.pages.join(", ") || "none yet"}`, `canvae page add ${pageId} --title "<title>"`);
     return page;
   }
 
   card(pageId: string, cardId: string): Card {
     const card = this.cards.get(this.page(pageId).id)?.get(cardId);
-    if (!card) throw new Refused(`page ${pageId} has no card ${cardId}`, `tabula card add ${cardId} --page ${pageId} --script <file.py> --x 0 --y 0 --w 400 --h 300`);
+    if (!card) throw new Refused(`page ${pageId} has no card ${cardId}`, `canvae card add ${cardId} --page ${pageId} --script <file.py> --x 0 --y 0 --w 400 --h 300`);
     return card;
   }
 
@@ -214,7 +215,7 @@ export class BoardStore {
   drawings(pageId: string): Stroke[] {
     const path = join(this.pageDir(this.page(pageId).id), "drawings.json");
     if (!existsSync(path)) return [];
-    return parseRecord(drawingsFile, readJson(path), path, `fix ${path}, or tabula drawing clear --page ${pageId}`).strokes;
+    return parseRecord(drawingsFile, readJson(path), path, `fix ${path}, or canvae drawing clear --page ${pageId}`).strokes;
   }
 
   /** Add strokes to a page's drawing (a stroke of the same id is replaced), kept in drawing order. */
@@ -260,9 +261,9 @@ export class BoardStore {
 
   addPage(pageId: string, title: string, folder: string | null = null): Page {
     checkId("page", pageId);
-    if (this.pages.has(pageId)) throw new Refused(`page ${pageId} exists`, `tabula page set ${pageId} --title "<title>"`);
-    if (this.board.folders?.[pageId]) throw new Refused(`${pageId} is a folder; a page needs an id no folder has`, `tabula page add ${pageId}-page --title "${title}"`);
-    if (folder !== null && !this.board.folders?.[folder]) throw new Refused(`no folder ${folder}; folders are ${Object.keys(this.board.folders ?? {}).join(", ") || "none yet"}`, `tabula folder add ${folder} --title "<title>"`);
+    if (this.pages.has(pageId)) throw new Refused(`page ${pageId} exists`, `canvae page set ${pageId} --title "<title>"`);
+    if (this.board.folders?.[pageId]) throw new Refused(`${pageId} is a folder; a page needs an id no folder has`, `canvae page add ${pageId}-page --title "${title}"`);
+    if (folder !== null && !this.board.folders?.[folder]) throw new Refused(`no folder ${folder}; folders are ${Object.keys(this.board.folders ?? {}).join(", ") || "none yet"}`, `canvae folder add ${folder} --title "<title>"`);
     const page: Page = { id: pageId, ...parseRecord(pageFile, { title, variables: {} }, `page ${pageId}`, "give the page a title") };
     mkdirSync(join(this.pageDir(pageId), "cards"), { recursive: true });
     this.writePage(page);
@@ -274,7 +275,7 @@ export class BoardStore {
 
   setPageTitle(pageId: string, title: string): Page {
     const page = this.page(pageId);
-    if (!title.trim()) throw new Refused("a page title cannot be empty", `tabula page set ${pageId} --title "<title>"`);
+    if (!title.trim()) throw new Refused("a page title cannot be empty", `canvae page set ${pageId} --title "<title>"`);
     page.title = title;
     this.writePage(page);
     return page;
@@ -283,8 +284,8 @@ export class BoardStore {
   addVariable(pageId: string, name: string, raw: unknown): Page {
     const page = this.page(pageId);
     checkId("variable", name);
-    if (name in page.variables) throw new Refused(`page ${pageId} already has variable ${name}`, `tabula var set ${name} <value> --page ${pageId}`);
-    page.variables[name] = parseRecord(variableSchema, raw, `variable ${name}`, "tabula var add --help");
+    if (name in page.variables) throw new Refused(`page ${pageId} already has variable ${name}`, `canvae var set ${name} <value> --page ${pageId}`);
+    page.variables[name] = parseRecord(variableSchema, raw, `variable ${name}`, "canvae var add --help");
     this.writePage(page);
     return page;
   }
@@ -292,7 +293,7 @@ export class BoardStore {
   setVariable(pageId: string, name: string, value: string | number): Variable {
     const page = this.page(pageId);
     const current = page.variables[name];
-    if (!current) throw new Refused(`page ${pageId} has no variable ${name}; it has ${Object.keys(page.variables).join(", ") || "none"}`, `tabula var add ${name} --page ${pageId} ...`);
+    if (!current) throw new Refused(`page ${pageId} has no variable ${name}; it has ${Object.keys(page.variables).join(", ") || "none"}`, `canvae var add ${name} --page ${pageId} ...`);
     page.variables[name] = withValue(current, value, name);
     this.writePage(page);
     return page.variables[name];
@@ -301,14 +302,14 @@ export class BoardStore {
   addCard(pageId: string, cardId: string, raw: unknown, script: string | null): Card {
     const page = this.page(pageId);
     checkId("card", cardId);
-    if (this.cards.get(pageId)!.has(cardId)) throw new Refused(`page ${pageId} already has card ${cardId}`, `tabula card set ${cardId} --page ${pageId} ...`);
-    const file = parseRecord(cardFile, raw, `card ${cardId}`, "tabula card add --help");
+    if (this.cards.get(pageId)!.has(cardId)) throw new Refused(`page ${pageId} already has card ${cardId}`, `canvae card set ${cardId} --page ${pageId} ...`);
+    const file = parseRecord(cardFile, raw, `card ${cardId}`, "canvae card add --help");
     this.checkNames(file, page, cardId);
     const card: Card = { id: cardId, page: pageId, ...file };
     if (runs(card) && script === null)
       throw new Refused(
         `card ${cardId} needs a script, text for a text block, a variable for a control, an address or file to embed, or a button label`,
-        `tabula card add ${cardId} --script <file.py> ..., tabula text add ${cardId} --text "<words>" ..., tabula control add ${cardId} --var <name> ..., tabula embed add ${cardId} --url <address> ..., or tabula button add ${cardId} --label <words> --link <target> ...`,
+        `canvae card add ${cardId} --script <file.py> ..., canvae text add ${cardId} --text "<words>" ..., canvae control add ${cardId} --var <name> ..., canvae embed add ${cardId} --url <address> ..., or canvae button add ${cardId} --label <words> --link <target> ...`,
       );
     mkdirSync(this.cardDir(pageId, cardId), { recursive: true });
     if (script !== null) writeAtomic(join(this.cardDir(pageId, cardId), card.script), script);
@@ -320,7 +321,7 @@ export class BoardStore {
   updateCard(pageId: string, cardId: string, patch: Partial<CardFile>, script?: string): Card {
     const current = this.card(pageId, cardId);
     const { id, page, ...file } = current;
-    const next = parseRecord(cardFile, { ...file, ...patch }, `card ${cardId}`, "tabula card set --help");
+    const next = parseRecord(cardFile, { ...file, ...patch }, `card ${cardId}`, "canvae card set --help");
     this.checkNames(next, this.page(pageId), cardId);
     const card: Card = { id, page, ...next };
     if (script !== undefined) writeAtomic(join(this.cardDir(pageId, cardId), card.script), script);
@@ -329,10 +330,10 @@ export class BoardStore {
     return card;
   }
 
-  /** Take a card off its page. Its folder moves to `.tabula/trash/cards/`, so `restoreCard` can bring it back; the name kept there is returned. */
+  /** Take a card off its page. Its folder moves to `.canvae/trash/cards/`, so `restoreCard` can bring it back; the name kept there is returned. */
   removeCard(pageId: string, cardId: string): string {
     this.card(pageId, cardId);
-    const trash = join(this.root, ".tabula", "trash", "cards");
+    const trash = join(stateDir(this.root), "trash", "cards");
     mkdirSync(trash, { recursive: true });
     const kept = `${pageId}__${cardId}__${new Date().toISOString().replace(/[:.]/g, "-")}`;
     renameSync(this.cardDir(pageId, cardId), join(trash, kept));
@@ -353,7 +354,7 @@ export class BoardStore {
 
   /** The cards in the trash, newest first: the name kept there, its page and its id. */
   trashed(): { kept: string; page: string; card: string }[] {
-    const trash = join(this.root, ".tabula", "trash", "cards");
+    const trash = join(stateDir(this.root), "trash", "cards");
     const found: { kept: string; page: string; card: string }[] = [];
     if (!existsSync(trash)) return found;
     for (const kept of readdirSync(trash).sort().reverse()) {
@@ -366,10 +367,10 @@ export class BoardStore {
   /** Put a trashed card back on its page, where it was. */
   restoreCard(kept: string): Card {
     const entry = this.trashed().find((t) => t.kept === kept);
-    if (!entry) throw new Refused(`nothing in the trash is called ${kept}`, "tabula trash  # lists what can be restored");
+    if (!entry) throw new Refused(`nothing in the trash is called ${kept}`, "canvae trash  # lists what can be restored");
     this.page(entry.page);
-    if (this.cards.get(entry.page)!.has(entry.card)) throw new Refused(`page ${entry.page} has a card ${entry.card} again`, `tabula card rm ${entry.card} --page ${entry.page}, then restore`);
-    renameSync(join(this.root, ".tabula", "trash", "cards", kept), this.cardDir(entry.page, entry.card));
+    if (this.cards.get(entry.page)!.has(entry.card)) throw new Refused(`page ${entry.page} has a card ${entry.card} again`, `canvae card rm ${entry.card} --page ${entry.page}, then restore`);
+    renameSync(join(stateDir(this.root), "trash", "cards", kept), this.cardDir(entry.page, entry.card));
     const path = join(this.cardDir(entry.page, entry.card), "card.json");
     const card: Card = { id: entry.card, page: entry.page, ...parseRecord(cardFile, readJson(path), path, `fix ${path}`) };
     this.cards.get(entry.page)!.set(entry.card, card);
@@ -384,17 +385,17 @@ export class BoardStore {
     const page = this.page(pageId);
     const existing = page.groups ?? {};
     const members = [...new Set(memberIds)];
-    const usage = `tabula group add ${name} <card or group,card or group,...> --page ${pageId}`;
+    const usage = `canvae group add ${name} <card or group,card or group,...> --page ${pageId}`;
     if (members.length < 2) throw new Refused(`a group holds at least two members (cards or groups); got ${members.length}`, usage);
     const cards: string[] = [];
     const inner: string[] = [];
     for (const id of members) {
       const isGroup = !!existing[id];
       const isCard = this.cards.get(pageId)!.has(id);
-      if (isGroup && isCard) throw new Refused(`${id} on page ${pageId} is both a card and a group`, `rename the group: tabula group rm ${id} --page ${pageId}, then group its members under another id`);
+      if (isGroup && isCard) throw new Refused(`${id} on page ${pageId} is both a card and a group`, `rename the group: canvae group rm ${id} --page ${pageId}, then group its members under another id`);
       if (id === name) throw new Refused(`group ${name} cannot hold itself`, usage);
       if (isGroup) {
-        if (chainOf(existing, name).includes(id)) throw new Refused(`group ${id} holds group ${name}, so ${name} cannot hold it`, `group members that are not around ${name}: tabula outline --page ${pageId}  # shows which groups hold which`);
+        if (chainOf(existing, name).includes(id)) throw new Refused(`group ${id} holds group ${name}, so ${name} cannot hold it`, `group members that are not around ${name}: canvae outline --page ${pageId}  # shows which groups hold which`);
         inner.push(id);
       } else {
         this.card(pageId, id);
@@ -407,7 +408,7 @@ export class BoardStore {
   /** Take a group apart, one level: its members (cards and groups) go to the group that held it, or stand alone; the cards stay. */
   removeGroup(pageId: string, name: string): Page {
     const groups = this.page(pageId).groups ?? {};
-    if (!groups[name]) throw new Refused(`page ${pageId} has no group ${name}`, "tabula outline  # lists the groups");
+    if (!groups[name]) throw new Refused(`page ${pageId} has no group ${name}`, "canvae outline  # lists the groups");
     return this.updatePage(pageId, { groups: dissolve(groups, name) });
   }
 
@@ -415,7 +416,7 @@ export class BoardStore {
   setGroups(pageId: string, groups: Record<string, Group>): Page {
     for (const name of Object.keys(groups)) checkId("group", name);
     const problems = groupProblems(groups, new Set(this.cards.get(pageId)!.keys()));
-    if (problems.length) throw new Refused(problems.join("; "), `tabula group add <id> <card or group,...> --page ${pageId}`);
+    if (problems.length) throw new Refused(problems.join("; "), `canvae group add <id> <card or group,...> --page ${pageId}`);
     return this.updatePage(pageId, { groups });
   }
 
@@ -424,7 +425,7 @@ export class BoardStore {
     checkId("thread", id);
     const page = this.page(pageId);
     const threads = [...(page.threads ?? [])];
-    if (threads.some((t) => t.id === id)) throw new Refused(`page ${pageId} has a thread ${id}`, `tabula thread set ${id} --title "<title>" --page ${pageId}`);
+    if (threads.some((t) => t.id === id)) throw new Refused(`page ${pageId} has a thread ${id}`, `canvae thread set ${id} --title "<title>" --page ${pageId}`);
     const at = after === undefined ? threads.length : after === null ? 0 : this.threadIndex(pageId, after) + 1;
     threads.splice(at, 0, { id, title, groups: [] });
     return this.updatePage(pageId, { threads });
@@ -432,7 +433,7 @@ export class BoardStore {
 
   private threadIndex(pageId: string, id: string): number {
     const found = (this.page(pageId).threads ?? []).findIndex((t) => t.id === id);
-    if (found < 0) throw new Refused(`page ${pageId} has no thread ${id}; threads are ${(this.page(pageId).threads ?? []).map((t) => t.id).join(", ") || "none yet"}`, `tabula thread add ${id} --title "<title>" --page ${pageId}`);
+    if (found < 0) throw new Refused(`page ${pageId} has no thread ${id}; threads are ${(this.page(pageId).threads ?? []).map((t) => t.id).join(", ") || "none yet"}`, `canvae thread add ${id} --title "<title>" --page ${pageId}`);
     return found;
   }
 
@@ -468,7 +469,7 @@ export class BoardStore {
     const page = this.page(pageId);
     if (!page.groups?.[item]) this.card(pageId, item);
     const holder = chainOf(page.groups ?? {}, item);
-    if (holder.length) throw new Refused(`${item} is inside group ${holder[holder.length - 1]}, which a thread holds as one item`, `move the outermost group: tabula group move ${holder[holder.length - 1]} --thread ${thread} --page ${pageId}`);
+    if (holder.length) throw new Refused(`${item} is inside group ${holder[holder.length - 1]}, which a thread holds as one item`, `move the outermost group: canvae group move ${holder[holder.length - 1]} --thread ${thread} --page ${pageId}`);
     const threads = page.threads ?? [];
     const threadAt = this.threadIndex(pageId, thread);
     if (index !== undefined) return this.updatePage(pageId, { threads: withItemAt(threads, item, threadAt, index) });
@@ -476,7 +477,7 @@ export class BoardStore {
     else if (after !== undefined) {
       const rest = withItemAt(threads, item, threadAt)[threadAt]!.groups;
       const found = rest.indexOf(after);
-      if (found < 0) throw new Refused(`thread ${thread} has no item ${after}`, "tabula outline  # lists each thread's groups and cards");
+      if (found < 0) throw new Refused(`thread ${thread} has no item ${after}`, "canvae outline  # lists each thread's groups and cards");
       index = found + 1;
     }
     return this.updatePage(pageId, { threads: withItemAt(threads, item, threadAt, index) });
@@ -522,6 +523,6 @@ export class BoardStore {
 
   private checkNames(card: CardFile, page: PageFile & { id?: string }, cardId: string): void {
     const missing = undeclared(card, page);
-    if (missing.length) throw new Refused(`card ${cardId} uses ${missing.join(", ")}, which the page does not declare`, `tabula var add ${missing[0]} ...`);
+    if (missing.length) throw new Refused(`card ${cardId} uses ${missing.join(", ")}, which the page does not declare`, `canvae var add ${missing[0]} ...`);
   }
 }

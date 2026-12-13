@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "tabula",
+      "name": "canvae",
       "dependencies": {
         "@citation-js/core": "^0.9.0",
         "@citation-js/plugin-bibtex": "^0.9.0",

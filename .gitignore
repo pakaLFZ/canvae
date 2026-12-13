@@ -1,6 +1,9 @@
 node_modules/
 web/node_modules/
 web/dist/
-.tabula/
+.canvae/
 node_modules
 web/node_modules
+dist-pypi/
+.build-pypi/
+__pycache__/

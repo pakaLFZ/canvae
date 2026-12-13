@@ -2,7 +2,7 @@
  * The page grid: 12 columns of 96 with 24 gutters and 12 margins tile the 1440-unit page, and every y and every height
  * is a multiple of the 8-unit row. Columns repeat past the first screen at the same pitch (120), so column 12 starts
  * the next screen's first column. A card's width is a span of whole columns; the standard spans are 3, 4, 6, 8 and 12.
- * The rules here take boxes and return boxes: snapping, spans, the nearest free cell, the band `tabula space` moves,
+ * The rules here take boxes and return boxes: snapping, spans, the nearest free cell, the band `canvae space` moves,
  * and a board's migration onto the grid.
  *
  * After Material Design's 12-column desktop grid and 8 dp baseline (https://m2.material.io/design/layout/responsive-layout-grid.html),
@@ -111,7 +111,7 @@ export function freeCell(grid: Grid, box: Box, taken: Box[]): Box {
 export type SpaceAt = { box: Box; id: string } | { column: number } | { row: number };
 
 /**
- * What `tabula space` moves, by id, and how far. Right of a card: every item whose left edge is at or right of the card's
+ * What `canvae space` moves, by id, and how far. Right of a card: every item whose left edge is at or right of the card's
  * right edge and whose rows meet the card's rows, by N columns. Below a card: every item whose top is at or below the
  * card's bottom and whose columns meet the card's columns, by N rows. A column line (1 is the first column's left
  * edge) moves every item whose left edge is at or right of it; a row line (row r is y = r × row) every item whose top

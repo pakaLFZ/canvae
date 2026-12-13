@@ -1,5 +1,5 @@
 /**
- * The `tabula` command. Every verb that changes a board goes through the board's running server, so the browser
+ * The `canvae` command. Every verb that changes a board goes through the board's running server, so the browser
  * sees the change at once and two writers never race on the files.
  */
 import { spawn } from "node:child_process";
@@ -13,49 +13,50 @@ import { initWorkspace, workspaceOf, WorkspaceServer } from "../server/workspace
 import { BoardStore, writeAtomic } from "../server/store.js";
 import { openOnDevice } from "./vscode.js";
 import { homedir, hostname } from "node:os";
+import { COMPILED, setting, shipped, stateDir, workspaceFile } from "../core/names.js";
 
-const MANUAL = fileURLToPath(new URL("../../skill/SKILL.md", import.meta.url));
+const MANUAL = shipped("skill", "SKILL.md");
 
-const HELP = `tabula: a canvas of live cards driven by page variables
+const HELP = `canvae: a canvas of live cards driven by page variables
 
-  tabula                                       the same as tabula home; tabula --help prints this
-  tabula home [dir]                            serve the default workspace (\$TABULA_HOME, else ~/tabula-boards) and open its home page
-  tabula init [dir] [--title NAME]             make a workspace: a folder of boards, sorted into projects
-  tabula new --title <title> [--into PROJECT]  a new board in the workspace (its server running), on the page grid
-  tabula new <dir> --title <title>             a new board in a folder of your choosing
-  tabula serve [dir] [--port N] [--open]       start the server (port 4321 when free) of the workspace (or the lone board) holding dir
-  tabula open [dir] [--read-only]              open a board, or the workspace's home page, on your device through VS Code or your ssh session;
+  canvae                                       the same as canvae home; canvae --help prints this
+  canvae home [dir]                            serve the default workspace (\$CANVAE_HOME, else ~/canvae-boards) and open its home page
+  canvae init [dir] [--title NAME]             make a workspace: a folder of boards, sorted into projects
+  canvae new --title <title> [--into PROJECT]  a new board in the workspace (its server running), on the page grid
+  canvae new <dir> --title <title>             a new board in a folder of your choosing
+  canvae serve [dir] [--port N] [--open]       start the server (port 4321 when free) of the workspace (or the lone board) holding dir
+  canvae open [dir] [--read-only]              open a board, or the workspace's home page, on your device through VS Code or your ssh session;
                                                --read-only opens the board's read-only address instead
-  tabula link [dir]                            the board's read-only address: it shows the board and changes nothing,
+  canvae link [dir]                            the board's read-only address: it shows the board and changes nothing,
                                                served on the address your ssh came in on; it lasts until the server stops
-  tabula stop [dir]                            stop that server
-  tabula boards                                every board of the workspace: token, title, project, archived
-  tabula project create <name> | list          projects: folders that hold boards
-  tabula board move --into <project> | --out   move this board into a project or out of every project
-  tabula board archive | unarchive             hide the board from the home page, or show it again
-  tabula board set --title <title>
-  tabula board set --look paper|cards          paper: no card border, background or title bar, a white page, titles as captions
-  tabula board set --figure-numbers | --no-figure-numbers   captions of figure cards read "Fig. 1. <title>", in page order
-  tabula show                                  the board as JSON: pages, variables, cards and their state
+  canvae stop [dir]                            stop that server
+  canvae boards                                every board of the workspace: token, title, project, archived
+  canvae project create <name> | list          projects: folders that hold boards
+  canvae board move --into <project> | --out   move this board into a project or out of every project
+  canvae board archive | unarchive             hide the board from the home page, or show it again
+  canvae board set --title <title>
+  canvae board set --look paper|cards          paper: no card border, background or title bar, a white page, titles as captions
+  canvae board set --figure-numbers | --no-figure-numbers   captions of figure cards read "Fig. 1. <title>", in page order
+  canvae show                                  the board as JSON: pages, variables, cards and their state
 
-  tabula page add <id> --title <title> [--into <folder>]
-  tabula page set <id> --title <title>
-  tabula page rm <id>                          take the page off the board (its folder goes to .tabula/trash/)
-  tabula page move <id> --before <id> | --last put a page before another page or a folder, or last (a plan's page order also sets it);
+  canvae page add <id> --title <title> [--into <folder>]
+  canvae page set <id> --title <title>
+  canvae page rm <id>                          take the page off the board (its folder goes to .canvae/trash/)
+  canvae page move <id> --before <id> | --last put a page before another page or a folder, or last (a plan's page order also sets it);
                                                before a page in a folder puts it in that folder
-  tabula page move <id> --into <folder> [--before <page>]   into a folder of the rail, before one of its pages or last
-  tabula page move <id> --out [--before <id>]  out of its folder, onto the rail's top level, before a page or folder or last
-  tabula folder add <id> --title <title> [--before <page or folder>]   a folder of pages in the rail (one level: no folder in a folder)
-  tabula folder set <id> --title <title>
-  tabula folder move <id> --before <page or folder> | --last
-  tabula folder rm <id>                        take the folder off the rail; its pages stay where it stood
-  tabula var add <name> --number MIN,MAX[,STEP] --value V [--page P] [--x X --y Y --w W --h H | --no-control]
-  tabula var add <name> --choice A,B,C --value V [--page P] [...]
+  canvae page move <id> --into <folder> [--before <page>]   into a folder of the rail, before one of its pages or last
+  canvae page move <id> --out [--before <id>]  out of its folder, onto the rail's top level, before a page or folder or last
+  canvae folder add <id> --title <title> [--before <page or folder>]   a folder of pages in the rail (one level: no folder in a folder)
+  canvae folder set <id> --title <title>
+  canvae folder move <id> --before <page or folder> | --last
+  canvae folder rm <id>                        take the folder off the rail; its pages stay where it stood
+  canvae var add <name> --number MIN,MAX[,STEP] --value V [--page P] [--x X --y Y --w W --h H | --no-control]
+  canvae var add <name> --choice A,B,C --value V [--page P] [...]
                                                a variable and its control (slider or select) as a card on the canvas;
                                                without --x/--y the control goes below the page's cards
-  tabula control add <id> --var <name> --x X --y Y --w W --h H [--page P]   another control for a variable
-  tabula var set <name> <value> [--page P]
-  tabula card add <id> --script <file.py> | --html <file.html> [placing] [--w W] [--h H] [--title T] [--depends a,b] [--bind c] [--timeout S]
+  canvae control add <id> --var <name> --x X --y Y --w W --h H [--page P]   another control for a variable
+  canvae var set <name> <value> [--page P]
+  canvae card add <id> --script <file.py> | --html <file.html> [placing] [--w W] [--h H] [--title T] [--depends a,b] [--bind c] [--timeout S]
                  [--collapsed] [--fixed] [--trigger] [--cover IMAGE] [--clear] [--link TARGET] [--page P]
                                                a card takes the height of its output (HTML, table, image) and the cards
                                                below it move to keep their gaps; --fixed keeps --h; --collapsed shows the
@@ -66,37 +67,37 @@ const HELP = `tabula: a canvas of live cards driven by page variables
                                                close button brings the cover back); --clear gives an HTML card no fill, so
                                                what is behind it shows where its page, cover and poster are transparent
                                                (the default in the paper look; --no-clear keeps the paper fill there)
-  tabula card set <id> [any card add option, --no-collapsed, --no-fixed, --no-trigger, --no-clear, --cover none] [--page P]
+  canvae card set <id> [any card add option, --no-collapsed, --no-fixed, --no-trigger, --no-clear, --cover none] [--page P]
                  [--table-style JSON | --no-table-style] [--column-widths 120,auto,80 | --no-column-widths]
                                                a table's style laid over its script's: border rows|grid|outer|header|none,
                                                stripes, density compact|normal|roomy, align [left|right|center per column],
                                                font mono|sans, header muted|bold|hidden; '{}' clears it. Column widths
                                                in px (auto: automatic) win over the script's and the user's drags set them
-  tabula text add <id> --text <markdown> | --file notes.md [placing] [--w W] [--link TARGET] [--page P]
+  canvae text add <id> --text <markdown> | --file notes.md [placing] [--w W] [--link TARGET] [--page P]
                                                a text block in Markdown: lists, headings, tables, code, $math$,
                                                citations in any form ([@doi:..], bare DOIs, arXiv:, pmid:, [@pb:..])
-  tabula text set <id> --text <markdown> [--page P]
-  tabula code add <id> --file <path> | --text <code> [--lang L] [placing] [--w W] [--title T] [--page P]
+  canvae text set <id> --text <markdown> [--page P]
+  canvae code add <id> --file <path> | --text <code> [--lang L] [placing] [--w W] [--title T] [--page P]
                                                a code block: the file (followed: it changes when the file does) or the
                                                text, highlighted; the language comes from the file's extension or --lang
-  tabula code set <id> [any code add option] [--page P]
-  tabula embed add <id> --url <address> | --file <path> [placing] [--w W] [--h H] [--title T] [--page P]
+  canvae code set <id> [any code add option] [--page P]
+  canvae embed add <id> --url <address> | --file <path> [placing] [--w W] [--h H] [--title T] [--page P]
                                                a PDF, a YouTube video or any page in a frame, with no script
-  tabula embed set <id> [any embed add option] [--page P]
-  tabula button add <id> --label <words> --link TARGET [placing] [--w W --h H] [--page P]
+  canvae embed set <id> [any embed add option] [--page P]
+  canvae button add <id> --label <words> --link TARGET [placing] [--w W --h H] [--page P]
                                                a button that goes to its link in one click
-  tabula button set <id> [any button add option] [--page P]
-  tabula paper add <id> --cite <DOI | arXiv:.. | pmid:.. | isbn:.. | pb:<paperbank id> | BibTeX key> [--collapsed]
-  tabula section add <id> --title T --x X --y Y --w W --h H   a titled region behind cards; moving it moves them
+  canvae button set <id> [any button add option] [--page P]
+  canvae paper add <id> --cite <DOI | arXiv:.. | pmid:.. | isbn:.. | pb:<paperbank id> | BibTeX key> [--collapsed]
+  canvae section add <id> --title T --x X --y Y --w W --h H   a titled region behind cards; moving it moves them
                                                its group number stands in front of its title (page order, then top to bottom, left to right)
-  tabula section add <id> --title T --in <section> [--x X --y Y --w W --h H]   a section nested in another: it must lie wholly
+  canvae section add <id> --title T --in <section> [--x X --y Y --w W --h H]   a section nested in another: it must lie wholly
                                                inside it; without a box it takes the outer's width, below the outer's cards
                                                (a section whose box lies wholly inside another's is nested, however it was made);
                                                nested sections number within their parent (2.1, 2.2), move with it, and a card
                                                that grows pushes only the cards of its innermost section, which grows its parent
-  tabula section set <id> [--x --y --w --h | --span N]   a section's width is any whole number of columns (--span 22 is 2616
+  canvae section set <id> [--x --y --w --h | --span N]   a section's width is any whole number of columns (--span 22 is 2616
                                                wide), not only the standard spans
-  tabula section add|set <id> [--fill none|tint|COLOUR] [--border none|line|COLOUR] [--border-width N]
+  canvae section add|set <id> [--fill none|tint|COLOUR] [--border none|line|COLOUR] [--border-width N]
                                                a section's look over its level's: a top-level section is a
                                                faint ground with no line, one inside it a frame with no fill
                                                and an ink line, one deeper a grey frame; --fill none shows what
@@ -107,73 +108,73 @@ const HELP = `tabula: a canvas of live cards driven by page variables
                                                the box (8 more per level of sections it holds): place cards at
                                                the box's edges; a frame keeps 8 from other frames and cards
                                                outside it (refused, and check's section-margin, with the
-                                               tabula space command that makes room)
-  tabula card rm <id> [--page P]               any card; it goes to the trash
-  tabula card restore <id> [--page P]          bring the last trashed card of that id back
-  tabula trash | trash restore <name>          what is in the trash, and bring one back
-  tabula card run <id> [--page P]              run again, ignoring the cache
+                                               canvae space command that makes room)
+  canvae card rm <id> [--page P]               any card; it goes to the trash
+  canvae card restore <id> [--page P]          bring the last trashed card of that id back
+  canvae trash | trash restore <name>          what is in the trash, and bring one back
+  canvae card run <id> [--page P]              run again, ignoring the cache
   Placing: --below <card> | --right-of <card> | --stack <name> [--gap G] | --x X --y Y; without any, below every card.
   --step N gives a reading order (the arrow keys walk it); --html <file.html> makes a static card that follows its file.
 
-  tabula apply plan.json [--prune]             make or change pages, variables, stacks, cards and arrows in one call
-  tabula outline                               one line per card: id, kind, box, stack, step, link, state
-  tabula trace [--json]                        each script card's script and inputs with their sha256, and the inputs
+  canvae apply plan.json [--prune]             make or change pages, variables, stacks, cards and arrows in one call
+  canvae outline                               one line per card: id, kind, box, stack, step, link, state
+  canvae trace [--json]                        each script card's script and inputs with their sha256, and the inputs
                                                changed since it ran (a script lists its inputs as "inputs": [paths])
-  tabula space --at <card> --right N | --down N   make room: move every card and section right of the card whose rows meet
+  canvae space --at <card> --right N | --down N   make room: move every card and section right of the card whose rows meet
                                                its rows N columns right, or below it whose columns meet its columns N rows
                                                down; --at col:N (a column line) or row:N (a row line) moves everything past
                                                the line; a moved section takes its cards; nothing else moves
-  tabula migrate-grid                          put the board on the grid: every card snapped, a card that would land on
+  canvae migrate-grid                          put the board on the grid: every card snapped, a card that would land on
                                                another left where it is and reported; nothing else changes
-  tabula check [--json]                        overlaps, cut-off content, pages past the screen, broken links, failed or stale cards, missing files,
+  canvae check [--json]                        overlaps, cut-off content, pages past the screen, broken links, failed or stale cards, missing files,
                                                unresolved citations and covers under twice the card's width, each with its fix; exit 1 if any
-  tabula shot [--page P] [--card C]            a PNG of the page or one card, as the browser shows it
-  tabula settle [--page P]                     load each page (or one) headless so every card takes the height of its
+  canvae shot [--page P] [--card C]            a PNG of the page or one card, as the browser shows it
+  canvae settle [--page P]                     load each page (or one) headless so every card takes the height of its
                                                content; run it after building a board without a browser open, then check
-  tabula stack set <name> <a,b,c> [--gap G] | stack rm <name>   a column of cards, kept in line as they grow
-  tabula arrange <a,b,c> [--columns N]         deal cards into N columns, each card into the shortest
-  tabula arrow add <from> <to> [--title label] | arrow rm <id>
-  tabula group add <id> <a,b,c> [--title T]    cards (and groups) that select and move together, as grouped objects in a slide
+  canvae stack set <name> <a,b,c> [--gap G] | stack rm <name>   a column of cards, kept in line as they grow
+  canvae arrange <a,b,c> [--columns N]         deal cards into N columns, each card into the shortest
+  canvae arrow add <from> <to> [--title label] | arrow rm <id>
+  canvae group add <id> <a,b,c> [--title T]    cards (and groups) that select and move together, as grouped objects in a slide
                                                editor; a member that names a group nests it: group add outer inner,c
-  tabula group rm <id>                         ungroup one level: the group goes, its cards and inner groups go to the group
+  canvae group rm <id>                         ungroup one level: the group goes, its cards and inner groups go to the group
                                                that held it (or stand alone)
-  tabula group move <id> --x X --y Y           every member moves by the same offset, the group's top-left corner landing on X, Y
-  tabula group add <id> <a,b,c> --thread T [--after ITEM]   put the new group in thread T, after that group or card (else last)
-  tabula group move <id> --thread T [--after ITEM]          move a group to another thread, or within its thread
-  tabula card set <id> --thread T [--after ITEM]            put a card in no group into thread T (a group of one)
-  tabula thread add <id> --title T [--after THREAD | --first]   a thread: a column (a topic or subtopic) of groups, laid out top to bottom
-  tabula thread set <id> --title T | thread rm <id> | thread move <id> --after THREAD | --first
-  tabula drawing [--page P]                    the strokes the user drew on the page in the browser's drawing mode (pen, highlighter,
+  canvae group move <id> --x X --y Y           every member moves by the same offset, the group's top-left corner landing on X, Y
+  canvae group add <id> <a,b,c> --thread T [--after ITEM]   put the new group in thread T, after that group or card (else last)
+  canvae group move <id> --thread T [--after ITEM]          move a group to another thread, or within its thread
+  canvae card set <id> --thread T [--after ITEM]            put a card in no group into thread T (a group of one)
+  canvae thread add <id> --title T [--after THREAD | --first]   a thread: a column (a topic or subtopic) of groups, laid out top to bottom
+  canvae thread set <id> --title T | thread rm <id> | thread move <id> --after THREAD | --first
+  canvae drawing [--page P]                    the strokes the user drew on the page in the browser's drawing mode (pen, highlighter,
                                                line, arrow, rect, ellipse; page coordinates), kept in the page's drawings.json
-  tabula drawing clear [--page P]              take every stroke off the page
-  tabula search "<words>"                      cards of every board of the workspace by their words
-  tabula refs [--format bibtex|ris]            every citation on the board, as BibTeX or RIS
+  canvae drawing clear [--page P]              take every stroke off the page
+  canvae search "<words>"                      cards of every board of the workspace by their words
+  canvae refs [--format bibtex|ris]            every citation on the board, as BibTeX or RIS
 
   Grid: every board has "grid" in board.json (migrate-grid puts an older one on it): 12 columns of 96, gutters 24, margins 12 (1440 wide) and an 8-unit row.
   An agent's box (card add/set, apply) snaps to it, its width to a standard span (3, 4, 6, 8 or 12 columns: 336, 456,
   696, 936, 1416), and is refused if it would overlap a card; the refusal names the nearest free cell and the
-  tabula space command that makes room. The user's drags snap and may overlap; such cards are marked user-placed and
+  canvae space command that makes room. The user's drags snap and may overlap; such cards are marked user-placed and
   check lists their overlaps without counting them. A card that grows pushes only the cards of its own section or
   stack; with no room below, it stays and check reports it cut off with the space command that frees it.
 
   A link (--link, on any card) is https://..., <page>, <page>/<card>, <board token>, <board token>/<page> or
   <board token>/<page>/<card>; the card shows a link icon beside its title that goes there.
 
-  tabula comments [--open]                     every comment, or with --open the Queue: those waiting for an agent, top first
-  tabula comment add [--region X,Y,W,H] --text <message> [--page P] [--as NAME]   no region: on the whole page
-  tabula comment reply <id> --text <message> [--as NAME]
-  tabula watch [--once]                        one JSON line per comment or reply the user writes, and per invitation the user answers
-  tabula invite --text <message> [--page P] [--card C | --region X,Y,W,H] [--from NAME] [--wait [--timeout S]]
+  canvae comments [--open]                     every comment, or with --open the Queue: those waiting for an agent, top first
+  canvae comment add [--region X,Y,W,H] --text <message> [--page P] [--as NAME]   no region: on the whole page
+  canvae comment reply <id> --text <message> [--as NAME]
+  canvae watch [--once]                        one JSON line per comment or reply the user writes, and per invitation the user answers
+  canvae invite --text <message> [--page P] [--card C | --region X,Y,W,H] [--from NAME] [--wait [--timeout S]]
                                                invite the user to look: every open view of the board shows the message and offers
                                                Follow (the view goes to the page, card or region) or Not now; with --wait, block and
                                                print {"answer": "followed" | "declined" | "timeout"}
-  tabula invite --to <token>/<page>[/<card>] --text <message>   the same, the target written as a link (another board by its token)
-  tabula invitations [--pending]               every invitation with its answer, or only those waiting for the user
+  canvae invite --to <token>/<page>[/<card>] --text <message>   the same, the target written as a link (another board by its token)
+  canvae invitations [--pending]               every invitation with its answer, or only those waiting for the user
 
-  tabula manual                                the agent manual (the skill), printed
-  tabula skill install [--claude|--agents|--dir DIR]   the manual as the skill \`tabula\` (default ~/.claude/skills/tabula)
+  canvae manual                                the agent manual (the skill), printed
+  canvae skill install [--claude|--agents|--dir DIR]   the manual as the skill \`canvae\` (default ~/.claude/skills/canvae)
 
-The board is --board <dir>, else $TABULA_BOARD, else the nearest folder above the working directory holding board.json.
+The board is --board <dir>, else $CANVAE_BOARD, else the nearest folder above the working directory holding board.json.
 A card script reads {"variables", "page", "card", "out_dir", "board_dir"} on stdin, writes files into out_dir and prints
 one last stdout line: {"image": "<file>"}, {"html": "<file>"} or {"table": {"columns": [...], "rows": [[...]]}}.
 `;
@@ -294,29 +295,30 @@ async function boardOfToken(token: string, places: string[]): Promise<string> {
     const near = workspaceOf(place) ?? boardAbove(place);
     if (near && !roots.includes(near)) roots.push(near);
   }
-  const home = process.env.TABULA_HOME ? resolve(process.env.TABULA_HOME) : join(homedir(), "tabula-boards");
-  if (existsSync(join(home, "tabula.json")) && !roots.includes(home)) roots.push(home);
+  const home = resolve(setting("HOME") ?? join(homedir(), "canvae-boards"));
+  if (existsSync(workspaceFile(home)) && !roots.includes(home)) roots.push(home);
   for (const root of roots) {
     if (!(await runningBase(root))) continue;
     const rows = (await workspaceCall(root, "GET", "/api/boards")) as { token: string; dir: string }[];
     const found = rows.find((row) => row.token === token);
     if (found) return found.dir;
   }
-  throw new Refused(`no running workspace server holds a board with the token ${token}`, "tabula boards  # in the workspace, lists every board's token; or pass --board <dir>");
+  throw new Refused(`no running workspace server holds a board with the token ${token}`, "canvae boards  # in the workspace, lists every board's token; or pass --board <dir>");
 }
 
-/** Where to look for the server that knows a board token: the working folder, a --board folder, $TABULA_BOARD. */
+/** Where to look for the server that knows a board token: the working folder, a --board folder, $CANVAE_BOARD. */
 function tokenPlaces(values: Values): string[] {
   const places = [process.cwd()];
   if (values.board && existsSync(resolve(values.board))) places.push(resolve(values.board));
-  if (process.env.TABULA_BOARD) places.push(resolve(process.env.TABULA_BOARD));
+  const boardSetting = setting("BOARD");
+  if (boardSetting) places.push(resolve(boardSetting));
   return places;
 }
 
 function findBoard(values: Values, given?: string): string {
-  const from = given ? resolve(given) : values.board ? resolve(values.board) : process.env.TABULA_BOARD ? resolve(process.env.TABULA_BOARD) : process.cwd();
+  const from = given ? resolve(given) : values.board ? resolve(values.board) : resolve(setting("BOARD") ?? process.cwd());
   const board = boardAbove(from);
-  if (!board) throw new Refused(`no board at ${from}: no board.json there or above it`, "tabula new <dir> --title <title>, or pass --board <dir>");
+  if (!board) throw new Refused(`no board at ${from}: no board.json there or above it`, "canvae new <dir> --title <title>, or pass --board <dir>");
   return board;
 }
 
@@ -325,26 +327,26 @@ function servedRoot(from: string): string {
   const workspace = workspaceOf(from);
   if (workspace) return workspace;
   const board = boardAbove(from);
-  if (!board) throw new Refused(`${from} is in no workspace and no board`, `tabula init ${from}  # a workspace, or tabula new ${from} --title "<title>"`);
+  if (!board) throw new Refused(`${from} is in no workspace and no board`, `canvae init ${from}  # a workspace, or canvae new ${from} --title "<title>"`);
   return board;
 }
 
 function findRoot(values: Values, given?: string): string {
-  return servedRoot(given ? resolve(given) : values.board ? resolve(values.board) : process.env.TABULA_BOARD ? resolve(process.env.TABULA_BOARD) : process.cwd());
+  return servedRoot(given ? resolve(given) : values.board ? resolve(values.board) : resolve(setting("BOARD") ?? process.cwd()));
 }
 
-/** The default workspace `tabula home` opens: $TABULA_HOME, else ~/tabula-boards, made on first use. */
+/** The default workspace `canvae home` opens: $CANVAE_HOME, else ~/canvae-boards, made on first use. */
 function homeWorkspace(given?: string): string {
-  const root = given ? resolve(given) : process.env.TABULA_HOME ? resolve(process.env.TABULA_HOME) : join(homedir(), "tabula-boards");
+  const root = given ? resolve(given) : resolve(setting("HOME") ?? join(homedir(), "canvae-boards"));
   const found = workspaceOf(root);
   if (found) return found;
-  initWorkspace(root, "tabula");
+  initWorkspace(root, "canvae");
   process.stdout.write(`made the workspace ${root}\n`);
   return root;
 }
 
 function serverFile(root: string): string {
-  return join(root, ".tabula", "server.json");
+  return join(stateDir(root), "server.json");
 }
 
 function alive(pid: number): boolean {
@@ -367,14 +369,14 @@ async function runningBase(root: string): Promise<string | null> {
 
 async function base(root: string): Promise<string> {
   const found = await runningBase(root);
-  if (!found) throw new Refused(`no tabula server is running for ${root}`, `tabula serve ${root}`);
+  if (!found) throw new Refused(`no canvae server is running for ${root}`, `canvae serve ${root}`);
   return found;
 }
 
 async function request(url: string, method: string, body?: unknown): Promise<unknown> {
   const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const answer = (await res.json()) as { error?: string; fix?: string };
-  if (!res.ok) throw new Refused(answer.error ?? `HTTP ${res.status}`, answer.fix ?? "tabula --help");
+  if (!res.ok) throw new Refused(answer.error ?? `HTTP ${res.status}`, answer.fix ?? "canvae --help");
   return answer;
 }
 
@@ -388,7 +390,7 @@ async function tokenOf(board: string): Promise<string> {
   const read = () => (JSON.parse(readFileSync(join(board, "board.json"), "utf8")) as { token?: string }).token;
   if (!read()) await workspaceCall(servedRoot(board), "POST", "/api/rescan");
   const token = read();
-  if (!token) throw new Refused(`${board} has no token and the server did not give it one`, `tabula serve ${servedRoot(board)}`);
+  if (!token) throw new Refused(`${board} has no token and the server did not give it one`, `canvae serve ${servedRoot(board)}`);
   return token;
 }
 
@@ -420,7 +422,7 @@ async function pageOf(board: string, values: Values): Promise<string> {
   if (values.page) return values.page;
   const view = (await call(board, "GET", "/api/board")) as { pages: { id: string }[] };
   if (view.pages.length === 1) return view.pages[0]!.id;
-  throw new Refused(`the board has ${view.pages.length} pages; say which`, `--page <one of ${view.pages.map((p) => p.id).join(", ") || "none: tabula page add <id> --title <title>"}>`);
+  throw new Refused(`the board has ${view.pages.length} pages; say which`, `--page <one of ${view.pages.map((p) => p.id).join(", ") || "none: canvae page add <id> --title <title>"}>`);
 }
 
 function cardFields(values: Values): Record<string, unknown> {
@@ -563,9 +565,9 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
     const server = new WorkspaceServer(root);
     const asked = numberOf(values.port, "port");
     const port = asked !== undefined ? await server.listen(asked) : await server.listen(DEFAULT_PORT).catch(() => server.listen(0));
-    mkdirSync(join(root, ".tabula"), { recursive: true });
+    mkdirSync(stateDir(root), { recursive: true });
     writeAtomic(serverFile(root), `${JSON.stringify({ port, pid: process.pid, started: new Date().toISOString() })}\n`);
-    process.stdout.write(`tabula serving ${root} on http://127.0.0.1:${port}/\n`);
+    process.stdout.write(`canvae serving ${root} on http://127.0.0.1:${port}/\n`);
     process.on("SIGTERM", () => void server.close().finally(() => process.exit(0)));
     return `http://127.0.0.1:${port}`;
   }
@@ -573,10 +575,10 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
   if (found) process.stdout.write(`already serving ${root} on ${found}/\n`);
   else {
     new WorkspaceServer(root);
-    mkdirSync(join(root, ".tabula"), { recursive: true });
-    const log = openSync(join(root, ".tabula", "server.log"), "a");
-    const main = fileURLToPath(import.meta.url);
-    const args = [main, "serve", root, "--foreground", ...(values.port ? ["--port", values.port] : [])];
+    mkdirSync(stateDir(root), { recursive: true });
+    const log = openSync(join(stateDir(root), "server.log"), "a");
+    const self = COMPILED ? [] : [fileURLToPath(import.meta.url)];
+    const args = [...self, "serve", root, "--foreground", ...(values.port ? ["--port", values.port] : [])];
     const child = spawn(process.execPath, args, { detached: true, stdio: ["ignore", log, log] });
     child.unref();
     for (let i = 0; i < 100 && !found; i++) {
@@ -584,15 +586,15 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
       if (!alive(child.pid!)) break;
       found = await runningBase(root);
     }
-    if (!found) throw new Refused(`the server did not start; its log is ${join(root, ".tabula", "server.log")}`, `tabula serve ${root} --foreground  # to see the error`);
-    process.stdout.write(`tabula serving ${root} on ${found}/ (pid ${child.pid}, log ${join(root, ".tabula", "server.log")})\n`);
+    if (!found) throw new Refused(`the server did not start; its log is ${join(stateDir(root), "server.log")}`, `canvae serve ${root} --foreground  # to see the error`);
+    process.stdout.write(`canvae serving ${root} on ${found}/ (pid ${child.pid}, log ${join(stateDir(root), "server.log")})\n`);
   }
   if (values.open) await openOnDevice(found, path);
   return found;
 }
 
 async function stop(root: string): Promise<void> {
-  if (!existsSync(serverFile(root))) throw new Refused(`no server record for ${root}`, `tabula serve ${root}`);
+  if (!existsSync(serverFile(root))) throw new Refused(`no server record for ${root}`, `canvae serve ${root}`);
   const { pid } = JSON.parse(readFileSync(serverFile(root), "utf8")) as { pid: number };
   if (!alive(pid)) {
     process.stdout.write(`the server (pid ${pid}) had already stopped\n`);
@@ -604,7 +606,7 @@ async function stop(root: string): Promise<void> {
   process.stdout.write(`stopped the server (pid ${pid})\n`);
 }
 
-/** The page `tabula open` shows for a folder: the board's `/<token>/` inside a board, the home page otherwise. */
+/** The page `canvae open` shows for a folder: the board's `/<token>/` inside a board, the home page otherwise. */
 async function pathFor(from: string): Promise<string> {
   const board = boardAbove(from);
   const workspace = workspaceOf(from);
@@ -654,7 +656,7 @@ type Invitation = { id: string; from: string; text: string; page: string; card: 
 /** Every event the board's server sends, one at a time, until `take` returns true or the stream ends. */
 async function events(board: string, take: (event: Record<string, any>) => boolean, signal?: AbortSignal, opened?: () => void): Promise<void> {
   const res = await fetch(`${await base(servedRoot(board))}/${await tokenOf(board)}/api/events`, { signal });
-  if (!res.body) throw new Refused("the server sent no event stream", `tabula serve ${board}`);
+  if (!res.body) throw new Refused("the server sent no event stream", `canvae serve ${board}`);
   opened?.();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -674,15 +676,15 @@ async function events(board: string, take: (event: Record<string, any>) => boole
 const answeredLine = (invitation: Invitation) => ({ invitation: invitation.id, answer: invitation.status, page: invitation.page, card: invitation.card, region: invitation.region, text: invitation.text, from: invitation.from, at: invitation.answeredAt ?? null });
 
 async function invite(board: string, values: Values): Promise<void> {
-  if (values.card !== undefined && values.region !== undefined) throw new Refused("an invitation goes to a card or to a region, not both", 'tabula invite --text "<message>" --card <id>');
+  if (values.card !== undefined && values.region !== undefined) throw new Refused("an invitation goes to a card or to a region, not both", 'canvae invite --text "<message>" --card <id>');
   let region: (number | undefined)[] | null = null;
   if (values.region !== undefined) {
     region = [];
     for (const part of listOf(values.region)!) region.push(numberOf(part, "region"));
   }
   const timeout = numberOf(values.timeout, "timeout");
-  if (timeout !== undefined && !values.wait) throw new Refused("--timeout is for --wait", 'tabula invite --text "<message>" --wait --timeout 600');
-  const body = { page: await pageOf(board, values), card: values.card ?? null, region, text: need(values.text, "--text", 'tabula invite --text "<message>"'), from: values.from ?? null };
+  if (timeout !== undefined && !values.wait) throw new Refused("--timeout is for --wait", 'canvae invite --text "<message>" --wait --timeout 600');
+  const body = { page: await pageOf(board, values), card: values.card ?? null, region, text: need(values.text, "--text", 'canvae invite --text "<message>"'), from: values.from ?? null };
   if (!values.wait) return print(await call(board, "POST", "/api/invitations", body));
   const stop = new AbortController();
   let made: Invitation | null = null;
@@ -707,9 +709,9 @@ async function watch(board: string, once: boolean): Promise<void> {
     if (event.type === "invitation" && event.invitation && event.invitation.status !== "pending") line = answeredLine(event.invitation);
     if (event.type === "comment" && !event.shotPending && event.comment && event.message && event.message.author === "user") {
       const comment = event.comment;
-      const shot = event.message.shot ? join(board, ".tabula", "comments", comment.id, event.message.shot) : null;
+      const shot = event.message.shot ? join(stateDir(board), "comments", comment.id, event.message.shot) : null;
       const where = event.message.where;
-      const view = event.message.view ? join(board, ".tabula", "comments", comment.id, event.message.view) : null;
+      const view = event.message.view ? join(stateDir(board), "comments", comment.id, event.message.view) : null;
       line = {
         comment: comment.id,
         page: comment.page,
@@ -727,7 +729,7 @@ async function watch(board: string, once: boolean): Promise<void> {
         canvas: where?.canvas ?? null,
         shownPage: where?.page ?? null,
         inCards: where?.cards ?? [],
-        reply: `tabula comment reply ${comment.id} --text "<answer>"`,
+        reply: `canvae comment reply ${comment.id} --text "<answer>"`,
       };
     }
     if (!line) return false;
@@ -749,7 +751,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (verb === "new") {
-    const title = need(values.title, "--title", 'tabula new [dir] --title "<title>" [--project P]');
+    const title = need(values.title, "--title", 'canvae new [dir] --title "<title>" [--project P]');
     if (!sub) {
       const root = findRoot(values);
       return print(await workspaceCall(root, "POST", "/api/boards", { title, project: values.into ?? null }));
@@ -758,13 +760,13 @@ async function main(argv: string[]): Promise<void> {
     BoardStore.create(dir, title);
     const root = workspaceOf(dir);
     if (root && (await runningBase(root))) await workspaceCall(root, "POST", "/api/rescan");
-    process.stdout.write(`made board ${dir}; next: tabula serve ${root ?? dir}\n`);
+    process.stdout.write(`made board ${dir}; next: canvae serve ${root ?? dir}\n`);
     return;
   }
   if (verb === "init") {
     const dir = resolve(sub ?? ".");
     initWorkspace(dir, values.title ?? basename(dir));
-    process.stdout.write(`made the workspace ${dir}; boards go under ${join(dir, "boards")}; next: tabula serve ${dir}\n`);
+    process.stdout.write(`made the workspace ${dir}; boards go under ${join(dir, "boards")}; next: canvae serve ${dir}\n`);
     return;
   }
   if (verb === "manual") {
@@ -772,9 +774,9 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (verb === "skill") {
-    if (sub !== "install") throw new Refused("skill takes install", "tabula skill install [--claude|--agents|--dir DIR]");
+    if (sub !== "install") throw new Refused("skill takes install", "canvae skill install [--claude|--agents|--dir DIR]");
     const base = values.dir ? resolve(values.dir) : join(homedir(), values.agents ? ".agents" : ".claude", "skills");
-    const folder = join(base, "tabula");
+    const folder = join(base, "canvae");
     mkdirSync(folder, { recursive: true });
     writeAtomic(join(folder, "SKILL.md"), readFileSync(MANUAL, "utf8"));
     return print({ installed: join(folder, "SKILL.md") });
@@ -802,12 +804,12 @@ async function main(argv: string[]): Promise<void> {
   if (verb === "boards") return print(await workspaceCall(findRoot(values, sub), "GET", "/api/boards"));
   if (verb === "project") {
     const root = findRoot(values);
-    if (sub === "create") return print(await workspaceCall(root, "POST", "/api/projects", { name: need(rest[0], "the project name", 'tabula project create "<name>"') }));
+    if (sub === "create") return print(await workspaceCall(root, "POST", "/api/projects", { name: need(rest[0], "the project name", 'canvae project create "<name>"') }));
     if (sub === "list") return print(await workspaceCall(root, "GET", "/api/projects"));
   }
   if (verb === "invite" && values.to !== undefined) {
     const target = parseLink(values.to, []);
-    if (!target || "url" in target || (target.board === null && values.board !== undefined)) throw new Refused(`--to takes <page>, <page>/<card>, <token>/<page> or <token>/<page>/<card>; got ${values.to}`, "tabula invite --to <token>/<page>/<card> --text \"<message>\"");
+    if (!target || "url" in target || (target.board === null && values.board !== undefined)) throw new Refused(`--to takes <page>, <page>/<card>, <token>/<page> or <token>/<page>/<card>; got ${values.to}`, "canvae invite --to <token>/<page>/<card> --text \"<message>\"");
     if (target.board) values.board = await boardOfToken(target.board, tokenPlaces(values));
     if (target.page) values.page = target.page;
     if (target.card) values.card = target.card;
@@ -817,7 +819,7 @@ async function main(argv: string[]): Promise<void> {
     const root = servedRoot(board);
     const token = await tokenOf(board);
     if (sub === "move") {
-      if (!values.into && !values.out) throw new Refused("say where: --into <project> or --out", "tabula board move --into <project>");
+      if (!values.into && !values.out) throw new Refused("say where: --into <project> or --out", "canvae board move --into <project>");
       return print(await workspaceCall(root, "POST", `/api/boards/${token}/move`, { project: values.out ? null : values.into }));
     }
     if (sub === "archive" || sub === "unarchive") return print(await workspaceCall(root, "POST", `/api/boards/${token}/${sub}`, {}));
@@ -827,48 +829,48 @@ async function main(argv: string[]): Promise<void> {
       if (values.look) patch.look = values.look;
       if (values["figure-numbers"]) patch.figureNumbers = true;
       if (values["no-figure-numbers"]) patch.figureNumbers = false;
-      if (!Object.keys(patch).length) throw new Refused("say what to set", 'tabula board set --title "<title>" | --look paper|cards | --figure-numbers | --no-figure-numbers');
+      if (!Object.keys(patch).length) throw new Refused("say what to set", 'canvae board set --title "<title>" | --look paper|cards | --figure-numbers | --no-figure-numbers');
       return print(await workspaceCall(root, "PATCH", `/api/boards/${token}`, patch));
     }
   }
   if (verb === "show") return print(await call(board, "GET", "/api/board"));
   if (verb === "watch") return watch(board, !!values.once);
   if (verb === "page") {
-    const id = need(rest[0], "the page id", `tabula page ${sub ?? "add"} <id> --title <title>`);
+    const id = need(rest[0], "the page id", `canvae page ${sub ?? "add"} <id> --title <title>`);
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${id}`));
     if (sub === "move") {
-      if (!values.before && !values.last && !values.into && !values.out) throw new Refused("say where: --before <page or folder>, --last, --into <folder> or --out", `tabula page move ${id} --before <page>`);
+      if (!values.before && !values.last && !values.into && !values.out) throw new Refused("say where: --before <page or folder>, --last, --into <folder> or --out", `canvae page move ${id} --before <page>`);
       const folder = values.into ? { folder: values.into } : values.out ? { folder: null } : {};
       return print(await call(board, "POST", `/api/pages/${id}/move`, { before: values.last ? null : (values.before ?? null), ...folder }));
     }
-    const title = need(values.title, "--title", `tabula page ${sub} ${id} --title <title>`);
+    const title = need(values.title, "--title", `canvae page ${sub} ${id} --title <title>`);
     if (sub === "add") return print(await call(board, "POST", "/api/pages", { id, title, ...(values.into ? { folder: values.into } : {}) }));
     if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${id}`, { title }));
   }
   if (verb === "folder") {
-    const id = need(rest[0], "the folder id", `tabula folder ${sub ?? "add"} <id> --title <title>`);
+    const id = need(rest[0], "the folder id", `canvae folder ${sub ?? "add"} <id> --title <title>`);
     if (sub === "rm") return print(await call(board, "DELETE", `/api/folders/${id}`));
     if (sub === "move") {
-      if (!values.before && !values.last) throw new Refused("say where: --before <page or folder> or --last", `tabula folder move ${id} --before <page or folder>`);
+      if (!values.before && !values.last) throw new Refused("say where: --before <page or folder> or --last", `canvae folder move ${id} --before <page or folder>`);
       return print(await call(board, "POST", `/api/folders/${id}/move`, { before: values.last ? null : values.before }));
     }
-    const title = need(values.title, "--title", `tabula folder ${sub} ${id} --title <title>`);
+    const title = need(values.title, "--title", `canvae folder ${sub} ${id} --title <title>`);
     if (sub === "add") return print(await call(board, "POST", "/api/folders", { id, title, before: values.before ?? null }));
     if (sub === "set") return print(await call(board, "PATCH", `/api/folders/${id}`, { title }));
   }
   if (verb === "var") {
-    const name = need(rest[0], "the variable name", `tabula var ${sub ?? "add"} <name> ...`);
+    const name = need(rest[0], "the variable name", `canvae var ${sub ?? "add"} <name> ...`);
     const page = await pageOf(board, values);
     if (sub === "add") {
-      const value = need(values.value, "--value", `tabula var add ${name} ... --value <start>`);
+      const value = need(values.value, "--value", `canvae var add ${name} ... --value <start>`);
       let variable: Record<string, unknown>;
       if (values.number) {
         const parts = values.number.split(",");
-        if (parts.length < 2) throw new Refused("--number is MIN,MAX or MIN,MAX,STEP", `tabula var add ${name} --number 0,20,1 --value 0`);
+        if (parts.length < 2) throw new Refused("--number is MIN,MAX or MIN,MAX,STEP", `canvae var add ${name} --number 0,20,1 --value 0`);
         variable = { type: "number", min: numberOf(parts[0], "number"), max: numberOf(parts[1], "number"), value: numberOf(value, "value") };
         if (parts[2]) variable.step = numberOf(parts[2], "number");
       } else if (values.choice) variable = { type: "choice", options: listOf(values.choice), value };
-      else throw new Refused("a variable is --number MIN,MAX[,STEP] or --choice A,B,C", `tabula var add ${name} --number 0,20 --value 0`);
+      else throw new Refused("a variable is --number MIN,MAX[,STEP] or --choice A,B,C", `canvae var add ${name} --number 0,20 --value 0`);
       const box: Record<string, number> = {};
       for (const key of ["x", "y", "w", "h"] as const) {
         const value = numberOf(values[key], key);
@@ -877,17 +879,17 @@ async function main(argv: string[]): Promise<void> {
       return print(await call(board, "POST", `/api/pages/${page}/variables`, { name, variable, place: values["no-control"] ? false : box }));
     }
     if (sub === "set") {
-      const raw = need(rest[1], "the value", `tabula var set ${name} <value>`);
+      const raw = need(rest[1], "the value", `canvae var set ${name} <value>`);
       const number = Number(raw);
       return print(await call(board, "PUT", `/api/pages/${page}/variables/${name}`, { value: raw.trim() !== "" && Number.isFinite(number) ? number : raw, from: "cli" }));
     }
   }
   if (verb === "card") {
-    const id = need(rest[0], "the card id", `tabula card ${sub ?? "add"} <id> ...`);
+    const id = need(rest[0], "the card id", `canvae card ${sub ?? "add"} <id> ...`);
     const page = await pageOf(board, values);
     if (sub === "add") {
       const fields = cardFields(values);
-      if (fields.script === undefined && fields.embed === undefined) throw new Refused("a card needs --script <file.py> or --html <file.html>", `tabula card add ${id} --script <file.py> [--below <card> | --stack <name> | --x X --y Y] [--w W]`);
+      if (fields.script === undefined && fields.embed === undefined) throw new Refused("a card needs --script <file.py> or --html <file.html>", `canvae card add ${id} --script <file.py> [--below <card> | --stack <name> | --x X --y Y] [--w W]`);
       return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, ...fields }));
     }
     if (sub === "set") {
@@ -901,19 +903,19 @@ async function main(argv: string[]): Promise<void> {
     if (sub === "restore") return print(await call(board, "POST", "/api/trash/restore", { card: id, page: values.page }));
   }
   if (verb === "text") {
-    const id = need(rest[0], "the text block id", `tabula text ${sub ?? "add"} <id> --text <markdown>`);
+    const id = need(rest[0], "the text block id", `canvae text ${sub ?? "add"} <id> --text <markdown>`);
     const page = await pageOf(board, values);
     const fields: Record<string, unknown> = cardFields({ ...values, text: undefined, script: undefined, file: undefined });
     if (values.file !== undefined) {
       if (!existsSync(values.file)) throw new Refused(`no file ${values.file}`, "--file <path to an existing Markdown file>");
       fields.source = resolve(values.file);
       fields.text = "";
-    } else fields.text = need(values.text, "--text or --file", `tabula text ${sub} ${id} --text "<markdown>" | --file notes.md`);
+    } else fields.text = need(values.text, "--text or --file", `canvae text ${sub} ${id} --text "<markdown>" | --file notes.md`);
     if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, h: 40, ...fields }));
     if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${page}/cards/${id}`, { ...fields, from: "cli" }));
   }
   if (verb === "code") {
-    const id = need(rest[0], "the code block id", `tabula code ${sub ?? "add"} <id> --file <path> | --text <code> [--lang L]`);
+    const id = need(rest[0], "the code block id", `canvae code ${sub ?? "add"} <id> --file <path> | --text <code> [--lang L]`);
     const page = await pageOf(board, values);
     const fields: Record<string, unknown> = cardFields({ ...values, text: undefined, script: undefined, file: undefined });
     if (values.file !== undefined) {
@@ -924,20 +926,20 @@ async function main(argv: string[]): Promise<void> {
     } else if (values.text !== undefined) {
       fields.text = values.text;
       fields.code = values.lang ?? "plaintext";
-    } else if (sub === "add") throw new Refused("a code block shows --file <path> or --text <code>", `tabula code add ${id} --file script.py`);
+    } else if (sub === "add") throw new Refused("a code block shows --file <path> or --text <code>", `canvae code add ${id} --file script.py`);
     else if (values.lang !== undefined) fields.code = values.lang;
     if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, h: 40, ...fields }));
     if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${page}/cards/${id}`, { ...fields, from: "cli" }));
-    throw new Refused(`code takes add or set, not ${sub}`, `tabula code add ${id} --file script.py`);
+    throw new Refused(`code takes add or set, not ${sub}`, `canvae code add ${id} --file script.py`);
   }
   if (verb === "embed" || verb === "button" || verb === "section" || verb === "paper") {
-    const id = need(rest[0], `the ${verb} id`, `tabula ${verb} ${sub ?? "add"} <id> ...`);
+    const id = need(rest[0], `the ${verb} id`, `canvae ${verb} ${sub ?? "add"} <id> ...`);
     const page = await pageOf(board, values);
     const fields = cardFields({ ...values, text: undefined, script: undefined });
     if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${page}/cards/${id}`, { ...fields, from: "cli" }));
-    if (sub !== "add") throw new Refused(`${verb} takes add or set`, `tabula ${verb} add ${id} ...`);
+    if (sub !== "add") throw new Refused(`${verb} takes add or set`, `canvae ${verb} add ${id} ...`);
     if (verb === "embed") {
-      const embed = need(fields.embed as string | undefined, "--url or --file", `tabula embed add ${id} --url <address> | --file <path> [--w 640]`);
+      const embed = need(fields.embed as string | undefined, "--url or --file", `canvae embed add ${id} --url <address> | --file <path> [--w 640]`);
       const w = (fields.w as number | undefined) ?? 640;
       const youtube = /youtu\.?be/.test(embed);
       const pdf = /\.pdf$/i.test(embed);
@@ -945,20 +947,20 @@ async function main(argv: string[]): Promise<void> {
       return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, w, h, ...(pdf ? { fixed: true } : {}), ...fields }));
     }
     if (verb === "button") {
-      need(fields.button, "--label", `tabula button add ${id} --label <words> --link <target>`);
-      need(fields.link, "--link", `tabula button add ${id} --label <words> --link <target>`);
+      need(fields.button, "--label", `canvae button add ${id} --label <words> --link <target>`);
+      need(fields.link, "--link", `canvae button add ${id} --label <words> --link <target>`);
       return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, w: 180, h: 44, fixed: true, ...fields }));
     }
     if (verb === "section") {
-      need(fields.title, "--title", `tabula section add ${id} --title <title> --x X --y Y --w W --h H`);
-      if (fields.in === undefined) for (const key of ["x", "y", "w", "h"]) if (!(key === "w" && fields.span !== undefined)) need(fields[key], `--${key}`, `tabula section add ${id} --title <title> --x X --y Y --w W --h H, or --in <section> [--x X --y Y --w W --h H]`);
+      need(fields.title, "--title", `canvae section add ${id} --title <title> --x X --y Y --w W --h H`);
+      if (fields.in === undefined) for (const key of ["x", "y", "w", "h"]) if (!(key === "w" && fields.span !== undefined)) need(fields[key], `--${key}`, `canvae section add ${id} --title <title> --x X --y Y --w W --h H, or --in <section> [--x X --y Y --w W --h H]`);
       return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, section: true, fixed: true, ...fields }));
     }
-    need(fields.cite, "--cite", `tabula paper add ${id} --cite <DOI | arXiv:... | pmid:... | isbn:... | pb:<paperbank id> | BibTeX key>`);
+    need(fields.cite, "--cite", `canvae paper add ${id} --cite <DOI | arXiv:... | pmid:... | isbn:... | pb:<paperbank id> | BibTeX key>`);
     return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, w: 420, h: 120, ...fields }));
   }
   if (verb === "stack") {
-    const name = need(rest[0], "the stack name", "tabula stack set <name> <card,card,...> [--gap G]");
+    const name = need(rest[0], "the stack name", "canvae stack set <name> <card,card,...> [--gap G]");
     const page = await pageOf(board, values);
     if (sub === "set") return print(await call(board, "POST", `/api/pages/${page}/stacks/${name}`, { cards: listOf(rest[1]) ?? [], ...(values.gap ? { gap: numberOf(values.gap, "gap") } : {}) }));
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${page}/stacks/${name}`));
@@ -969,42 +971,42 @@ async function main(argv: string[]): Promise<void> {
   }
   if (verb === "arrow") {
     const page = await pageOf(board, values);
-    if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/arrows`, { from: need(rest[0], "the from card", "tabula arrow add <from> <to> [--title label]"), to: need(rest[1], "the to card", "tabula arrow add <from> <to>"), ...(values.title ? { label: values.title } : {}) }));
-    if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${page}/arrows/${need(rest[0], "the arrow id", "tabula outline  # lists the arrows")}`));
+    if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/arrows`, { from: need(rest[0], "the from card", "canvae arrow add <from> <to> [--title label]"), to: need(rest[1], "the to card", "canvae arrow add <from> <to>"), ...(values.title ? { label: values.title } : {}) }));
+    if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${page}/arrows/${need(rest[0], "the arrow id", "canvae outline  # lists the arrows")}`));
   }
   if (verb === "group") {
-    const name = need(rest[0], "the group id", `tabula group ${sub ?? "add"} <id> ...`);
+    const name = need(rest[0], "the group id", `canvae group ${sub ?? "add"} <id> ...`);
     const page = await pageOf(board, values);
-    if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/groups`, { id: name, cards: need(listOf(rest[1]), "the cards", `tabula group add ${name} <card,card,...>`), ...(values.title ? { title: values.title } : {}), ...(values.thread ? { thread: values.thread, ...(values.after ? { after: values.after } : {}) } : {}) }));
+    if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/groups`, { id: name, cards: need(listOf(rest[1]), "the cards", `canvae group add ${name} <card,card,...>`), ...(values.title ? { title: values.title } : {}), ...(values.thread ? { thread: values.thread, ...(values.after ? { after: values.after } : {}) } : {}) }));
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${page}/groups/${name}`));
     if (sub === "move" && values.thread) return print(await call(board, "POST", `/api/pages/${page}/groups/${name}/move`, { thread: values.thread, ...(values.after ? { after: values.after } : {}) }));
     if (sub === "move") {
-      const x = need(numberOf(values.x, "x"), "--x", `tabula group move ${name} --x X --y Y`);
-      const y = need(numberOf(values.y, "y"), "--y", `tabula group move ${name} --x X --y Y`);
+      const x = need(numberOf(values.x, "x"), "--x", `canvae group move ${name} --x X --y Y`);
+      const y = need(numberOf(values.y, "y"), "--y", `canvae group move ${name} --x X --y Y`);
       return print(await call(board, "POST", `/api/pages/${page}/groups/${name}/move`, { x, y }));
     }
-    throw new Refused(`group takes add, rm or move, not ${sub}`, "tabula group add <id> <a,b,c>");
+    throw new Refused(`group takes add, rm or move, not ${sub}`, "canvae group add <id> <a,b,c>");
   }
   if (verb === "thread") {
-    const id = need(rest[0], "the thread id", `tabula thread ${sub ?? "add"} <id> ...`);
+    const id = need(rest[0], "the thread id", `canvae thread ${sub ?? "add"} <id> ...`);
     const page = await pageOf(board, values);
     if (sub === "add") return print(await call(board, "POST", `/api/pages/${page}/threads`, { id, title: values.title ?? id, ...(values.first ? { after: null } : values.after ? { after: values.after } : {}) }));
-    if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${page}/threads/${id}`, { title: need(values.title, "--title", `tabula thread set ${id} --title "<title>"`) }));
+    if (sub === "set") return print(await call(board, "PATCH", `/api/pages/${page}/threads/${id}`, { title: need(values.title, "--title", `canvae thread set ${id} --title "<title>"`) }));
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${page}/threads/${id}`));
     if (sub === "move") {
-      if (!values.first && !values.after) throw new Refused("say where: --after <thread> or --first", `tabula thread move ${id} --after <thread>`);
+      if (!values.first && !values.after) throw new Refused("say where: --after <thread> or --first", `canvae thread move ${id} --after <thread>`);
       return print(await call(board, "POST", `/api/pages/${page}/threads/${id}/move`, { after: values.first ? null : values.after }));
     }
-    throw new Refused(`thread takes add, set, rm or move, not ${sub}`, 'tabula thread add <id> --title "<title>"');
+    throw new Refused(`thread takes add, set, rm or move, not ${sub}`, 'canvae thread add <id> --title "<title>"');
   }
   if (verb === "drawing") {
     const page = await pageOf(board, values);
     if (sub === "clear") return print(await call(board, "DELETE", `/api/pages/${page}/drawings`));
     if (sub === undefined) return print({ page, strokes: ((await call(board, "GET", "/api/drawings")) as Record<string, unknown>)[page] ?? [] });
-    throw new Refused(`drawing takes clear or nothing, not ${sub}`, `tabula drawing clear --page ${page}`);
+    throw new Refused(`drawing takes clear or nothing, not ${sub}`, `canvae drawing clear --page ${page}`);
   }
   if (verb === "trash") {
-    if (sub === "restore") return print(await call(board, "POST", "/api/trash/restore", { kept: need(rest[0], "the trashed name", "tabula trash  # lists them") }));
+    if (sub === "restore") return print(await call(board, "POST", "/api/trash/restore", { kept: need(rest[0], "the trashed name", "canvae trash  # lists them") }));
     return print(await call(board, "GET", "/api/trash"));
   }
   if (verb === "outline") {
@@ -1017,7 +1019,7 @@ async function main(argv: string[]): Promise<void> {
       if (!line.startsWith(" ")) inPage = line.startsWith(`page ${values.page} `);
       if (inPage) shown.push(line);
     }
-    if (shown.length === 1) throw new Refused(`the board has no page ${values.page}`, "tabula outline  # lists every page");
+    if (shown.length === 1) throw new Refused(`the board has no page ${values.page}`, "canvae outline  # lists every page");
     process.stdout.write(`${shown.join("\n")}\n`);
     return;
   }
@@ -1043,7 +1045,7 @@ async function main(argv: string[]): Promise<void> {
   }
   if (verb === "space") {
     const page = await pageOf(board, values);
-    const usage = "tabula space --at <card> | --at col:N | --at row:N  --right N | --down N [--page P]";
+    const usage = "canvae space --at <card> | --at col:N | --at row:N  --right N | --down N [--page P]";
     const at = need(values.at, "--at", usage);
     const right = numberOf(values.right, "right");
     const down = numberOf(values.down, "down");
@@ -1060,9 +1062,9 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(answer.text.endsWith("\n") ? answer.text : `${answer.text}\n`);
     return;
   }
-  if (verb === "search") return print(await workspaceCall(servedRoot(board), "POST", "/api/search", { query: need(sub, "the words", 'tabula search "<words>"') }));
+  if (verb === "search") return print(await workspaceCall(servedRoot(board), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
   if (verb === "apply") {
-    const file = need(sub, "the plan file", "tabula apply plan.json [--prune]");
+    const file = need(sub, "the plan file", "canvae apply plan.json [--prune]");
     const plan = JSON.parse(readFileSync(file, "utf8")) as { pages?: { cards?: Record<string, unknown>[] }[]; prune?: boolean };
     const here = dirname(resolve(file));
     for (const page of plan.pages ?? [])
@@ -1087,10 +1089,10 @@ async function main(argv: string[]): Promise<void> {
     return print(await call(board, "POST", "/api/apply", { ...plan, prune: values.prune ?? plan.prune ?? false }));
   }
   if (verb === "control" && sub === "add") {
-    const id = need(rest[0], "the control id", "tabula control add <id> --var <name> ...");
+    const id = need(rest[0], "the control id", "canvae control add <id> --var <name> ...");
     const page = await pageOf(board, values);
-    const fields = { ...cardFields({ ...values, text: undefined, script: undefined }), control: need(values.var, "--var", `tabula control add ${id} --var <name> ...`) };
-    for (const key of ["x", "y", "w", "h"]) need(fields[key as keyof typeof fields], `--${key}`, `tabula control add ${id} --var <name> --x 0 --y 0 --w 420 --h 64`);
+    const fields = { ...cardFields({ ...values, text: undefined, script: undefined }), control: need(values.var, "--var", `canvae control add ${id} --var <name> ...`) };
+    for (const key of ["x", "y", "w", "h"]) need(fields[key as keyof typeof fields], `--${key}`, `canvae control add ${id} --var <name> --x 0 --y 0 --w 420 --h 64`);
     return print(await call(board, "POST", `/api/pages/${page}/cards`, { id, ...fields }));
   }
   if (verb === "invitations") {
@@ -1109,19 +1111,19 @@ async function main(argv: string[]): Promise<void> {
       }
       return print(await call(board, "POST", "/api/comments", { page: await pageOf(board, values), region: numbers, text: need(values.text, "--text", '--text "<message>"'), author }));
     }
-    const id = need(rest[0], "the comment id", "tabula comments  # lists ids");
+    const id = need(rest[0], "the comment id", "canvae comments  # lists ids");
     if (sub === "reply") return print(await call(board, "POST", `/api/comments/${id}/messages`, { text: need(values.text, "--text", '--text "<message>"'), author }));
   }
-  throw new Refused(`unknown command: tabula ${positionals.join(" ")}`, "tabula --help");
+  throw new Refused(`unknown command: canvae ${positionals.join(" ")}`, "canvae --help");
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof Refused) {
-    process.stderr.write(`tabula: ${error.message}\nFix: ${error.fix}\n`);
+    process.stderr.write(`canvae: ${error.message}\nFix: ${error.fix}\n`);
     process.exit(2);
   }
   if (error instanceof TypeError && (error as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) {
-    process.stderr.write(`tabula: ${error.message}\nFix: tabula --help\n`);
+    process.stderr.write(`canvae: ${error.message}\nFix: canvae --help\n`);
     process.exit(2);
   }
   throw error;

@@ -1,5 +1,5 @@
 /**
- * The layout problems `tabula check` reports for one page, from the cards' boxes alone: overlaps (an agent's are
+ * The layout problems `canvae check` reports for one page, from the cards' boxes alone: overlaps (an agent's are
  * defects; the user's are listed and left alone), a card or a section that crosses a section it does not belong to (a
  * section wholly inside another is nested, not crossing), edges that
  * nearly line up, uneven gaps between neighbours, boxes off the grid or of a non-standard span, and a page past the
@@ -39,7 +39,7 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
       if (!meet(a, b) || (a.owner && b.owner && a.owner !== b.owner && a.owner.startsWith("item:") && b.owner.startsWith("item:"))) continue;
       if (a.placed === "user" || b.placed === "user")
         problems.push({ kind: "user-overlap", card: a.id, message: `${a.id} and ${b.id} overlap where the user put them`, fix: "none: the user placed them; leave them as they are" });
-      else problems.push({ kind: "overlap", card: a.id, message: `${a.id} and ${b.id} overlap`, fix: `move one to a free cell (the refusal of tabula card set ${b.id} --x X --y Y --page ${page} names the nearest), or make room: tabula space --at ${a.id} --down N --page ${page}` });
+      else problems.push({ kind: "overlap", card: a.id, message: `${a.id} and ${b.id} overlap`, fix: `move one to a free cell (the refusal of canvae card set ${b.id} --x X --y Y --page ${page} names the nearest), or make room: canvae space --at ${a.id} --down N --page ${page}` });
     }
   let right = 0;
   let bottom = 0;
@@ -54,16 +54,16 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
       kind: "off-screen",
       card: "",
       message: `the page reaches ${right} x ${bottom}, past the ${screen.w} x ${screen.h} screen; ${outside.length} card${outside.length === 1 ? "" : "s"} reach past it: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ", ..." : ""}`,
-      fix: `split the page into pages that each fit one screen (tabula apply with one page per topic), or shrink the cards; the screen is "screen": {"w", "h"} in board.json`,
+      fix: `split the page into pages that each fit one screen (canvae apply with one page per topic), or shrink the cards; the screen is "screen": {"w", "h"} in board.json`,
     });
   for (const card of plain)
     for (const section of sections)
       if (meet(card, section) && !within(card, section))
-        problems.push({ kind: "crosses-section", card: card.id, message: `${card.id} lies partly inside section ${section.id}`, fix: `move it wholly inside or wholly outside: tabula card set ${card.id} --x X --y Y --page ${page}, or tabula space --at ${section.id} --right N --page ${page}` });
+        problems.push({ kind: "crosses-section", card: card.id, message: `${card.id} lies partly inside section ${section.id}`, fix: `move it wholly inside or wholly outside: canvae card set ${card.id} --x X --y Y --page ${page}, or canvae space --at ${section.id} --right N --page ${page}` });
   for (const inner of sections)
     for (const outer of sections)
       if (inner.id !== outer.id && meet(inner, outer) && !within(inner, outer) && !within(outer, inner) && (inner.w * inner.h < outer.w * outer.h || (inner.w * inner.h === outer.w * outer.h && inner.id > outer.id)))
-        problems.push({ kind: "crosses-section", card: inner.id, message: `section ${inner.id} lies partly inside section ${outer.id}`, fix: `nest it wholly inside or move it wholly outside: tabula section set ${inner.id} --x X --y Y --w W --h H --page ${page}, or tabula section set ${outer.id} --w W --h H --page ${page}` });
+        problems.push({ kind: "crosses-section", card: inner.id, message: `section ${inner.id} lies partly inside section ${outer.id}`, fix: `nest it wholly inside or move it wholly outside: canvae section set ${inner.id} --x X --y Y --w W --h H --page ${page}, or canvae section set ${outer.id} --w W --h H --page ${page}` });
   if (grid) {
     const spacing = frameSpacing(true);
     const outsets = sectionOutsets(sections, spacing);
@@ -90,7 +90,7 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
         if (close(a.x, b.x)) near.push(`left edges ${a.x} and ${b.x}`);
         if (close(a.x + a.w, b.x + b.w)) near.push(`right edges ${a.x + a.w} and ${b.x + b.w}`);
       }
-      if (near.length) problems.push({ kind: "near-miss", card: a.id, message: `${a.id} and ${b.id} nearly line up: ${near.join(", ")}`, fix: `give both the same edge: tabula card set ${b.id} --x X --y Y --page ${page}` });
+      if (near.length) problems.push({ kind: "near-miss", card: a.id, message: `${a.id} and ${b.id} nearly line up: ${near.join(", ")}`, fix: `give both the same edge: canvae card set ${b.id} --x X --y Y --page ${page}` });
     }
   for (const a of free) {
     let rightOf: { card: LayoutCard; gap: number } | null = null;
@@ -104,17 +104,17 @@ export function layoutProblems(cards: LayoutCard[], page: string, screen: { w: n
     }
     for (const [neighbour, axis] of [[rightOf, "across"], [under, "down"]] as const)
       if (neighbour && neighbour.gap !== gutter && neighbour.gap < NEIGHBOUR)
-        problems.push({ kind: "gap", card: a.id, message: `${a.id} and ${neighbour.card.id} are ${neighbour.gap} apart ${axis}, not the ${gutter} gutter`, fix: `tabula card set ${neighbour.card.id} --${axis === "across" ? "x" : "y"} ${axis === "across" ? a.x + a.w + gutter : a.y + a.h + gutter} --page ${page}` });
+        problems.push({ kind: "gap", card: a.id, message: `${a.id} and ${neighbour.card.id} are ${neighbour.gap} apart ${axis}, not the ${gutter} gutter`, fix: `canvae card set ${neighbour.card.id} --${axis === "across" ? "x" : "y"} ${axis === "across" ? a.x + a.w + gutter : a.y + a.h + gutter} --page ${page}` });
   }
   if (grid)
     for (const card of cards) {
       if (card.owner) continue;
       if (card.placed !== "user" && !onGrid(grid, card)) {
         const snapped = snapBox(grid, card, "any");
-        problems.push({ kind: "off-grid", card: card.id, message: `${card.id} at ${card.x},${card.y} ${card.w}x${card.h} is off the grid`, fix: `tabula card set ${card.id} --x ${snapped.x} --y ${snapped.y} --w ${snapped.w} --h ${snapped.h} --page ${page}` });
+        problems.push({ kind: "off-grid", card: card.id, message: `${card.id} at ${card.x},${card.y} ${card.w}x${card.h} is off the grid`, fix: `canvae card set ${card.id} --x ${snapped.x} --y ${snapped.y} --w ${snapped.w} --h ${snapped.h} --page ${page}` });
       }
       if (!card.section && !isStandardWidth(grid, card.w))
-        problems.push({ kind: "span", card: card.id, message: `${card.id} is ${card.w} wide, not a standard span`, fix: `tabula card set ${card.id} --w ${spanWidth(grid, standardSpan(grid, card.w))} --page ${page}` });
+        problems.push({ kind: "span", card: card.id, message: `${card.id} is ${card.w} wide, not a standard span`, fix: `canvae card set ${card.id} --w ${spanWidth(grid, standardSpan(grid, card.w))} --page ${page}` });
     }
   return problems;
 }
