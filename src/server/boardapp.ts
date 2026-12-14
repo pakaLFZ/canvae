@@ -23,7 +23,8 @@ import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
 import { InvitationStore } from "./invitations.js";
 import { Posters } from "./posters.js";
-import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendSharedFile, text, type Body } from "./http.js";
+import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendPicture, sendSharedFile, text, type Body } from "./http.js";
+import { isResizable } from "./variants.js";
 import { Runner, type CardState } from "./runner.js";
 import { BoardStore, writeAtomic } from "./store.js";
 import { stateDir, setting } from "../core/names.js";
@@ -1654,6 +1655,8 @@ export class BoardApp {
       return (sendFile(res, dirname(file), basename(file)), true);
     }
     if (path.startsWith("/api/")) return this.routes.answer(req, res, path);
+    const width = Number(new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("w")) || null;
+    const variants = join(stateDir(this.store.root), "variants");
     const poster = /^\/posters\/([^/]+)\/([^/]+)\.png$/.exec(path);
     if (poster) {
       let file: string | null = null;
@@ -1663,24 +1666,26 @@ export class BoardApp {
         file = null;
       }
       if (!file) return (notFound(res, path, req.method), true);
-      return (sendFile(res, dirname(file), basename(file)), true);
+      return (await sendPicture(res, dirname(file), basename(file), width, variants), true);
     }
     const shared = join(stateDir(this.store.root), "shared");
     const sharedFromFrame = `${"../".repeat(path.split("/").length - 2)}shared/`;
     if (path.startsWith("/shared/")) return (sendSharedFile(res, shared, path.slice("/shared/".length)), true);
+    if (path.startsWith("/cache/") && width && isResizable(path)) return (await sendPicture(res, join(stateDir(this.store.root), "cache"), path.slice("/cache/".length), width, variants, IMMUTABLE), true);
     if (path.startsWith("/cache/")) return (sendFrameFile(res, join(stateDir(this.store.root), "cache"), path.slice("/cache/".length), IMMUTABLE, shared, sharedFromFrame), true);
     if (path.startsWith("/comments/")) return (sendFile(res, this.comments.dir(), path.slice("/comments/".length)), true);
     const cover = /^\/cover\/([^/]+)\/([^/]+)$/.exec(path);
     if (cover) {
       const file = this.store.card(cover[1]!, cover[2]!).cover;
       if (!file || !existsSync(file)) return (notFound(res, path, req.method), true);
-      return (sendFile(res, dirname(file), basename(file)), true);
+      return (await sendPicture(res, dirname(file), basename(file), width, variants), true);
     }
     const embed = /^\/embed\/([^/]+)\/([^/]+)\/(.*)$/.exec(path);
     if (embed) {
       const file = this.store.card(embed[1]!, embed[2]!).embed;
       if (!file || isUrl(file)) return false;
       const wanted = embed[3] || basename(file);
+      if (width && isResizable(wanted)) return (await sendPicture(res, dirname(file), wanted, width, variants), true);
       return (sendFrameFile(res, dirname(file), wanted, "no-cache", shared, sharedFromFrame), true);
     }
     if (path.startsWith("/netron/")) {

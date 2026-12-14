@@ -5,9 +5,10 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { Refused } from "../core/board.js";
+import { pictureFor } from "./variants.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -112,6 +113,15 @@ export function sendFile(res: ServerResponse, root: string, relative: string, fa
   }
   res.writeHead(200, { "content-type": TYPES[extname(target)] ?? "application/octet-stream", "cache-control": cache });
   createReadStream(target).pipe(res);
+}
+
+/** A picture from inside `root`, like `sendFile`, narrowed to `width` device pixels (snapped up to one of the variant widths) when a width is asked for. */
+export async function sendPicture(res: ServerResponse, root: string, relative: string, width: number | null, variantsDir: string, cache = "no-cache"): Promise<void> {
+  const full = resolve(root, relative);
+  const inside = full.startsWith(resolve(root) + sep);
+  if (!width || !inside) return sendFile(res, root, relative, false, cache);
+  const picture = await pictureFor(full, width, variantsDir);
+  sendFile(res, dirname(picture), basename(picture), false, cache);
 }
 
 /** Put first in every HTML page a card frame loads: WebGL keeps its last drawn picture, so the board can copy a frame's view into the card's poster when the frame is put to sleep. */
