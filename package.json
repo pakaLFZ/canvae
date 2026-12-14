@@ -23,6 +23,7 @@
     "@citation-js/plugin-wikidata": "^0.9.0",
     "minisearch": "^7.2.0",
     "open-graph-scraper": "^6.13.0",
+    "sharp": "^0.35.6",
     "zod": "^4.1.0"
   },
   "devDependencies": {

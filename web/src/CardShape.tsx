@@ -771,6 +771,7 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
   const kept = snapshots.get(key);
   const picture = kept?.src === src ? kept.png : (cover ?? posterOf(card, src));
   const showPoster = !forcedLive && !broken;
+  const pictureWidth = usePictureWidth(editor, card);
   return (
     <div ref={host} className="poster-host">
       {mounted ? (
@@ -790,7 +791,7 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
           onLoaded={() => setLoaded(true)}
         />
       ) : null}
-      {showPoster && near ? <img className={`card-poster${picture === cover ? " contain" : ""}${mounted && loaded ? " covered" : ""}`} src={picture} alt="" draggable={false} onError={() => setBroken(true)} /> : null}
+      {showPoster && near ? <img className={`card-poster${picture === cover ? " contain" : ""}${mounted && loaded ? " covered" : ""}`} src={narrowed(picture, pictureWidth)} alt="" decoding="async" draggable={false} onError={() => setBroken(true)} /> : null}
     </div>
   );
 }
@@ -809,6 +810,7 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
   const editor = useEditor();
   const key = cardKey(card.page, card.id);
   const [live, setLive] = useState(false);
+  const pictureWidth = usePictureWidth(editor, card);
   const near = useValue(
     "near the viewport",
     () => {
@@ -846,13 +848,49 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
     );
   return (
     <div className="poster-host cover-host" role="button" aria-label={`Open ${card.title || card.id}`} {...open}>
-      <img className="card-cover" src={cover} alt="" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
+      <img className="card-cover" src={narrowed(cover, pictureWidth)} alt="" decoding="async" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
       <span className="cover-open">
         <Play size={13} strokeWidth={1.75} aria-hidden />
         Open
       </span>
     </div>
   );
+}
+
+/** The widths (device pixels) the server keeps narrower copies of a picture at; a picture shown wider is loaded whole. */
+const PICTURE_WIDTHS = [256, 512, 1024, 2048];
+
+/** The copy of a picture to load for a card: the narrowest of PICTURE_WIDTHS covering the card's width on screen at the resting zoom and the screen's density, or the narrowest of all while the card is more than half a screen off it (so its decoded picture is let go and the box keeps its size), chosen again each time the camera rests; null (the whole picture) in a shot or settle, or past the widest copy. */
+function usePictureWidth(editor: Editor, card: Card): number | null {
+  const last = useRef<number | null | undefined>(undefined);
+  const width = useValue(
+    "picture width",
+    () => {
+      if (editor.cameraState.get() === "moving" && last.current !== undefined) return last.current;
+      const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
+      const view = editor.getViewportPageBounds();
+      const gx = view.w * NEAR_VIEWPORTS;
+      const gy = view.h * NEAR_VIEWPORTS;
+      if (bounds && (bounds.maxX < view.minX - gx || bounds.minX > view.maxX + gx || bounds.maxY < view.minY - gy || bounds.minY > view.maxY + gy)) return PICTURE_WIDTHS[0]!;
+      const wanted = card.w * (devicePixelRatio || 1) * editor.camera.get().z;
+      return PICTURE_WIDTHS.find((w) => w >= wanted) ?? null;
+    },
+    [editor, card.page, card.id, card.w],
+  );
+  last.current = width;
+  return SHOT || SETTLE ? null : width;
+}
+
+/** A picture's address asking the server for its copy `width` device pixels wide; the address itself for the whole picture or a picture held in the page. */
+function narrowed(src: string, width: number | null): string {
+  if (width === null || src.startsWith("data:")) return src;
+  return `${src}${src.includes("?") ? "&" : "?"}w=${width}`;
+}
+
+/** An image card's picture, loaded at the width it fills on screen. */
+function Picture({ src, card, onRatio }: { src: string; card: Card; onRatio: (w: number, h: number) => void }) {
+  const width = usePictureWidth(useEditor(), card);
+  return <img className="card-image" src={narrowed(src, width)} alt={card.title ?? ""} decoding="async" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
 }
 
 /** Where a card's cover is served: the card's own file, else the image its script wrote beside the HTML; null when it has none. */
@@ -1038,7 +1076,7 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
         return <PosterFrame src={page} card={card} cover={cover} onHeight={onHeight} />;
       }
       if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension))
-        return <img className="card-image" src={src} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
+        return <Picture src={src} card={card} onRatio={ratio} />;
       if (["mp4", "webm"].includes(extension)) return <video className="card-image" src={src} controls onLoadedMetadata={(e) => ratio(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />;
       return (
         <>
@@ -1067,7 +1105,7 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
     <>
       {frame && card.trigger ? <CoverFrame src={frame} cover={cover ?? posterOf(card, frame)} card={card} onRatio={ratio} /> : null}
       {frame && !card.trigger ? <PosterFrame src={frame} card={card} cover={cover} onHeight={onHeight} /> : null}
-      {output && base && "image" in output ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
+      {output && base && "image" in output ? <Picture src={`${base}${output.image}?run=${state.run ?? 0}`} card={card} onRatio={ratio} /> : null}
       {output && "chart" in output ? <ChartView spec={output.chart} page={card.page} /> : null}
       {output && "table" in output ? (
         <div className="card-table-wrap">
