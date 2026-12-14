@@ -247,9 +247,67 @@ function buildPlot(spec: ChartSpec, width: number, height: number, at: (p: Posit
   });
 }
 
-/** How many times the screen's pixel density the picture shown while the board moves is drawn at, so it stays sharp while a zoom enlarges it, and the cap on that density. */
-const STILL_DENSITY = 2;
-const STILL_DENSITY_MAX = 4;
+/** The picture shown while the board moves is drawn at the screen's pixel density, up to this cap. */
+const STILL_DENSITY_MAX = 2;
+/** How far past the screen's edges, as a share of its size, a chart gets its picture before the camera reaches it, and how far it may go before the picture is let go. */
+const STILL_AHEAD = "50%";
+const STILL_KEPT = "100%";
+
+function whenIdle(run: () => void): void {
+  if ("requestIdleCallback" in window) requestIdleCallback(() => run(), { timeout: 500 });
+  else setTimeout(run, 50);
+}
+
+/** Pictures wanted by charts on or near the screen, drawn one per idle moment, oldest first. */
+const stillsWaiting = new Set<() => Promise<void>>();
+let stillDrawing = false;
+
+function drawNextStill(): void {
+  if (stillDrawing || !stillsWaiting.size) return;
+  stillDrawing = true;
+  whenIdle(() => {
+    const next = stillsWaiting.values().next().value;
+    if (!next) {
+      stillDrawing = false;
+      return;
+    }
+    stillsWaiting.delete(next);
+    void next().catch(() => undefined).then(() => {
+      stillDrawing = false;
+      drawNextStill();
+    });
+  });
+}
+
+type ScreenWatch = { observer: IntersectionObserver; watchers: Map<Element, (inside: boolean) => void> };
+const screenWatches = new WeakMap<Element, Map<string, ScreenWatch>>();
+
+/** Tells whether an element lies within the board's box grown by a margin (a CSS rootMargin), now and whenever that changes. The board clips its cards, so the window grown by a margin would still be cut at the board's edge. */
+function watchScreen(element: Element, margin: string, onChange: (inside: boolean) => void): () => void {
+  const board = element.closest(".react-flow");
+  const key = board ?? document.documentElement;
+  let byMargin = screenWatches.get(key);
+  if (!byMargin) {
+    byMargin = new Map();
+    screenWatches.set(key, byMargin);
+  }
+  let watch = byMargin.get(margin);
+  if (!watch) {
+    const watchers = new Map<Element, (inside: boolean) => void>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) watchers.get(entry.target)?.(entry.isIntersecting);
+    }, { root: board, rootMargin: margin });
+    watch = { observer, watchers };
+    byMargin.set(margin, watch);
+  }
+  const { observer, watchers } = watch;
+  watchers.set(element, onChange);
+  observer.observe(element);
+  return () => {
+    watchers.delete(element);
+    observer.unobserve(element);
+  };
+}
 
 export function ChartView({ spec, page }: { spec: ChartSpec; page: string }) {
   const held = useValue("chart values", () => values.get()[page] ?? {}, [page]);
@@ -281,38 +339,57 @@ export function ChartView({ spec, page }: { spec: ChartSpec; page: string }) {
       drawn = message;
     }
     if (!(drawn instanceof SVGSVGElement)) return el.replaceChildren(drawn);
-    const still = document.createElement("img");
     const width = drawn.width.baseVal.value;
     const height = drawn.height.baseVal.value;
-    still.className = "chart-still";
-    still.alt = "";
-    still.draggable = false;
-    still.width = width;
-    still.height = height;
-    el.replaceChildren(drawn, still);
-    const vector = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(drawn)], { type: "image/svg+xml" }));
-    let bitmap: string | null = null;
+    el.replaceChildren(drawn);
     let gone = false;
-    const drawing = new Image();
-    drawing.src = vector;
-    void drawing.decode().then(() => {
-      const pen = document.createElement("canvas").getContext("2d");
-      if (gone || !pen) return;
-      const density = Math.min(STILL_DENSITY_MAX, devicePixelRatio * STILL_DENSITY);
-      pen.canvas.width = Math.ceil(width * density);
-      pen.canvas.height = Math.ceil(height * density);
-      pen.drawImage(drawing, 0, 0, pen.canvas.width, pen.canvas.height);
-      pen.canvas.toBlob((png) => {
-        if (gone || !png) return;
-        bitmap = URL.createObjectURL(png);
-        still.src = bitmap;
-        void still.decode().catch(() => undefined);
-      });
+    let near = false;
+    let still: HTMLCanvasElement | null = null;
+    const dropStill = () => {
+      stillsWaiting.delete(drawStill);
+      if (!still) return;
+      still.width = 0;
+      still.height = 0;
+      still.remove();
+      still = null;
+    };
+    const drawStill = async () => {
+      const vector = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(drawn)], { type: "image/svg+xml" }));
+      try {
+        const drawing = new Image();
+        drawing.src = vector;
+        await drawing.decode();
+        await new Promise<void>((done) => whenIdle(done));
+        if (gone || !near || still) return;
+        const picture = document.createElement("canvas");
+        const density = Math.min(STILL_DENSITY_MAX, devicePixelRatio || 1);
+        picture.className = "chart-still";
+        picture.setAttribute("aria-hidden", "true");
+        picture.width = Math.ceil(width * density);
+        picture.height = Math.ceil(height * density);
+        picture.style.width = `${width}px`;
+        picture.getContext("2d")?.drawImage(drawing, 0, 0, picture.width, picture.height);
+        el.append(picture);
+        still = picture;
+      } finally {
+        URL.revokeObjectURL(vector);
+      }
+    };
+    const stopWatchingNear = watchScreen(el, STILL_AHEAD, (inside) => {
+      near = inside;
+      if (!near) return void stillsWaiting.delete(drawStill);
+      if (still) return;
+      stillsWaiting.add(drawStill);
+      drawNextStill();
+    });
+    const stopWatchingFar = watchScreen(el, STILL_KEPT, (inside) => {
+      if (!inside) dropStill();
     });
     return () => {
       gone = true;
-      URL.revokeObjectURL(vector);
-      if (bitmap) URL.revokeObjectURL(bitmap);
+      dropStill();
+      stopWatchingNear();
+      stopWatchingFar();
     };
   }, [spec, size, held]);
 
