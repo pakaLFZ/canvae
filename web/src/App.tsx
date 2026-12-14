@@ -11,6 +11,7 @@ import { react, transact } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
 import { useEffect, useState } from "react";
 import { Board } from "./Board";
+import { zoomedOut } from "./camera";
 import { COLLAPSED_H, freeId, SETTLING } from "./CardShape";
 import { CommentLayer } from "./Comments";
 import { DrawingLayer } from "./Draw";
@@ -283,10 +284,11 @@ function noteBoardWheel(): () => void {
   return () => removeEventListener("wheel", onWheel, { capture: true });
 }
 
-/** While the camera moves, the root carries `board-moving`, which the stylesheet uses to keep a pan or zoom cheap. */
+/** While the camera moves, the root carries `board-moving`, and while it rests zoomed out below FAR_ZOOM, `board-far`; the stylesheet uses both to show pictures instead of live content. */
 function markMoving(): () => void {
   return react("board moving", () => {
     document.documentElement.classList.toggle("board-moving", editor.getCameraState() === "moving");
+    document.documentElement.classList.toggle("board-far", zoomedOut.get());
   });
 }
 

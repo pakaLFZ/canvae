@@ -16,7 +16,7 @@
  * - Arrows run from card to card, border to border.
  *
  * For speed while the board moves, as in tldraw: the camera moves once per animation frame, a card off the screen is not
- * drawn (`visibility: hidden`, except while the server measures or photographs the board), and nothing under the
+ * drawn (`visibility: hidden`, and `content-visibility: hidden` past half a viewport; never while the server measures or photographs the board), and nothing under the
  * pointer is hit-tested while the camera moves. A chart shows a picture of itself while the camera moves, since the
  * browser lays SVG text out again at every scale, and the zoom level shows once the camera rests.
  */
