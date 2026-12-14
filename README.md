@@ -6,13 +6,7 @@ The canvas is drawn by [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT
 
 ## Install
 
-```bash
-pip install canvae
-```
-
-The wheel carries a single canvae executable (Linux x86_64 and aarch64 with glibc 2.17 or newer, macOS 13 or newer on Intel and Apple silicon, Windows x86_64), the web app and the manual; nothing else is needed, and card scripts run with whatever `python3` the board names.
-
-From source, with [bun](https://bun.sh):
+With [bun](https://bun.sh):
 
 ```bash
 git clone https://github.com/pakaLFZ/canvae && cd canvae
@@ -20,11 +14,11 @@ bun install && (cd web && bun install && bunx vite build)
 ln -s "$PWD/bin/canvae" ~/.local/bin/canvae
 ```
 
-`bin/canvae` runs `src/cli/main.ts` with bun. `python3 scripts/build-wheels.py [target ...]` builds the wheels into `dist-pypi/` (bun cross-compiles every platform from one machine).
+`bin/canvae` runs `src/cli/main.ts` with bun.
 
 Boards and workspaces made under the earlier name, tabula, keep working as they are: their `.tabula/` folder and `tabula.json` are read where no `.canvae/` or `canvae.json` exists, and `TABULA_*` settings are read where no `CANVAE_*` one is set.
 
-A comment's pictures are taken in the user's own browser; the server's fallback pictures of comments, posters and shots use Playwright's Chromium (`bunx playwright install chromium`, in a source install; the pip build carries no Playwright), and without it a comment the browser could not picture is kept without one.
+A comment's pictures are taken in the user's own browser; the server's fallback pictures of comments, posters and shots use Playwright's Chromium (`bunx playwright install chromium`), and without it a comment the browser could not picture is kept without one.
 
 ### Install with an agent
 
@@ -32,7 +26,7 @@ Paste this prompt into a coding agent (Claude Code, Codex or another) on the mac
 
 ```text
 Install canvae and report the outcome of each step.
-1. `python3 -m pip install --user canvae` (inside a virtual environment, `pip install canvae`); make sure the folder pip puts scripts in (~/.local/bin for --user) is on PATH.
+1. Install bun (https://bun.sh) if it is missing, then `git clone https://github.com/pakaLFZ/canvae && cd canvae && bun install && (cd web && bun install && bunx vite build)`, and `ln -s "$PWD/bin/canvae" ~/.local/bin/canvae`; make sure ~/.local/bin is on PATH.
 2. `canvae skill install` (writes ~/.claude/skills/canvae/SKILL.md); for agents that read ~/.agents/skills also run `canvae skill install --agents`.
 3. Check: `canvae --help` prints the verbs and `canvae manual | head -5` prints the manual. Do not start a server; tell me to run `canvae home` to open the default workspace (~/canvae-boards) in the browser.
 ```
