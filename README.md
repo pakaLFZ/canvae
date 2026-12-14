@@ -2,7 +2,7 @@
 
 A canvas of live cards for research. Scripts draw charts, tables, images and HTML pages as cards on titled pages; sliders and choices rerun the cards that depend on them; comments drawn over the cards are answered by agents from the command line.
 
-![A canvae board](docs/shots/board.png)
+![A canvae board: the Comment tool boxes the energy chart of an ALF NEB band, shown below its cavitas player, asks for a red, thicker curve, and the chart is restyled](docs/shots/board.gif)
 
 Pages are listed on the left. The bar at the bottom selects, pans, writes text, comments, draws, searches and zooms. The right panel holds the comments.
 
