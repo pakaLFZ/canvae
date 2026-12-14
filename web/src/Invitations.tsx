@@ -12,6 +12,7 @@ import { ArrowRight, LocateFixed } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Box, type Editor, useEditor } from "./editor";
 import { MarkdownView } from "./Markdown";
+import { ensurePage, hasCards, placeCamera } from "./pages";
 import { answeredHere, answerInvitation, board, invitations, pageIdOf, problem, shapeIdOf, type Card, type Invitation } from "./model";
 
 const FOLLOW_MS = 700;
@@ -62,7 +63,9 @@ function clearArea(editor: Editor): { x: number; y: number; w: number; h: number
 export function follow(editor: Editor, invitation: Invitation): void {
   const page = board.get()?.pages.find((p) => p.id === invitation.page);
   if (!page) return void problem.set(`this board has no page ${invitation.page} any more`);
+  if (!hasCards(page.id)) return void ensurePage(page.id).then(() => follow(editor, invitation));
   const card = invitation.card && page.cards.some((c) => c.id === invitation.card) ? invitation.card : null;
+  placeCamera(page.id);
   history.pushState({ page: page.id, card }, "", `?${new URLSearchParams({ page: page.id, ...(card ? { card } : {}) })}`);
   editor.setCurrentPage(pageIdOf(page.id));
   const target = card ? editor.getShapePageBounds(shapeIdOf(page.id, card)) : invitation.region ? new Box(...invitation.region) : null;

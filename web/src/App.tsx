@@ -7,15 +7,15 @@
  * (page and camera) is kept for the tab, so a reload comes back to it. A file dropped or pasted on the board becomes a
  * card where it fell; a pasted address becomes an embed, a pasted DOI a paper, pasted words a text block.
  */
-import { react, transact } from "@tldraw/state";
+import { react } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
 import { useEffect, useState } from "react";
 import { Board } from "./Board";
-import { COLLAPSED_H, freeId, SETTLING } from "./CardShape";
+import { freeId, SETTLING } from "./CardShape";
 import { CommentLayer } from "./Comments";
 import { DrawingLayer } from "./Draw";
 import { InvitationDialog, InvitationHighlight } from "./Invitations";
-import { Box, CARD, editor, THREAD, type CardShape, type Editor, type Shape, type ShapeId, type ThreadShape } from "./editor";
+import { Box, editor, type Editor } from "./editor";
 import { keepGroupsSelected } from "./groups";
 import {
   activeCard,
@@ -25,7 +25,7 @@ import {
   boardWheel,
   cardKey,
   cardStates,
-  loadBoard,
+  invitations,
   loadComments,
   loadDrawings,
   loadInvitations,
@@ -40,7 +40,6 @@ import {
   setValue,
   shapeIdOf,
   TAB,
-  threadIdOf,
   TOKEN,
   uploadFile,
   viewOnly,
@@ -48,6 +47,7 @@ import {
   type Card,
 } from "./model";
 import { goTo } from "./navigate";
+import { cardShape, sameShape, ensurePage, followCurrentPage, hasCards, loadBoard, placeCamera, reloadBoard } from "./pages";
 import { Panel } from "./Panel";
 import { Rail } from "./Rail";
 import { SearchDialog } from "./Search";
@@ -85,43 +85,6 @@ const VIEW_KEY = `canvae.view.${TOKEN}`;
 (window as unknown as { __CANVAE_EDITOR__: Editor }).__CANVAE_EDITOR__ = editor;
 if (SHOT_PAGE || SETTLING) document.documentElement.classList.add("no-cull");
 
-function cardShape(card: Card): CardShape {
-  return { id: shapeIdOf(card.page, card.id), type: CARD, x: card.x, y: card.y, props: { w: card.w, h: card.collapsed ? COLLAPSED_H : card.h, page: card.page, card: card.id, section: !!card.section } };
-}
-
-function threadShape(page: string, header: { id: string; title: string; x: number; y: number; w: number }): ThreadShape {
-  return { id: threadIdOf(page, header.id), type: THREAD, x: header.x, y: header.y, props: { w: header.w, h: 32, page, thread: header.id, title: header.title } };
-}
-
-function sameShape(a: Shape | undefined, b: Shape): boolean {
-  if (!a || a.type !== b.type || a.x !== b.x || a.y !== b.y || a.props.w !== b.props.w || a.props.h !== b.props.h) return false;
-  if (a.type === CARD) return !!a.props.section === !!(b as CardShape).props.section;
-  return a.props.title === (b as ThreadShape).props.title;
-}
-
-/** Make the editor's pages, cards and thread headers match the board. */
-function mirror(loaded: BoardData): void {
-  transact(() => {
-    editor.pages.set(loaded.pages.map((page) => ({ id: pageIdOf(page.id), name: page.title })));
-    const first = loaded.pages[0];
-    if (first && !loaded.pages.some((p) => pageIdOf(p.id) === editor.getCurrentPageId())) editor.setCurrentPage(pageIdOf(first.id));
-    const wanted = new Set<ShapeId>();
-    const put: Shape[] = [];
-    for (const page of loaded.pages) {
-      const shapes: Shape[] = [];
-      for (const card of page.cards) shapes.push(cardShape(card));
-      for (const header of page.layout?.threads ?? []) shapes.push(threadShape(page.id, header));
-      for (const shape of shapes) {
-        wanted.add(shape.id);
-        if (!sameShape(editor.getShape(shape.id), shape)) put.push(shape);
-      }
-    }
-    const gone: ShapeId[] = [];
-    for (const id of Object.keys(editor.shapes.get()) as ShapeId[]) if (!wanted.has(id)) gone.push(id);
-    editor.putShapes(put, gone);
-  });
-}
-
 function placeCard(card: Card): void {
   const shape = cardShape(card);
   if (!sameShape(editor.getShape(shape.id), shape)) editor.putShapes([shape]);
@@ -130,12 +93,12 @@ function placeCard(card: Card): void {
 function listen(): () => void {
   const events = new EventSource(`${BASE}/api/events`);
   let lost = false;
-  const reload = () => void loadBoard().then(mirror);
+  const reload = () => void reloadBoard();
   events.onmessage = (message) => {
     const event = JSON.parse(message.data) as Record<string, any>;
     if (event.type === "board") reload();
     if (event.type === "card-state") cardStates.set({ ...cardStates.get(), [cardKey(event.page, event.card)]: event.state });
-    if (event.type === "card") {
+    if (event.type === "card" && hasCards(event.page)) {
       const current = board.get();
       if (current) {
         const pages = current.pages.map((p) => (p.id === event.page ? { ...p, cards: p.cards.map((c) => (c.id === event.card.id ? event.card : c)) } : p));
@@ -145,7 +108,10 @@ function listen(): () => void {
     }
     if (event.type === "variable" && event.from !== TAB) setValue(event.page, event.name, event.variable.value);
     if (event.type === "comment") void loadComments();
-    if (event.type === "invitation") putInvitation(event.invitation);
+    if (event.type === "invitation") {
+      putInvitation(event.invitation);
+      fetchInvitedPages();
+    }
     if (event.type === "drawings" && event.from !== TAB) setPageStrokes(event.page, event.strokes);
     if (event.type === "spaced") {
       const moves = event.moved as { id: string; from: { x: number; y: number }; to: { x: number; y: number } }[];
@@ -328,30 +294,41 @@ function keepView(): () => void {
   };
 }
 
-/** Where to look first: the address's page and card, else the view this tab last had, else every page fitted. */
-function firstView(loaded: BoardData): void {
-  for (const page of loaded.pages) {
-    editor.setCurrentPage(pageIdOf(page.id));
-    fitCards(editor, false);
+function storedView(): { page: string; camera: { x: number; y: number; z: number } } | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as { page: string; camera: { x: number; y: number; z: number } } | null;
+  } catch {
+    return null;
   }
+}
+
+/** The page that opens first, fetched beside the board: the shot's, else the address's, else the one this tab last had. */
+const firstPage = () => SHOT_PAGE ?? query.get("page") ?? storedView()?.page ?? null;
+
+/** Where to look first: the address's page and card, else the view this tab last had, else the first page fitted. */
+function firstView(loaded: BoardData): void {
   const page = query.get("page");
   if (page && loaded.pages.some((p) => p.id === page)) return goTo(editor, page, query.get("card"), false);
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as { page: string; camera: { x: number; y: number; z: number } } | null;
-    if (kept && loaded.pages.some((p) => p.id === kept.page)) {
-      editor.setCurrentPage(pageIdOf(kept.page));
-      editor.setCamera(kept.camera, { immediate: true });
-      return;
-    }
-  } catch {
-    // no stored view: fall through to the first page
+  const kept = storedView();
+  if (kept && loaded.pages.some((p) => p.id === kept.page)) {
+    editor.setCurrentPage(pageIdOf(kept.page));
+    editor.setCamera(kept.camera, { immediate: true });
+    placeCamera(kept.page);
+    return;
   }
   if (loaded.pages[0]) editor.setCurrentPage(pageIdOf(loaded.pages[0].id));
+}
+
+/** The pages pending invitations point to are fetched, so an invitation names its card. */
+function fetchInvitedPages(): void {
+  if (!board.get()) return;
+  for (const invitation of invitations.get()) if (invitation.status === "pending") void ensurePage(invitation.page);
 }
 
 /** Shot mode, for the server's screenshots: one page, the camera on the region, then a ready flag. */
 async function shoot(): Promise<void> {
   if (!SHOT_PAGE || !SHOT_REGION) return;
+  placeCamera(SHOT_PAGE);
   editor.setCurrentPage(pageIdOf(SHOT_PAGE));
   const [x, y, w, h] = SHOT_REGION as [number, number, number, number];
   editor.zoomToBounds(new Box(x, y, w, h), { inset: 0, immediate: true });
@@ -386,19 +363,19 @@ export function App() {
   }, [locked]);
   useEffect(() => {
     let stopped = false;
-    const stops = [keepGroupsSelected(editor), startThreadDrag(editor, () => void loadBoard().then(mirror)), listen(), releaseActiveCard(), noteBoardWheel(), markMoving(), trackPointer(), ...(READ_ONLY ? [] : [takeContent()])];
-    void loadBoard().then((loaded) => {
+    const stops = [keepGroupsSelected(editor), startThreadDrag(editor, () => void reloadBoard()), listen(), releaseActiveCard(), noteBoardWheel(), markMoving(), trackPointer(), ...(READ_ONLY ? [] : [takeContent()])];
+    void loadBoard(firstPage()).then((loaded) => {
       if (stopped) return;
-      mirror(loaded);
       if (SHOT_PAGE) void shoot();
       else {
         firstView(loaded);
         stops.push(keepView());
+        void loadInvitations().then(fetchInvitedPages);
       }
+      stops.push(followCurrentPage());
     });
     void loadComments();
     void loadDrawings();
-    if (!SHOT_PAGE) void loadInvitations();
     if (!SHOT_PAGE) reportLoad();
     return () => {
       stopped = true;
