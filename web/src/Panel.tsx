@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
 import { pushUndo } from "./undo";
+import { placeCamera } from "./pages";
 import { seeNow } from "./commentView";
 import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, say, type BoardComment, type CommentStatus, copyPageReference, alignPage, saveCard, setSmartGesture, setViewOnly, setWarmAll, setWrapCode, smartGestures, viewOnly, warmsAll, wrapsCode } from "./model";
 
@@ -137,6 +138,7 @@ function show(editor: Editor, comment: BoardComment): void {
   openComment.set(comment.id);
   if (editor.getCurrentPageId() !== `page:${comment.page}`) editor.setCurrentPage(`page:${comment.page}` as never);
   if (!comment.region) return;
+  placeCamera(comment.page);
   const [x, y, w, h] = comment.region;
   const view = editor.getViewportPageBounds();
   const inside = x >= view.minX && y >= view.minY && x + w <= view.maxX && y + h <= view.maxY;

@@ -155,17 +155,38 @@ export class BoardApp {
     return { ...card, ...(words !== undefined ? { text: words } : {}), version, ...(card.cover ? { coverVersion } : {}), state: this.publicState(this.runner.state(card)) };
   }
 
+  /** One page as the browser draws it: its cards with their state, and its threads laid out. */
+  pageView(id: string) {
+    const page = this.store.page(id);
+    const cards = [];
+    for (const card of this.store.cardsOf(id)) cards.push(this.cardView(card));
+    const state = this.threadState(id);
+    return { ...page, ...(state ? { threads: state.threads, layout: { origin: state.origin, threads: state.layout.threads } } : {}), cards };
+  }
+
+  private boardFields() {
+    const tree = this.store.tree();
+    return { title: this.store.board.title, token: this.token, root: this.store.root, look: this.store.board.look ?? "cards", figureNumbers: this.store.board.figureNumbers ?? false, grid: this.store.board.grid ?? null, rail: tree.rail, folders: tree.folders };
+  }
+
   boardView() {
     const pages = [];
+    for (const id of this.store.board.pages) pages.push(this.pageView(id));
+    return { ...this.boardFields(), pages };
+  }
+
+  /** The board with each page named but not its cards, which the browser fetches a page at a time; each page counts its figures and top-level sections, so figure and group numbers run across pages the browser has not fetched. */
+  shellView() {
+    const pages = [];
     for (const id of this.store.board.pages) {
-      const page = this.store.page(id);
-      const cards = [];
-      for (const card of this.store.cardsOf(id)) cards.push(this.cardView(card));
-      const state = this.threadState(id);
-      pages.push({ ...page, ...(state ? { threads: state.threads, layout: { origin: state.origin, threads: state.layout.threads } } : {}), cards });
+      const cards = this.store.cardsOf(id);
+      let figures = 0;
+      for (const card of cards) if (card.text === undefined && card.source === undefined && card.control === undefined && card.button === undefined && !card.section) figures += 1;
+      let sections = 0;
+      for (const number of Object.values(groupNumbers([{ id, cards }])[id] ?? {})) if (!number.includes(".")) sections += 1;
+      pages.push({ id, title: this.store.page(id).title, figures, sections });
     }
-    const tree = this.store.tree();
-    return { title: this.store.board.title, token: this.token, root: this.store.root, look: this.store.board.look ?? "cards", figureNumbers: this.store.board.figureNumbers ?? false, grid: this.store.board.grid ?? null, rail: tree.rail, folders: tree.folders, pages };
+    return { ...this.boardFields(), pages };
   }
 
   emit(event: Record<string, unknown>): void {
@@ -1190,6 +1211,8 @@ export class BoardApp {
 
   private defineRoutes(): void {
     this.routes.on("GET", "/api/board", () => this.boardView());
+    this.routes.on("GET", "/api/board/shell", () => this.shellView());
+    this.routes.on("GET", "/api/board/pages/([^/]+)", ([id]) => this.pageView(id!));
     this.routes.on("GET", "/api/outline", () => ({ outline: this.outline() }));
     this.routes.on("POST", "/api/search", (_p, body) => searchIn(this.searchEntries(), text(body.query, "query", 'canvae search "<words>"')));
     this.routes.on("GET", "/api/check", async () => this.check());

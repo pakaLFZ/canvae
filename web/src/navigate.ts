@@ -5,6 +5,7 @@
 import type { Editor } from "./editor";
 import { parseLink } from "../../src/core/refs";
 import { board, BASE, cardKey, pageIdOf, PREFIX, problem, shapeIdOf, TOKEN } from "./model";
+import { ensurePage, hasCards, placeCamera } from "./pages";
 
 const ZOOM_MS = 220;
 
@@ -18,7 +19,15 @@ export function addressOf(page: string, card?: string | null): string {
 export function goTo(editor: Editor, page: string, card: string | null, remember = true): void {
   if (!board.get()?.pages.some((p) => p.id === page)) return void problem.set(`this board has no page ${page}`);
   if (remember) history.pushState({ page, card }, "", `?${new URLSearchParams({ page, ...(card ? { card } : {}) })}`);
+  placeCamera(page);
   editor.setCurrentPage(pageIdOf(page));
+  if (hasCards(page)) return land(editor, page, card);
+  void ensurePage(page).then(() => {
+    if (editor.getCurrentPageId() === pageIdOf(page)) land(editor, page, card);
+  });
+}
+
+function land(editor: Editor, page: string, card: string | null): void {
   const bounds = card ? editor.getShapePageBounds(shapeIdOf(page, card)) : editor.getCurrentPageBounds();
   if (!bounds) return void (card && problem.set(`page ${page} has no card ${card}`));
   editor.zoomToBounds(bounds, { inset: 96, animation: { duration: ZOOM_MS }, targetZoom: 1 });

@@ -112,6 +112,11 @@ export interface Page {
   /** Where the server's thread layout puts each thread's header, and where the first thread starts. */
   layout?: { origin: { x: number; y: number }; threads: ThreadBox[] };
   cards: Card[];
+  /** Whether its cards, variables and groups have been fetched; until then it holds none and only its counts below. */
+  loaded?: boolean;
+  /** How many figure cards and top-level sections it holds, as the board's first load counts them, for the numbers on the pages after it. */
+  figures?: number;
+  sections?: number;
 }
 
 export interface Folder {
@@ -133,16 +138,32 @@ export interface Board {
 
 const isFigure = (card: Card) => card.text === undefined && card.control === undefined && card.button === undefined && !card.section;
 
+function figureCount(page: Page): number {
+  if (!page.loaded) return page.figures ?? 0;
+  let count = 0;
+  for (const card of page.cards) if (isFigure(card)) count += 1;
+  return count;
+}
+
+function topSectionCount(page: Page): number {
+  if (!page.loaded) return page.sections ?? 0;
+  let count = 0;
+  for (const number of Object.values(groupNumbers([page])[page.id] ?? {})) if (!number.includes(".")) count += 1;
+  return count;
+}
+
 /** The figure number of a card when the board numbers its captions: figure cards in page order, then top to bottom, left to right. */
 export function figureNumber(current: Board | null, page: string, id: string): number | null {
   if (!current?.figureNumbers) return null;
-  let number = 0;
+  let before = 0;
   for (const p of current.pages) {
-    const figures = p.cards.filter(isFigure).sort((a, b) => a.y - b.y || a.x - b.x);
-    for (const card of figures) {
-      number += 1;
-      if (p.id === page && card.id === id) return number;
+    if (p.id !== page) {
+      before += figureCount(p);
+      continue;
     }
+    const figures = p.cards.filter(isFigure).sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const [index, card] of figures.entries()) if (card.id === id) return before + index + 1;
+    return null;
   }
   return null;
 }
@@ -150,7 +171,18 @@ export function figureNumber(current: Board | null, page: string, id: string): n
 /** The group number of a section, written in front of its title: sections in page order, then top to bottom, left to right; a section inside another is numbered within it (2.1). */
 export function groupNumber(current: Board | null, page: string, id: string): string | null {
   if (!current) return null;
-  return groupNumbers(current.pages)[page]?.[id] ?? null;
+  let before = 0;
+  for (const p of current.pages) {
+    if (p.id !== page) {
+      before += topSectionCount(p);
+      continue;
+    }
+    const own = groupNumbers([p])[page]?.[id];
+    if (!own) return null;
+    const [top, ...inner] = own.split(".");
+    return [String(Number(top) + before), ...inner].join(".");
+  }
+  return null;
 }
 
 export interface CommentMessage {
@@ -352,19 +384,43 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
   return answer;
 }
 
-export async function loadBoard(): Promise<Board> {
-  const loaded = (await call("GET", "/api/board")) as Board;
-  const states: Record<string, CardState> = {};
-  const held: Record<string, Record<string, number | string>> = {};
-  for (const page of loaded.pages) {
-    held[page.id] = {};
-    for (const [name, variable] of Object.entries(page.variables)) held[page.id]![name] = variable.value;
-    for (const card of page.cards) states[cardKey(page.id, card.id)] = card.state;
+let shellAsks = 0;
+
+/** The board with its pages named and counted but not their cards (`GET /api/board/shell`); the pages already fetched keep their cards. Null when a later call has overtaken this one. */
+export async function loadShell(): Promise<Board | null> {
+  const ask = ++shellAsks;
+  const shell = (await call("GET", "/api/board/shell")) as Board;
+  if (ask !== shellAsks) return null;
+  const fetched = new Map<string, Page>();
+  for (const page of board.get()?.pages ?? []) if (page.loaded) fetched.set(page.id, page);
+  const pages: Page[] = [];
+  for (const named of shell.pages) {
+    const kept = fetched.get(named.id);
+    pages.push(kept ? { ...kept, title: named.title, figures: named.figures, sections: named.sections } : { ...named, variables: {}, cards: [] });
   }
-  cardStates.set(states);
-  values.set(held);
+  const loaded = { ...shell, pages };
   board.set(loaded);
   return loaded;
+}
+
+/** One page with its cards, variables and groups, or null when the board has no such page. */
+export async function fetchPage(id: string): Promise<Page | null> {
+  const res = await fetch(`${BASE}/api/board/pages/${encodeURIComponent(id)}`).catch(() => null);
+  return res?.ok ? ((await res.json()) as Page) : null;
+}
+
+/** Put a fetched page in the board, with its cards' states and its variables' values. */
+export function putPage(fetched: Page): Page {
+  const page = { ...fetched, loaded: true };
+  const states: Record<string, CardState> = { ...cardStates.get() };
+  for (const card of page.cards) states[cardKey(page.id, card.id)] = card.state;
+  const held: Record<string, number | string> = {};
+  for (const [name, variable] of Object.entries(page.variables)) held[name] = variable.value;
+  const current = board.get();
+  if (current) board.set({ ...current, pages: current.pages.map((p) => (p.id === page.id ? { ...page, figures: p.figures, sections: p.sections } : p)) });
+  cardStates.set(states);
+  values.set({ ...values.get(), [page.id]: held });
+  return page;
 }
 
 export async function loadComments(): Promise<void> {
