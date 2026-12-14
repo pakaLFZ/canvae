@@ -25,7 +25,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useValue } from "@tldraw/state-react";
 import type { Grid } from "../../src/core/grid";
 import { embedSource, fillValues, isModel, netronPage } from "../../src/core/refs";
-import { boardPoint, pinchTracker } from "./camera";
+import { boardPoint, pinchTracker, zoomedOut } from "./camera";
 import { ChartView } from "./Chart";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
@@ -455,20 +455,28 @@ function HtmlFrame({ src, card, onHeight, bound, page, onLoaded }: { src: string
 }
 
 const NEAR_VIEWPORTS = 0.5;
+
+/** Whether a card is on screen or within half a viewport of it, where camera.ts's cullCards keeps its content laid out. */
+function nearView(editor: Editor, card: Card): boolean {
+  const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
+  const view = editor.getViewportPageBounds();
+  if (!bounds) return true;
+  const gx = view.w * NEAR_VIEWPORTS;
+  const gy = view.h * NEAR_VIEWPORTS;
+  return bounds.maxX > view.minX - gx && bounds.minX < view.maxX + gx && bounds.maxY > view.minY - gy && bounds.minY < view.maxY + gy;
+}
 const SMALL_ON_SCREEN = 200;
 const HOVER_DELAY = 0;
 const IDLE_AFTER_TOUCH = 4000;
 /** How near (screen px) the pointer comes to a card before its frame wakes, so it is live by the time the pointer is over it. */
 const APPROACH = 120;
-/** How many frames the warm-up keeps live on the screen besides the ones under or near the pointer, and how often (ms) it wakes the next one. */
-const MAX_WARM = 6;
+/** How many frames may be live at once, the ones in use counted first (4 on a touch or small screen, 6 otherwise; a page set to warm every card is not held to it), and how often (ms) the warm-up wakes the next one. */
+const LIVE_FRAMES_MAX = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 800 ? 4 : 6;
 const WARM_EVERY = 80;
 const IDLE_AFTER_MEASURE = 400;
 const MEASURE_STEADY = 600;
 const SNAPSHOT_WAIT = 250;
-const SEEN_SHARE_OF_CARD = 0.5;
-const SCREEN_SHARE_KEPT_LIVE = 0.1;
-const SNAPSHOT_DENSITY_MAX = 4;
+const SNAPSHOT_DENSITY_MAX = 1;
 const LAST_VIEW_EVERY = 1000;
 
 /** Whether the board is moving under the pointer: a card dragged or resized, or the camera panning or zooming. Frames are not mounted, put to sleep or copied then, since each of those holds the main thread the drag needs. */
@@ -483,44 +491,52 @@ function whenIdle(run: () => void): void {
 }
 
 /**
- * The warm-up: every frame on screen and big enough to read asks to go live once the board stops, and is woken one at a
- * time, nearest the pointer first, up to MAX_WARM at once, so a viewer is usually live before the pointer reaches it.
+ * The warm-up: every frame on screen and big enough to read asks to go live once the board stops. The frames in use (under or near the pointer, or clicked into) take their places first; the rest of LIVE_FRAMES_MAX goes to the askers nearest the pointer (else the view's centre), woken one at a time, so a viewer is usually live before the pointer reaches it. A granted frame that falls out of that number, because a nearer one asked or a frame came into use, is put back to sleep.
  */
-const warmWaiting = new Map<string, { distance: () => number; grant: () => void }>();
+type Warm = { distance: () => number; grant: () => void; revoke: () => void };
+const warmAsking = new Map<string, Warm>();
 const warmGranted = new Set<string>();
+const inUse = new Set<string>();
 let warmTimer: ReturnType<typeof setTimeout> | undefined;
 
-function askWarm(key: string, distance: () => number, grant: () => void): void {
-  if (warmGranted.has(key)) return grant();
-  warmWaiting.set(key, { distance, grant });
+function askWarm(key: string, warm: Warm): void {
+  warmAsking.set(key, warm);
+  if (warmGranted.has(key)) warm.grant();
   pumpWarm();
 }
 
 function dropWarm(key: string): void {
-  warmWaiting.delete(key);
+  warmAsking.delete(key);
   if (warmGranted.delete(key)) pumpWarm();
+}
+
+function markInUse(key: string, used: boolean): void {
+  if (used === inUse.has(key)) return;
+  if (used) inUse.add(key);
+  else inUse.delete(key);
+  pumpWarm();
 }
 
 function pumpWarm(): void {
   if (warmTimer !== undefined) return;
   warmTimer = setTimeout(() => {
     warmTimer = undefined;
-    if (!warmWaiting.size || warmGranted.size >= MAX_WARM) return;
-    let nearest: string | null = null;
-    let best = Infinity;
-    for (const [key, entry] of warmWaiting) {
-      const distance = entry.distance();
-      if (distance < best) {
-        best = distance;
-        nearest = key;
+    const ranked: { key: string; warm: Warm; distance: number }[] = [];
+    for (const [key, warm] of warmAsking) if (!inUse.has(key)) ranked.push({ key, warm, distance: warm.distance() });
+    ranked.sort((a, b) => a.distance - b.distance);
+    const room = LIVE_FRAMES_MAX - inUse.size;
+    let woke = false;
+    for (let place = 0; place < ranked.length; place++) {
+      const { key, warm } = ranked[place]!;
+      if (place >= room) {
+        if (warmGranted.delete(key)) warm.revoke();
+      } else if (!woke && !warmGranted.has(key)) {
+        warmGranted.add(key);
+        warm.grant();
+        woke = true;
       }
     }
-    if (nearest === null) return;
-    const entry = warmWaiting.get(nearest)!;
-    warmWaiting.delete(nearest);
-    warmGranted.add(nearest);
-    entry.grant();
-    pumpWarm();
+    if (woke) pumpWarm();
   }, WARM_EVERY);
 }
 
@@ -627,8 +643,8 @@ function captureFrame(frame: HTMLIFrameElement | null, under: HTMLImageElement |
  * a viewport around it), big enough on screen to be read, and touched (the pointer over the card, or clicked into). The
  * rest of the time a poster stands in at the same size and place: the server's PNG of the card, or, once the frame has
  * been live, a picture of the frame's own view taken as it was put to sleep (its answer to {board: "snapshot"}, else
- * its canvases copied over the poster). A frame goes live without being touched, and stays live, while at least half of
- * it is in view and that part fills a tenth of the screen, once the board stops moving. A settling
+ * its canvases copied over the poster). A frame on screen also goes live untouched, and stays live, while the warm-up keeps
+ * it a place among LIVE_FRAMES_MAX; below FAR_ZOOM no frame is live unless its page warms every card. A settling
  * browser keeps every frame live, a shot every frame near its region.
  */
 function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; cover: string | null; onHeight: (h: number) => void }) {
@@ -657,18 +673,7 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
     return () => clearInterval(timer);
   }, [mounted]);
   const active = useValue("active", () => activeCard.get() === key, [key]);
-  const near = useValue(
-    "near the viewport",
-    () => {
-      const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
-      const view = editor.getViewportPageBounds();
-      if (!bounds) return true;
-      const gx = view.w * NEAR_VIEWPORTS;
-      const gy = view.h * NEAR_VIEWPORTS;
-      return bounds.maxX > view.minX - gx && bounds.minX < view.maxX + gx && bounds.maxY > view.minY - gy && bounds.minY < view.maxY + gy;
-    },
-    [card.page, card.id],
-  );
+  const near = useValue("near the viewport", () => nearView(editor, card), [card.page, card.id]);
   const small = useValue("small on screen", () => card.w * editor.getZoomLevel() < SMALL_ON_SCREEN, [card.w]);
   const onScreen = useValue(
     "on screen",
@@ -692,41 +697,39 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
   );
   const [granted, setGranted] = useState(false);
   const warmAll = useValue("warm every card", () => !SHOT && !SETTLE && warmsAll(card.page), [card.page]);
-  const warmable = near && onScreen && !small && !SETTLE && !SHOT;
+  const far = useValue(zoomedOut);
+  const warmable = near && onScreen && !small && !far && !SETTLE && !SHOT;
+  const view = useRestingView(editor);
   useEffect(() => {
     if (!warmable) {
       dropWarm(key);
       setGranted(false);
       return;
     }
-    askWarm(
-      key,
-      () => {
+    askWarm(key, {
+      distance: () => {
         const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
         const at = pointerAt.get() ?? editor.getViewportPageBounds().center;
         return bounds ? Math.hypot(bounds.center.x - at.x, bounds.center.y - at.y) : Infinity;
       },
-      () => setGranted(true),
-    );
+      grant: () => setGranted(true),
+      revoke: () => setGranted(false),
+    });
   }, [warmable]);
-  useEffect(() => () => dropWarm(key), []);
+  useEffect(() => {
+    if (warmable) pumpWarm();
+  }, [view]);
+  useEffect(
+    () => () => {
+      dropWarm(key);
+      markInUse(key, false);
+    },
+    [],
+  );
   useEffect(() => {
     if (near && !small) prefetch(src);
   }, [near, small, src]);
   const moving = useValue("board moving", () => boardMoving(editor), [editor]);
-  const prominent = useValue(
-    "large and in view",
-    () => {
-      const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
-      const view = editor.getViewportPageBounds();
-      if (!bounds) return false;
-      const seenW = Math.max(0, Math.min(bounds.maxX, view.maxX) - Math.max(bounds.minX, view.minX));
-      const seenH = Math.max(0, Math.min(bounds.maxY, view.maxY) - Math.max(bounds.minY, view.minY));
-      const seen = seenW * seenH;
-      return seen >= bounds.w * bounds.h * SEEN_SHARE_OF_CARD && seen >= view.w * view.h * SCREEN_SHARE_KEPT_LIVE;
-    },
-    [card.page, card.id],
-  );
   useEffect(() => {
     const element = host.current?.closest(".card") ?? host.current;
     if (!element) return;
@@ -743,15 +746,17 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
   if (interacting) touched.current = true;
   const unmeasured = measuring && !card.fixed && !measured.has(`${key}|${src}`);
   const forcedLive = SHOT || SETTLE;
-  const wanted = SETTLE || warmAll || (near && (forcedLive || broken || unmeasured || prominent || granted || (!small && interacting)));
+  const used = !small && !far && interacting;
+  useEffect(() => markInUse(key, mounted && used), [mounted, used]);
+  const wanted = SETTLE || warmAll || (near && (forcedLive || broken || ((unmeasured || granted || used) && !far)));
   useEffect(() => {
     if (moving && !SETTLE) return;
     if (wanted) {
       const timer = setTimeout(() => setMounted(true), forcedLive || active || unmeasured || broken ? 0 : HOVER_DELAY);
       return () => clearTimeout(timer);
     }
-    if (!mounted || prominent || granted || warmAll) return;
-    const leaving = !near || small;
+    if (!mounted || granted || warmAll) return;
+    const leaving = !near || small || far;
     const timer = setTimeout(
       () => {
         const frame = liveFrame();
@@ -767,7 +772,7 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
       leaving ? 0 : touched.current ? IDLE_AFTER_TOUCH : IDLE_AFTER_MEASURE,
     );
     return () => clearTimeout(timer);
-  }, [wanted, mounted, near, small, prominent, active, unmeasured, broken, moving, granted, warmAll]);
+  }, [wanted, mounted, near, small, far, active, unmeasured, broken, moving, granted, warmAll]);
   const kept = snapshots.get(key);
   const picture = kept?.src === src ? kept.png : (cover ?? posterOf(card, src));
   const showPoster = !forcedLive && !broken;
@@ -809,21 +814,11 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
   const editor = useEditor();
   const key = cardKey(card.page, card.id);
   const [live, setLive] = useState(false);
-  const near = useValue(
-    "near the viewport",
-    () => {
-      const bounds = editor.getShapePageBounds(shapeIdOf(card.page, card.id));
-      const view = editor.getViewportPageBounds();
-      if (!bounds) return true;
-      const gx = view.w * NEAR_VIEWPORTS;
-      const gy = view.h * NEAR_VIEWPORTS;
-      return bounds.maxX > view.minX - gx && bounds.minX < view.maxX + gx && bounds.maxY > view.minY - gy && bounds.minY < view.maxY + gy;
-    },
-    [card.page, card.id],
-  );
+  const near = useValue("near the viewport", () => nearView(editor, card), [card.page, card.id]);
+  const far = useValue(zoomedOut);
   useEffect(() => {
-    if (!near) setLive(false);
-  }, [near]);
+    if (!near || far) setLive(false);
+  }, [near, far]);
   const open = useClick(() => {
     setLive(true);
     activeCard.set(key);
@@ -1020,9 +1015,14 @@ function TableView({ output, card, room, onHeight }: { output: TableOutput; card
 }
 
 /** What the card body shows, and the height it needs (or null when its height is its own: charts, PDFs). */
+/** A card far off the screen (past cullCards' margin) drops its chart and its images, the memory they hold with them, once the camera rests, and keeps its size; they come back as it nears the screen. Nothing is dropped while the server measures or photographs the board. */
 function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: (h: number | null) => void }) {
+  const editor = useEditor();
   const key = cardKey(card.page, card.id);
   const state = useValue("card state", () => cardStates.get()[key], [key]);
+  const keptNear = useRef(true);
+  const near = useValue("near the viewport", () => document.documentElement.classList.contains("no-cull") || nearView(editor, card) || (keptNear.current && editor.getCameraState() === "moving"), [card.page, card.id]);
+  keptNear.current = near;
   const ratio = (w: number, h: number) => onHeight(w && h ? (width * h) / w : null);
   if (card.cite) return <PaperView card={card} onHeight={onHeight} />;
   if (card.embed) {
@@ -1037,6 +1037,7 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
         if (card.trigger) return <CoverFrame src={page} cover={cover ?? posterOf(card, page)} card={card} onRatio={ratio} />;
         return <PosterFrame src={page} card={card} cover={cover} onHeight={onHeight} />;
       }
+      if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension) && !near) return null;
       if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(extension))
         return <img className="card-image" src={src} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
       if (["mp4", "webm"].includes(extension)) return <video className="card-image" src={src} controls onLoadedMetadata={(e) => ratio(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />;
@@ -1067,8 +1068,8 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
     <>
       {frame && card.trigger ? <CoverFrame src={frame} cover={cover ?? posterOf(card, frame)} card={card} onRatio={ratio} /> : null}
       {frame && !card.trigger ? <PosterFrame src={frame} card={card} cover={cover} onHeight={onHeight} /> : null}
-      {output && base && "image" in output ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
-      {output && "chart" in output ? <ChartView spec={output.chart} page={card.page} /> : null}
+      {output && base && "image" in output && near ? <img className="card-image" src={`${base}${output.image}?run=${state.run ?? 0}`} alt={card.title ?? ""} draggable={false} onLoad={(e) => ratio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} /> : null}
+      {output && "chart" in output && near ? <ChartView spec={output.chart} page={card.page} /> : null}
       {output && "table" in output ? (
         <div className="card-table-wrap">
           <TableView output={output} card={card} room={width} onHeight={onHeight} />

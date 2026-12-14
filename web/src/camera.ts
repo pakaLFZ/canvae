@@ -10,8 +10,8 @@
  * - Wheel and pinch events wait for the next animation frame and move the camera once per frame, however many came.
  * - The camera is written straight onto the board's layer as a CSS transform: no React render on the way.
  */
-import { react } from "@tldraw/state";
-import { editor, MAX_ZOOM, MIN_ZOOM } from "./editor";
+import { computed, isUninitialized, react } from "@tldraw/state";
+import { editor, MAX_ZOOM, MIN_ZOOM, type Box } from "./editor";
 
 /** The largest zoom one wheel event may make, in hundredths. */
 const MAX_ZOOM_STEP = 10;
@@ -225,26 +225,47 @@ export function placeLayer(layer: HTMLElement): () => void {
   });
 }
 
-/** The page cards on screen are drawn; every other card is hidden (`visibility: hidden`), as tldraw culls its shapes, but keeping its size, since charts and frames measure themselves and would redraw on a change of size. A card whose popout is open is always drawn, since its popout reaches past its box. */
+/** How far around the screen, in viewports, a card off the screen keeps its content laid out, so a pan brings it back without a pop. */
+const CULL_MARGIN = 0.5;
+/** Below this zoom at rest every card shows a picture instead of live content: a chart its picture, an HTML card its poster or cover, no live frame. */
+export const FAR_ZOOM = 0.3;
+
+const outside = (x: number, y: number, w: number, h: number, view: Box, gx: number, gy: number) => x > view.maxX + gx || x + w < view.minX - gx || y > view.maxY + gy || y + h < view.minY - gy;
+
+/**
+ * The page cards on screen are drawn; a card off the screen is hidden (`visibility: hidden`), and one more than half a viewport off has its content skipped too (`content-visibility: hidden`), as tldraw culls its shapes: the browser then neither styles, lays out nor paints anything inside it. A card's content is skipped only once the camera rests, so a pan back and forth over the margin lays nothing out again. Both keep the card's size and the layout its content had, so charts and frames, which measure themselves, see no change of size and keep their state (`display: none` would tell their observers 0 x 0 and redraw them on return). A card whose popout is open is always drawn, since its popout reaches past its box.
+ */
 export function cullCards(root: HTMLElement, keep: (id: string) => boolean): () => void {
-  const hidden = new Set<string>();
+  const culled = new Map<string, "hidden" | "skipped">();
   const stop = react("cull cards off the screen", () => {
     const view = editor.getViewportPageBounds();
     const culling = !document.documentElement.classList.contains("no-cull");
+    const resting = editor.getCameraState() === "idle";
+    const gx = view.w * CULL_MARGIN;
+    const gy = view.h * CULL_MARGIN;
     const seen = new Set<string>();
     for (const shape of editor.pageShapes.get()) {
       seen.add(shape.id);
       const { x, y } = shape;
       const { w, h } = shape.props;
-      const off = culling && !keep(shape.id) && (x > view.maxX || x + w < view.minX || y > view.maxY || y + h < view.minY);
-      if (off === hidden.has(shape.id)) continue;
+      let state: "hidden" | "skipped" | undefined;
+      if (culling && !keep(shape.id) && outside(x, y, w, h, view, 0, 0)) state = outside(x, y, w, h, view, gx, gy) && (resting || culled.get(shape.id) === "skipped") ? "skipped" : "hidden";
+      if (state === culled.get(shape.id)) continue;
       const shell = root.querySelector<HTMLElement>(`.shape-shell[data-shape-id="${CSS.escape(shape.id)}"]`);
       if (!shell) continue;
-      shell.style.visibility = off ? "hidden" : "";
-      if (off) hidden.add(shape.id);
-      else hidden.delete(shape.id);
+      shell.style.visibility = state ? "hidden" : "";
+      shell.style.contentVisibility = state === "skipped" ? "hidden" : "";
+      if (state) culled.set(shape.id, state);
+      else culled.delete(shape.id);
     }
-    for (const id of hidden) if (!seen.has(id)) hidden.delete(id);
+    for (const id of culled.keys()) if (!seen.has(id)) culled.delete(id);
   });
   return stop;
 }
+
+/** Whether the camera last came to rest zoomed out below FAR_ZOOM; kept while it moves, and never while the server measures or photographs the board. */
+export const zoomedOut = computed<boolean>("zoomed out at rest", (before) => {
+  if (document.documentElement.classList.contains("no-cull")) return false;
+  if (editor.getCameraState() === "moving" && !isUninitialized(before)) return before;
+  return editor.getZoomLevel() < FAR_ZOOM;
+});

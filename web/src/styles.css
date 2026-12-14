@@ -121,10 +121,10 @@ button { font: inherit; color: inherit; }
 /* The board takes every touch itself (camera.ts pans and zooms on two fingers), and while the camera moves nothing on it is hit-tested, as in tldraw: cards sliding under a still pointer wake no hover. */
 .board-canvas { touch-action: none; }
 .board-moving .board-flow { pointer-events: none; }
-/* While the camera moves, a chart shows a picture of its own SVG: the browser lays SVG text out again at every new scale, so one live chart would cost a layout and a repaint of the board on every frame of a zoom. */
+/* While the camera moves, and while it rests zoomed out (camera.ts FAR_ZOOM), a chart shows a picture of its own SVG: the browser lays SVG text out again at every new scale, so one live chart would cost a layout and a repaint of the board on every frame of a zoom. */
 .chart-still { display: none; max-width: 100%; height: auto; pointer-events: none; }
-.board-moving .chart-plot > svg { display: none; }
-.board-moving .chart-plot > .chart-still { display: block; }
+.board-moving .chart-plot > svg, .board-far .chart-plot > svg { display: none; }
+.board-moving .chart-plot > .chart-still, .board-far .chart-plot > .chart-still { display: block; }
 
 /* Panes: the only surfaces over the canvas. One glass recipe, cavitas's `.glass`. */
 .pane {
