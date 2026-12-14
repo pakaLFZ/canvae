@@ -4,7 +4,7 @@ Every plot and table on a canvae board is traced: the script that drew it is kep
 
 A canvas of live cards for research. Scripts draw charts, tables, images and HTML pages as cards on titled pages; sliders and choices rerun the cards that depend on them; comments drawn over the cards are answered by agents from the command line.
 
-![A canvae board: a cavitas player of one carbon dioxide molecule crossing an ALF cell (Fig. 1) above the band's energy chart (Fig. 2); the Comment tool boxes the chart, asks for a red, thicker curve, and the chart is restyled](docs/shots/board.gif)
+![A canvae board: a cavitas player of one carbon dioxide molecule crossing an ALF cell (Fig. 1) above the band's energy chart (Fig. 2); the Comment tool boxes the chart, asks for a red, thicker curve, and the chart is restyled](docs/shots/board-alf-co2-band.gif)
 
 Pages are listed on the left. The bar at the bottom selects, pans, writes text, comments, draws, searches and zooms. The right panel holds the comments.
 
