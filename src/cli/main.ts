@@ -52,10 +52,14 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae folder rm <id>                        take the folder off the rail; its pages stay where it stood
   canvae var add <name> --number MIN,MAX[,STEP] --value V [--page P] [--x X --y Y --w W --h H | --no-control]
   canvae var add <name> --choice A,B,C --value V [--page P] [...]
-                                               a variable and its control (slider or select) as a card on the canvas;
-                                               without --x/--y the control goes below the page's cards
+  canvae var add <name> --multi A,B,C --value A,C [--page P] [...]   any number of the options (--value "" for none)
+                                               a variable and its control (slider, segmented control, toggles or select)
+                                               as a card on the canvas; without --x/--y the control goes below the page's
+                                               cards. On a name the page already has, var add declares it anew (another
+                                               type, options or range: a choice becomes a multi), keeps its control cards
+                                               and reruns the cards that depend on it
   canvae control add <id> --var <name> --x X --y Y --w W --h H [--page P]   another control for a variable
-  canvae var set <name> <value> [--page P]
+  canvae var set <name> <value> [--page P]     a multi takes its chosen options joined by commas: var set bands A,C (or "")
   canvae card add <id> --script <file.py> | --html <file.html> [placing] [--w W] [--h H] [--title T] [--depends a,b] [--bind c] [--timeout S]
                  [--collapsed] [--fixed] [--trigger] [--cover IMAGE] [--clear] [--link TARGET] [--page P]
                                                a card takes the height of its output (HTML, table, image) and the cards
@@ -185,7 +189,7 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae skill install [--claude|--agents|--dir DIR]   the manual as the skill \`canvae\` (default ~/.claude/skills/canvae)
 
 The board is --board <dir>, else $CANVAE_BOARD, else the nearest folder above the working directory holding board.json.
-A card script reads {"variables", "page", "card", "out_dir", "board_dir"} on stdin (a copy also "copy": its own id, "card" being its original's), writes files into out_dir and prints
+A card script reads {"variables", "page", "card", "out_dir", "board_dir"} on stdin (a copy also "copy": its own id, "card" being its original's; "variables" holds the values of the variables it depends on, a multi's as the list of its chosen options), writes files into out_dir and prints
 one last stdout line: {"image": "<file>"}, {"html": "<file>"} or {"table": {"columns": [...], "rows": [[...]]}}.
 `;
 
@@ -199,6 +203,7 @@ const OPTIONS = {
   page: { type: "string" },
   number: { type: "string" },
   choice: { type: "string" },
+  multi: { type: "string" },
   value: { type: "string" },
   script: { type: "string" },
   x: { type: "string" },
@@ -882,7 +887,8 @@ async function main(argv: string[]): Promise<void> {
         variable = { type: "number", min: numberOf(parts[0], "number"), max: numberOf(parts[1], "number"), value: numberOf(value, "value") };
         if (parts[2]) variable.step = numberOf(parts[2], "number");
       } else if (values.choice) variable = { type: "choice", options: listOf(values.choice), value };
-      else throw new Refused("a variable is --number MIN,MAX[,STEP] or --choice A,B,C", `canvae var add ${name} --number 0,20 --value 0`);
+      else if (values.multi) variable = { type: "multi", options: listOf(values.multi), value: listOf(value) };
+      else throw new Refused("a variable is --number MIN,MAX[,STEP], --choice A,B,C or --multi A,B,C", `canvae var add ${name} --number 0,20 --value 0`);
       const box: Record<string, number> = {};
       for (const key of ["x", "y", "w", "h"] as const) {
         const value = numberOf(values[key], key);
