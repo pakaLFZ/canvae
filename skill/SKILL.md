@@ -237,7 +237,7 @@ On any card: `--link <target>` puts a link icon by the title (a target is `https
 `--trigger` and `--cover IMAGE` (script cards and HTML embeds) keep a smart card its picture until it is clicked (see "Cover and trigger" below);
 `--clear` / `--no-clear` (script cards and HTML embeds) give the card no fill of its own or the paper fill (see "Clear cards" under the paper look);
 `--collapsed` (script cards, embeds, papers) shows the title alone and opens the content over the cards around it on a
-click; `--title` takes `$math$`. `canvae card rm` moves a card to the trash; `canvae card restore <id>` or `canvae
+click; `--title` takes `$math$`. `canvae card copy <id>[,<id>...] [--to-page Q] [--to-board TOKEN] [--as <new id>] [placing]` makes full copies of any cards (a section with every card inside it): each card's folder is copied whole and every field kept (timeout, depends, bind, fixed, trigger, collapsed, clear, cover, link, ...), under `<id>_copy` (`_copy2`, ...) or `--as` for the first card, with `"copyOf"` naming the original in card.json; the arrows between copied cards, the groups wholly copied and the strokes drawn inside a copied card come along, a variable the target page lacks is declared as on the original's page, and a link to a page of the original's board gains that board's token when the copy goes to another board. Placing moves the copy's top-left corner (`--x --y`, `--below`, `--right-of`; without any, below every card) and the cards keep their places inside it; an agent's copy is refused where it would overlap, as `card add` is. Never copy a card by hand with `card add --script <orig>/card.py`: that drops the files beside the script and resets fields such as `--timeout`. `canvae card rm` moves a card to the trash; `canvae card restore <id>` or `canvae
 trash` and `canvae trash restore <name>` bring it back. Prefer a static `--html` card or a text block over a script that
 only prints a fixed page.
 
@@ -268,7 +268,7 @@ add <id> --var <name>` places another. A control card has no frame of its own: i
 ## The card script
 
 stdin is one JSON object: `{"variables", "page", "card", "out_dir", "board_dir"}`. `variables` holds only the variables
-in the card's `--depends`. Write any file you show into `out_dir`; the last stdout line is the output:
+in the card's `--depends`. A copied card (`canvae card copy`, or the user's Cmd/Ctrl+C and Cmd/Ctrl+V) is told its original's id as `card` and its own as `copy` (absent for an original), so a script that reads its card's id runs in the copy as it does in the original. Write any file you show into `out_dir`; the last stdout line is the output:
 
 | Output | Last line | Draw with it |
 |---|---|---|
@@ -337,6 +337,7 @@ canvae card set energy --x 0 --y 0 --w 800 --h 500  # move or resize
 canvae card set bands --table-style '{"border": "grid"}' --column-widths 160,auto  # a table's look
 canvae text set note --text "..."
 canvae card rm note                                 # any card; it goes to the trash (canvae card restore note)
+canvae card copy energy --to-page other --x 12 --y 0   # a full copy: folder, every field; id energy_copy (or --as)
 canvae card run energy                              # rerun, ignoring the cache
 canvae show                                         # the whole board as JSON (prefer canvae outline)
 canvae search "barrier"                             # cards of every board by their words
@@ -396,7 +397,7 @@ After WAI-ARIA's alert dialog pattern (https://www.w3.org/WAI/ARIA/apg/patterns/
 
 The user selects and drags (V), pans (H, two-finger scroll over anything, cards included), zooms (pinch, Cmd/Ctrl +/-,
 Shift 1 to fit), clicks into a card to scroll inside it, writes text blocks (T, double-click to edit), comments (C),
-deletes (Delete) and undoes (Cmd/Ctrl+Z), searches (Cmd/Ctrl+K), drops or pastes files, addresses, DOIs and words onto
+deletes (Delete) and undoes (Cmd/Ctrl+Z), copies the selected cards (Cmd/Ctrl+C) and pastes full copies of them (Cmd/Ctrl+V) where the pointer is, on any page of any board of the workspace (a paste is the user's placing: it may overlap and is user-placed; Cmd/Ctrl+Z takes it off), searches (Cmd/Ctrl+K), drops or pastes files, addresses, DOIs and words onto
 the board, follows links and buttons (Back returns), and stacks, arranges, connects or copies the link of selected cards. Select two or more cards or groups and press Ctrl/Cmd+G (or the Group button in the selection bar) to group them (a selection holding groups makes a parent group; inside an entered group the new group stays in it), Ctrl/Cmd+Shift+G (or Ungroup) to take the selected group apart one level; a click on any card selects its outermost group, a drag moves all its cards, a double-click enters one level and selects the member under the pointer (an inner group whole, or the card), Escape leaves one level and a click outside leaves them all, as in Figma; a selected group is outlined with the groups nested in it, the entered ones dashed; undo and redo cover grouping. Double-click the board title in the left panel (or its pencil) to rename the board, double-click a page row (or its pencil, or F2 for the current page) to rename a page; Enter or leaving the field saves, Escape cancels, an empty name is refused by the server.
 The left panel lists the pages only (no variables), each page row's Copy page reference (copy icon, on hover or focus) puts one short line on the clipboard to paste into a prompt: `canvae page <board id>/<page id>: "<page title>" on the board "<board title>" (board id ..., page id ...). Read it: canvae outline --page <page id>`, the House button at its top returns to the workspace home and the Copy board id button beside it puts the board token on the clipboard; the board title stays on one line, cut with an ellipsis when the rail is narrow, and the page list has no "Pages" heading; the right panel holds the page's comments and the Board (Queue, Answered, Held, Done), with a Copy page reference button beside its toggle for the current page, shown open or shut, and a Read only switch (lock icon, remembered per board in that browser; shown only while the panel is open) that locks the canvas and the page list and hides the tool row. Each panel's toggle stays in its window corner, open or shut.
 

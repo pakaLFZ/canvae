@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { Board } from "./Board";
 import { zoomedOut } from "./camera";
 import { freeId, SETTLING } from "./CardShape";
+import { copyAndPasteCards } from "./clipboard";
 import { CommentLayer } from "./Comments";
 import { DrawingLayer } from "./Draw";
 import { InvitationDialog, InvitationHighlight } from "./Invitations";
@@ -365,7 +366,7 @@ export function App() {
   }, [locked]);
   useEffect(() => {
     let stopped = false;
-    const stops = [keepGroupsSelected(editor), startThreadDrag(editor, () => void reloadBoard()), listen(), releaseActiveCard(), noteBoardWheel(), markMoving(), trackPointer(), ...(READ_ONLY ? [] : [takeContent()])];
+    const stops = [keepGroupsSelected(editor), startThreadDrag(editor, () => void reloadBoard()), listen(), releaseActiveCard(), noteBoardWheel(), markMoving(), trackPointer(), ...(READ_ONLY ? [] : [takeContent(), copyAndPasteCards()])];
     void loadBoard(firstPage()).then((loaded) => {
       if (stopped) return;
       if (SHOT_PAGE) void shoot();

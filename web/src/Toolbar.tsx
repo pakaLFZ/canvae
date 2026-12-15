@@ -1,7 +1,7 @@
 /**
  * The tools: Select (V) picks and drags cards, Hand (H) pans, Text (T) places a text block where you click,
  * Comment (C) draws a comment box, the pencil (P) is the pen: it opens drawing mode with the pen and the other drawing tools beside it (Draw.tsx), Delete (Delete or Backspace) moves the selected cards to the board's trash, and
- * Cmd/Ctrl+Z brings them back. Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards have steps, the
+ * Cmd/Ctrl+Z brings them back; Cmd/Ctrl+C and Cmd/Ctrl+V copy and paste them (clipboard.ts). Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards have steps, the
  * arrow keys and the step buttons walk through them in order. With cards selected, a bar offers to stack them in a
  * column, arrange them in columns, connect two of them, or copy a card's link.
  */
