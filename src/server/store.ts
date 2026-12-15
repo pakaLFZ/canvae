@@ -3,7 +3,7 @@
  * every write goes to a temporary name and is renamed into place, so a reader never sees half a file.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   boardFile,
@@ -313,6 +313,20 @@ export class BoardStore {
       );
     mkdirSync(this.cardDir(pageId, cardId), { recursive: true });
     if (script !== null) writeAtomic(join(this.cardDir(pageId, cardId), card.script), script);
+    this.writeCard(card);
+    this.cards.get(pageId)!.set(cardId, card);
+    return card;
+  }
+
+  /** Make a card from another card's folder: the folder copied whole (the script and every file beside it), then the new card.json written over it. */
+  copyCard(pageId: string, cardId: string, raw: unknown, folder: string): Card {
+    const page = this.page(pageId);
+    checkId("card", cardId);
+    if (this.cards.get(pageId)!.has(cardId)) throw new Refused(`page ${pageId} already has card ${cardId}`, `canvae card copy <id> --as <another id> --page ${pageId}`);
+    const file = parseRecord(cardFile, raw, `card ${cardId}`, "canvae card copy --help");
+    this.checkNames(file, page, cardId);
+    cpSync(folder, this.cardDir(pageId, cardId), { recursive: true });
+    const card: Card = { id: cardId, page: pageId, ...file };
     this.writeCard(card);
     this.cards.get(pageId)!.set(cardId, card);
     return card;

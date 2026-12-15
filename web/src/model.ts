@@ -525,6 +525,17 @@ export const deleteCard = (page: string, card: string) => call("DELETE", `/api/p
 
 export const addCard = (page: string, fields: Record<string, unknown>) => call("POST", `/api/pages/${page}/cards`, fields) as Promise<Card>;
 
+/** Cards copied in some tab of the workspace: their board, page and ids. */
+export interface CopiedCards {
+  board: string;
+  page: string;
+  cards: string[];
+}
+
+/** Paste copies of the cards on a page of this board, their box's top-left corner at `at`: the board they come from makes them here. */
+export const copyCards = (copied: CopiedCards, page: string, at: { x: number; y: number }) =>
+  call("POST", `${PREFIX}/${copied.board}/api/pages/${copied.page}/copy`, { cards: copied.cards, board: TOKEN, to: page, x: Math.round(at.x), y: Math.round(at.y), from: TAB }) as Promise<{ page: string; cards: { from: string; to: string }[]; strokes: string[] }>;
+
 export const addPage = (id: string, title: string, folder: string | null = null) => call("POST", "/api/pages", { id, title, ...(folder ? { folder } : {}) });
 
 export const addFolder = (id: string, title: string) => call("POST", "/api/folders", { id, title });

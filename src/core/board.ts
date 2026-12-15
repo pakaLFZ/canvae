@@ -193,6 +193,8 @@ export const cardFile = z
     tableStyle: tableStyle.optional(),
     /** A table's column widths in px (null: automatic), set by dragging the header's edges or `canvae card set --column-widths`; they win over the script's. */
     columnWidths: columnWidths.optional(),
+    /** The card this one is a copy of (the first original, for a copy of a copy): its script is told that id as `card`, so a script that reads its card's id runs in the copy as in the original. */
+    copyOf: id.optional(),
   })
   .strict()
   .refine((c) => [c.text, c.control, c.embed, c.button, c.section || undefined, c.cite].filter((kind) => kind !== undefined).length <= 1, {
