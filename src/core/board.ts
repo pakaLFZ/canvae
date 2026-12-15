@@ -21,7 +21,16 @@ export const choiceVariable = z
   .strict()
   .refine((v) => v.options.includes(v.value), { message: "value must be one of options" });
 
-export const variable = z.union([numberVariable, choiceVariable]);
+export const multiVariable = z
+  .object({ type: z.literal("multi"), options: z.array(z.string()).min(1), value: z.array(z.string()) })
+  .strict()
+  .refine((v) => unknownOptions(v.options, v.value).length === 0, { error: (issue) => {
+    const v = issue.input as { options: string[]; value: string[] };
+    return `value holds ${unknownOptions(v.options, v.value).join(", ")}, not among options ${v.options.join(", ")}`;
+  } })
+  .transform((v) => ({ ...v, value: v.options.filter((option) => v.value.includes(option)) }));
+
+export const variable = z.discriminatedUnion("type", [numberVariable, choiceVariable, multiVariable]);
 export type Variable = z.infer<typeof variable>;
 
 export const TOKEN = /^[0-9a-f]{8}$/;
@@ -343,8 +352,8 @@ export function undeclared(card: Pick<CardFile, "depends" | "bind" | "control">,
 }
 
 /** The values a card's script sees: only the variables it depends on, in name order, so the cache key is stable. */
-export function dependedValues(card: Pick<CardFile, "depends">, page: PageFile): Record<string, number | string> {
-  const values: Record<string, number | string> = {};
+export function dependedValues(card: Pick<CardFile, "depends">, page: PageFile): Record<string, Variable["value"]> {
+  const values: Record<string, Variable["value"]> = {};
   for (const name of [...card.depends].sort()) {
     const known = page.variables[name];
     if (known) values[name] = known.value;
@@ -352,8 +361,29 @@ export function dependedValues(card: Pick<CardFile, "depends">, page: PageFile):
   return values;
 }
 
-/** Check a new value for a variable and return the variable holding it. */
-export function withValue(current: Variable, raw: string | number, name: string): Variable {
+function unknownOptions(options: string[], chosen: string[]): string[] {
+  const unknown: string[] = [];
+  for (const option of chosen) if (!options.includes(option)) unknown.push(option);
+  return unknown;
+}
+
+/** Whether two declarations of a variable differ only in their value. */
+export function sameDeclaration(a: Variable, b: Variable): boolean {
+  const { value: _a, ...declaredA } = a;
+  const { value: _b, ...declaredB } = b;
+  return JSON.stringify(declaredA) === JSON.stringify(declaredB);
+}
+
+/** Check a new value for a variable and return the variable holding it. A multi variable takes a list, or its options joined by commas ("" for none). */
+export function withValue(current: Variable, raw: string | number | string[], name: string): Variable {
+  if (current.type === "multi") {
+    const chosen: string[] = [];
+    for (const option of Array.isArray(raw) ? raw : String(raw).split(",")) if (String(option).trim()) chosen.push(String(option).trim());
+    const unknown = unknownOptions(current.options, chosen);
+    if (unknown.length) throw new Refused(`variable ${name} takes any of ${current.options.join(", ")}; not ${unknown.join(", ")}`, `canvae var set ${name} <some of ${current.options.join(",")}, or "">`);
+    return { ...current, value: current.options.filter((option) => chosen.includes(option)) };
+  }
+  if (Array.isArray(raw)) throw new Refused(`variable ${name} is a ${current.type}; it takes one value, not a list`, `canvae var set ${name} <value>`);
   if (current.type === "number") {
     const value = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isFinite(value)) throw new Refused(`variable ${name} is a number; ${raw} is not`, `canvae var set ${name} <number>`);

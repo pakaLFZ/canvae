@@ -9,7 +9,8 @@ import type { Grid } from "../../src/core/grid";
 import type { Stroke, TableStyle } from "../../src/core/board";
 import { groupNumbers } from "../../src/core/numbers";
 
-export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string };
+export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string } | { type: "multi"; options: string[]; value: string[] };
+export type Value = Variable["value"];
 
 import type { ChartSpec } from "./Chart";
 
@@ -228,7 +229,7 @@ export const TAB = Math.random().toString(36).slice(2);
 
 export const board = atom<Board | null>("board", null);
 export const cardStates = atom<Record<string, CardState>>("cardStates", {});
-export const values = atom<Record<string, Record<string, number | string>>>("values", {});
+export const values = atom<Record<string, Record<string, Value>>>("values", {});
 export const comments = atom<BoardComment[]>("comments", []);
 export type Tool = "select" | "hand" | "text" | "comment" | "draw";
 export const tool = atom<Tool>("tool", "select");
@@ -414,7 +415,7 @@ export function putPage(fetched: Page): Page {
   const page = { ...fetched, loaded: true };
   const states: Record<string, CardState> = { ...cardStates.get() };
   for (const card of page.cards) states[cardKey(page.id, card.id)] = card.state;
-  const held: Record<string, number | string> = {};
+  const held: Record<string, Value> = {};
   for (const [name, variable] of Object.entries(page.variables)) held[name] = variable.value;
   const current = board.get();
   if (current) board.set({ ...current, pages: current.pages.map((p) => (p.id === page.id ? { ...page, figures: p.figures, sections: p.sections } : p)) });
@@ -507,7 +508,7 @@ export async function uploadFile(page: string, file: File, at: { x: number; y: n
   if (!res.ok) problem.set(((await res.json()) as { error: string }).error);
 }
 
-export const saveVariable = (page: string, name: string, value: number | string) => call("PUT", `/api/pages/${page}/variables/${name}`, { value, from: TAB });
+export const saveVariable = (page: string, name: string, value: Value) => call("PUT", `/api/pages/${page}/variables/${name}`, { value, from: TAB });
 
 export const addTextCard = (page: string, id: string, x: number, y: number, text: string) =>
   call("POST", `/api/pages/${page}/cards`, { id, x, y, w: 260, h: 90, text, from: TAB });
@@ -664,7 +665,7 @@ export async function answerInvitation(id: string, answer: "followed" | "decline
 
 export const resolveComment = (id: string) => call("POST", `/api/comments/${id}/resolve`, {});
 
-export function setValue(page: string, name: string, value: number | string): void {
+export function setValue(page: string, name: string, value: Value): void {
   const all = values.get();
   values.set({ ...all, [page]: { ...all[page], [name]: value } });
 }

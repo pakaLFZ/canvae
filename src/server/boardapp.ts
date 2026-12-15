@@ -17,7 +17,7 @@ import { groupNumbers, numberLabel } from "../core/numbers.js";
 import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
 import { clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
-import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Arrow, type Card, type Group, type Page, type Region, type Stroke, type Thread, type Variable } from "../core/board.js";
+import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, parseRecord, Refused, runs, sameDeclaration, SCREEN, variable as variableSchema, type Arrow, type Card, type Group, type Page, type Region, type Stroke, type Thread, type Variable } from "../core/board.js";
 import { queueOrder, USER, whereOf } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
@@ -1113,8 +1113,11 @@ export class BoardApp {
     for (const page of pages) {
       const pageId = page.id as string;
       if (typeof page.title === "string" && page.title !== this.store.page(pageId).title) this.store.setPageTitle(pageId, page.title);
-      for (const [name, variable] of Object.entries((page.variables ?? {}) as Record<string, unknown>)) {
-        if (!(name in this.store.page(pageId).variables)) this.store.addVariable(pageId, name, variable);
+      for (const [name, raw] of Object.entries((page.variables ?? {}) as Record<string, unknown>)) {
+        const existing = this.store.page(pageId).variables[name];
+        if (existing && sameDeclaration(existing, parseRecord(variableSchema, raw, `variable ${name}`, "canvae apply --help"))) continue;
+        this.store.addVariable(pageId, name, raw);
+        if (existing) this.refreshDependents(pageId, name);
       }
       if (page.stacks && typeof page.stacks === "object") this.store.updatePage(pageId, { stacks: { ...(this.store.page(pageId).stacks ?? {}), ...(page.stacks as Page["stacks"]) } });
       const listed = new Set<string>();
@@ -1410,8 +1413,11 @@ export class BoardApp {
     });
     this.routes.on("POST", "/api/pages/([^/]+)/variables", ([page], body) => {
       const name = text(body.name, "name", "canvae var add <name> ...");
+      const redeclared = name in this.store.page(page!).variables;
       const updated = this.store.addVariable(page!, name, body.variable);
-      if (body.place !== false) {
+      if (redeclared) this.refreshDependents(page!, name);
+      const controlled = this.store.cardsOf(page!).some((card) => card.control === name);
+      if (body.place !== false && !(redeclared && controlled)) {
         const box = (body.place && typeof body.place === "object" ? body.place : {}) as Record<string, number>;
         const free = this.freeSpot(page!);
         const taken = new Set(this.store.cardsOf(page!).map((c) => c.id));
@@ -1427,7 +1433,8 @@ export class BoardApp {
     });
     this.routes.on("PUT", "/api/pages/([^/]+)/variables/([^/]+)", ([page, name], body) => {
       const value = body.value;
-      if (typeof value !== "string" && typeof value !== "number") throw new Refused("value is missing", `canvae var set ${name} <value>`);
+      const list = Array.isArray(value) && value.every((item) => typeof item === "string");
+      if (typeof value !== "string" && typeof value !== "number" && !list) throw new Refused("value is missing", `canvae var set ${name} <value>`);
       const variable = this.store.setVariable(page!, name!, value);
       this.emit({ type: "variable", page, name, variable, from: body.from ?? null });
       this.refreshDependents(page!, name!);

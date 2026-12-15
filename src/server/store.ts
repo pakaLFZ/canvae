@@ -281,16 +281,16 @@ export class BoardStore {
     return page;
   }
 
+  /** Declare a variable, or declare an existing one anew (another type, options or range), keeping its controls and the cards that use it. */
   addVariable(pageId: string, name: string, raw: unknown): Page {
     const page = this.page(pageId);
     checkId("variable", name);
-    if (name in page.variables) throw new Refused(`page ${pageId} already has variable ${name}`, `canvae var set ${name} <value> --page ${pageId}`);
     page.variables[name] = parseRecord(variableSchema, raw, `variable ${name}`, "canvae var add --help");
     this.writePage(page);
     return page;
   }
 
-  setVariable(pageId: string, name: string, value: string | number): Variable {
+  setVariable(pageId: string, name: string, value: string | number | string[]): Variable {
     const page = this.page(pageId);
     const current = page.variables[name];
     if (!current) throw new Refused(`page ${pageId} has no variable ${name}; it has ${Object.keys(page.variables).join(", ") || "none"}`, `canvae var add ${name} --page ${pageId} ...`);
