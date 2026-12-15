@@ -42,6 +42,9 @@ export function workspaceOf(dir: string): string | null {
   }
 }
 
+/** The name `init` gave a workspace before the rename from tabula; such a workspace is shown as canvae. */
+const LEGACY_DEFAULT_NAME = "tabula";
+
 export function initWorkspace(root: string, name: string): void {
   if (existsSync(workspaceFile(root))) throw new Refused(`${root} is already a workspace`, `canvae home ${root}`);
   mkdirSync(join(root, "boards"), { recursive: true });
@@ -114,7 +117,8 @@ export class WorkspaceServer {
   get name(): string {
     if (this.single) return basename(this.root);
     try {
-      return (JSON.parse(readFileSync(workspaceFile(this.root), "utf8")) as { name?: string }).name || basename(this.root);
+      const name = (JSON.parse(readFileSync(workspaceFile(this.root), "utf8")) as { name?: string }).name || basename(this.root);
+      return name === LEGACY_DEFAULT_NAME ? "canvae" : name;
     } catch {
       return basename(this.root);
     }
