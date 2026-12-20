@@ -13,5 +13,5 @@ cp -R "$root/web/dist" "$here/app/web/dist"
 cp "$(command -v bun)" "$here/app/bun"
 cd "$here"
 bun install
-[ -f src-tauri/icons/icon.icns ] || (bun -e 'require("sharp")("icon.svg",{density:300}).resize(1024,1024).png().toFile("icon.png")' && bunx tauri icon icon.png)
+[ -f src-tauri/icons/icon.icns ] || bun make-icons.ts
 bunx tauri build --bundles app,dmg "$@"
