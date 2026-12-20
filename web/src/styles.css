@@ -548,8 +548,9 @@ button { font: inherit; color: inherit; }
 .crumb.here { color: var(--ink); text-decoration: none; cursor: default; }
 .crumb-sep { color: var(--ink-faint); }
 .home-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.search { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--whisper); color: var(--ink-faint); }
-.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); }
+.home-tools .search { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--whisper); color: var(--ink-faint); }
+.home-tools .search input { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); -webkit-appearance: none; appearance: none; }
+.home-tools .search input::-webkit-search-decoration { -webkit-appearance: none; }
 .segmented { display: flex; padding: 2px; border-radius: 9999px; background: var(--whisper); }
 .segmented button { border: 0; background: transparent; height: 28px; padding: 0 12px; border-radius: 9999px; cursor: pointer; color: var(--ink-muted); font: inherit; }
 .segmented button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(22 22 26 / 0.08); }
@@ -663,7 +664,7 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 
 /* Search. */
 .search-backdrop { position: fixed; inset: 0; z-index: 700; background: rgb(22 22 26 / 0.12); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; }
-.search { width: 560px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; overflow: hidden; }
+.search-backdrop .search { width: 560px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; overflow: hidden; }
 .search-field { height: 48px; padding: 0 16px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; color: var(--ink); }
 .search-hits { max-height: 52vh; overflow-y: auto; border-top: 1px solid var(--line-soft); }
 .search-hits:empty { display: none; }

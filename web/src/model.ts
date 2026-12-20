@@ -391,6 +391,10 @@ export async function loadShell(): Promise<Board | null> {
   const ask = ++shellAsks;
   const shell = (await call("GET", "/api/board/shell")) as Board;
   if (ask !== shellAsks) return null;
+  if (!shell.pages.length && !READ_ONLY) {
+    await addPage("page-1", "Page 1").catch(() => undefined);
+    return loadShell();
+  }
   const fetched = new Map<string, Page>();
   for (const page of board.get()?.pages ?? []) if (page.loaded) fetched.set(page.id, page);
   const pages: Page[] = [];
