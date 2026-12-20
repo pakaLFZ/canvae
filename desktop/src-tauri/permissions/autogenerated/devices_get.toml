@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-devices-get"
+description = "Enables the devices_get command without any pre-configured scope."
+commands.allow = ["devices_get"]
+
+[[permission]]
+identifier = "deny-devices-get"
+description = "Denies the devices_get command without any pre-configured scope."
+commands.deny = ["devices_get"]

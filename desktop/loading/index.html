@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{height:100%;margin:0;background:#f6f6f4;color:#000;font:13px/1.5 "OpenAI Sans","SF Pro Text","Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;letter-spacing:-.01em;-webkit-user-select:none;user-select:none}
+body{display:grid;place-items:center}
+main{width:min(460px,calc(100vw - 48px));display:grid;gap:12px;justify-items:start}
+.line{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:-.015em}
+.place{color:#767676;font:11px/1.5 "SF Mono",ui-monospace,monospace;letter-spacing:0;margin-top:-8px}
+.spin{width:14px;height:14px;border:1.5px solid rgb(0 0 0/.12);border-top-color:#000;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.dot{width:7px;height:7px;border-radius:50%;background:#a12b26}
+pre{margin:0;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;background:#fdf1ef;color:#a12b26;font:11px/1.5 "SF Mono",ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+[hidden]{display:none!important}
+</style></head><body><main>
+<div class="line"><span id="mark" class="spin"></span><span id="title">Starting canvae…</span></div>
+<div class="place" id="place"></div>
+<pre id="error" hidden></pre>
+<div class="row cvd" id="actions" hidden>
+  <button class="cvd-pill solid" id="retry">Reconnect</button>
+  <button class="cvd-pill outline" id="settings">Device settings</button>
+  <button class="cvd-pill" id="local" hidden>Open This device instead</button>
+</div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const invoke = (cmd, args) => (window.__TAURI__ ? window.__TAURI__.core.invoke(cmd, args) : window.__TAURI_INTERNALS__.invoke(cmd, args));
+let chosen = null;
+async function poll() {
+  try {
+    const states = await invoke("device_states");
+    chosen = states.devices.find((d) => d.id === states.chosen);
+  } catch (e) {
+    $("error").hidden = false;
+    $("error").textContent = String(e);
+    return;
+  }
+  if (!chosen) return;
+  const failed = chosen.state === "failed";
+  $("mark").className = failed ? "dot" : "spin";
+  $("title").textContent = failed ? `Could not open ${chosen.name}` : `Connecting to ${chosen.name}…`;
+  $("place").textContent = chosen.place;
+  $("error").hidden = !failed;
+  $("error").textContent = chosen.error;
+  $("actions").hidden = !failed;
+  $("local").hidden = chosen.id === "local";
+}
+$("retry").onclick = () => invoke("device_retry", { id: chosen.id }).then(poll);
+$("settings").onclick = () => window.__canvaeDesktop.openSettings();
+$("local").onclick = () => invoke("device_open", { id: "local" }).then(poll);
+poll();
+setInterval(poll, 700);
+</script>
+</body></html>

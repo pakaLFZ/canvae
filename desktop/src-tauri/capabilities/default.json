@@ -1,0 +1,18 @@
+{
+  "identifier": "default",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-device-states",
+    "allow-devices-get",
+    "allow-devices-set",
+    "allow-device-open",
+    "allow-device-retry",
+    "allow-settings-open",
+    "allow-host-key-known",
+    "allow-host-key-scan",
+    "allow-host-key-trust"
+  ]
+}

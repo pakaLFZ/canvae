@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-device-retry"
+description = "Enables the device_retry command without any pre-configured scope."
+commands.allow = ["device_retry"]
+
+[[permission]]
+identifier = "deny-device-retry"
+description = "Denies the device_retry command without any pre-configured scope."
+commands.deny = ["device_retry"]

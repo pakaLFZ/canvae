@@ -1,0 +1,5 @@
+const COMMANDS: &[&str] = &["device_states", "devices_get", "devices_set", "device_open", "device_retry", "settings_open", "host_key_known", "host_key_scan", "host_key_trust"];
+
+fn main() {
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))).expect("tauri build failed");
+}
