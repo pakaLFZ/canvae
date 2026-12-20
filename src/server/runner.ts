@@ -240,7 +240,7 @@ interface ScriptResult {
 
 function runScript(python: string, script: string, request: object, timeoutMs: number): Promise<ScriptResult> {
   return new Promise((done) => {
-    const child = spawn(python, [script], { cwd: resolve(script, ".."), stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(python, [script], { cwd: resolve(script, ".."), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let stdout = "";
     let stderr = "";
     let timedOut = false;

@@ -6,6 +6,7 @@ use devices::{Config, Device, HostKey, Live, Shown};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder};
@@ -235,6 +236,7 @@ async fn host_key_trust(host: String, lines: Vec<String>) -> Result<(), String> 
     devices::host_key_trust(&host, &lines)
 }
 
+#[cfg(target_os = "macos")]
 fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
@@ -247,15 +249,17 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 fn main() {
     let shown: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, settings_open, host_key_known, host_key_scan, host_key_trust])
-        .menu(menu)
-        .on_menu_event(|app, event| {
-            if event.id().as_ref() == "settings" {
-                let _ = open_settings(app);
-            }
-        })
+        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, settings_open, host_key_known, host_key_scan, host_key_trust]);
+    // macOS keeps its menu bar with Settings (Cmd+,); Windows has no menu row, and the page's title bar takes Ctrl+, instead.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu).on_menu_event(|app, event| {
+        if event.id().as_ref() == "settings" {
+            let _ = open_settings(app);
+        }
+    });
+    let app = builder
         .setup(move |app| {
             let file = app.path().app_config_dir()?.join("devices.json");
             let config = devices::load(&file);
@@ -270,10 +274,12 @@ fn main() {
             let allowed = shown.clone();
             let opener = app.handle().clone();
             let new_window_opener = app.handle().clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("canvae")
-                .inner_size(1440.0, 900.0)
+                .inner_size(720.0, 480.0)
                 .min_inner_size(720.0, 480.0)
+                .center()
+                .initialization_script(include_str!("../../inject/desktop-style.js"))
                 .initialization_script(include_str!("../../inject/desktop.js"))
                 .on_navigation(move |url| {
                     let external = url.scheme() == "http" || url.scheme() == "https";
@@ -291,8 +297,15 @@ fn main() {
                 .on_new_window(move |url, _features| {
                     let _ = new_window_opener.opener().open_url(url.as_str(), None::<&str>);
                     NewWindowResponse::Deny
-                })
-                .build()?;
+                });
+            // Windows: no frame or menu row; a light Mica backdrop shows through the page's matte glass title bar (inject/titlebar.js).
+            #[cfg(windows)]
+            let window = window
+                .decorations(false)
+                .transparent(true)
+                .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::MicaLight).build())
+                .initialization_script(include_str!("../../inject/titlebar.js"));
+            window.build()?;
             start(app.handle(), &chosen);
             Ok(())
         })

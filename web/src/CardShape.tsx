@@ -27,6 +27,7 @@ import type { Grid } from "../../src/core/grid";
 import { embedSource, fillValues, isModel, netronPage } from "../../src/core/refs";
 import { boardPoint, pinchTracker, zoomedOut } from "./camera";
 import { ChartView } from "./Chart";
+import { useSteadySrc } from "./steadyPicture";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
 import { MarkdownView, MathText } from "./Markdown";
@@ -777,6 +778,7 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
   const picture = kept?.src === src ? kept.png : (cover ?? posterOf(card, src));
   const showPoster = !forcedLive && !broken;
   const pictureWidth = usePictureWidth(editor, card);
+  const posterSrc = useSteadySrc(narrowed(picture, pictureWidth));
   return (
     <div ref={host} className="poster-host">
       {mounted ? (
@@ -796,7 +798,7 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
           onLoaded={() => setLoaded(true)}
         />
       ) : null}
-      {showPoster && near ? <img className={`card-poster${picture === cover ? " contain" : ""}${mounted && loaded ? " covered" : ""}`} src={narrowed(picture, pictureWidth)} alt="" decoding="async" draggable={false} onError={() => setBroken(true)} /> : null}
+      {showPoster && near ? <img className={`card-poster${picture === cover ? " contain" : ""}${mounted && loaded ? " covered" : ""}`} src={posterSrc} alt="" decoding="async" draggable={false} onError={() => setBroken(true)} /> : null}
     </div>
   );
 }
@@ -816,6 +818,7 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
   const key = cardKey(card.page, card.id);
   const [live, setLive] = useState(false);
   const pictureWidth = usePictureWidth(editor, card);
+  const coverSrc = useSteadySrc(narrowed(cover, pictureWidth));
   const near = useValue("near the viewport", () => nearView(editor, card), [card.page, card.id]);
   const far = useValue(zoomedOut);
   useEffect(() => {
@@ -843,7 +846,7 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
     );
   return (
     <div className="poster-host cover-host" role="button" aria-label={`Open ${card.title || card.id}`} {...open}>
-      <img className="card-cover" src={narrowed(cover, pictureWidth)} alt="" decoding="async" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
+      <img className="card-cover" src={coverSrc} alt="" decoding="async" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
       <span className="cover-open">
         <Play size={13} strokeWidth={1.75} aria-hidden />
         Open
@@ -885,7 +888,8 @@ function narrowed(src: string, width: number | null): string {
 /** An image card's picture, loaded at the width it fills on screen. */
 function Picture({ src, card, onRatio }: { src: string; card: Card; onRatio: (w: number, h: number) => void }) {
   const width = usePictureWidth(useEditor(), card);
-  return <img className="card-image" src={narrowed(src, width)} alt={card.title ?? ""} decoding="async" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
+  const shown = useSteadySrc(narrowed(src, width));
+  return <img className="card-image" src={shown} alt={card.title ?? ""} decoding="async" draggable={false} onLoad={(e) => onRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />;
 }
 
 /** Where a card's cover is served: the card's own file, else the image its script wrote beside the HTML; null when it has none. */

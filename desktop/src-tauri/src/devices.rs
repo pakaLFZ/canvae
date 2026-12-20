@@ -55,7 +55,19 @@ pub struct Shown {
 }
 
 pub fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
+    let found = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"));
+    PathBuf::from(found.unwrap_or_else(|_| std::env::temp_dir().to_string_lossy().to_string()))
+}
+
+/// Keeps a console program from opening a console window when the app starts it on Windows; does nothing elsewhere.
+/// Parameters: command, the command to adjust before it is spawned. Returns the same command for chaining.
+pub fn windowless(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    command
 }
 
 pub fn expand(path: &str) -> PathBuf {
@@ -176,6 +188,7 @@ fn ssh_program(device: &Device) -> String {
 
 fn ssh_base(device: &Device) -> Result<Command, String> {
     let mut command = Command::new(ssh_program(device));
+    windowless(&mut command);
     command.args(["-F", "none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]);
     if !device.key.trim().is_empty() {
         let key = expand(device.key.trim());
@@ -200,6 +213,7 @@ fn served_port(stdout: &str) -> Option<u16> {
 }
 
 /// Runs the bundled canvae (its bun runtime and source) through the user's login shell, so cards see the same PATH (python, conda) as in a terminal.
+#[cfg(not(windows))]
 fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let output = Command::new(shell)
@@ -217,6 +231,33 @@ fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
         return Err(format!("canvae {} failed:\n{}{}", args.join(" "), stdout, String::from_utf8_lossy(&output.stderr)));
     }
     Ok(stdout)
+}
+
+/// Runs the bundled canvae on Windows: bun.exe directly, with no console window. Its output goes to a file rather than a pipe,
+/// because the detached server it starts would otherwise inherit the pipe and keep this call waiting until the server ends.
+/// Parameters: app, the bundled app folder; args, the canvae arguments. Returns what canvae printed, or the failure text.
+#[cfg(windows)]
+fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let out_path = std::env::temp_dir().join(format!("canvae-desktop-{}-{stamp}.out", std::process::id()));
+    let out_file = std::fs::File::create(&out_path).map_err(|e| format!("cannot write {}: {e}", out_path.display()))?;
+    let err_file = out_file.try_clone().map_err(|e| e.to_string())?;
+    let mut command = Command::new(app.join("bun.exe"));
+    windowless(&mut command);
+    let status = command
+        .arg(app.join("src").join("cli").join("main.ts"))
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(out_file)
+        .stderr(err_file)
+        .status()
+        .map_err(|e| format!("could not start canvae: {e}"));
+    let printed = std::fs::read_to_string(&out_path).unwrap_or_default();
+    let _ = std::fs::remove_file(&out_path);
+    if !status?.success() {
+        return Err(format!("canvae {} failed:\n{printed}", args.join(" ")));
+    }
+    Ok(printed)
 }
 
 fn start_local(app: &Path, device: &Device) -> Result<Url, String> {
@@ -342,19 +383,19 @@ fn known_hosts() -> PathBuf {
 
 pub fn host_key_known(host: &str) -> Result<bool, String> {
     let host = plain_host(host)?;
-    let output = Command::new("ssh-keygen").arg("-F").arg(&host).arg("-f").arg(known_hosts()).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+    let output = windowless(&mut Command::new("ssh-keygen")).arg("-F").arg(&host).arg("-f").arg(known_hosts()).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
     Ok(output.status.success() && !output.stdout.is_empty())
 }
 
 pub fn host_key_scan(host: &str) -> Result<Vec<HostKey>, String> {
     let host = plain_host(host)?;
-    let output = Command::new("ssh-keyscan").args(["-T", "8"]).arg(&host).stdin(Stdio::null()).output().map_err(|e| format!("cannot run ssh-keyscan: {e}"))?;
+    let output = windowless(&mut Command::new("ssh-keyscan")).args(["-T", "8"]).arg(&host).stdin(Stdio::null()).output().map_err(|e| format!("cannot run ssh-keyscan: {e}"))?;
     let mut keys = Vec::new();
     for line in String::from_utf8_lossy(&output.stdout).lines() {
         if line.starts_with('#') || line.trim().is_empty() {
             continue;
         }
-        let mut child = Command::new("ssh-keygen").args(["-lf", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        let mut child = windowless(&mut Command::new("ssh-keygen")).args(["-lf", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
         if let Some(mut input) = child.stdin.take() {
             use std::io::Write;
             let _ = writeln!(input, "{line}");

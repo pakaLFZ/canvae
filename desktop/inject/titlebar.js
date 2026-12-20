@@ -1,0 +1,94 @@
+// Windows title bar for the frameless desktop window: a 32 px matte glass row across the top of every page, the window's
+// drag handle, with the minimise, maximise (restore) and close buttons drawn as Windows 11 draws its own caption buttons.
+// The window has no frame and a Mica backdrop (src-tauri/src/main.rs), so the row's translucent tint shows the blurred
+// desktop through it. The page is moved below the row by making <body> the containing block of its fixed layers.
+(() => {
+  if (window.top !== window || window.__canvaeTitlebar || !/Windows/.test(navigator.userAgent)) return;
+  window.__canvaeTitlebar = true;
+  const HEIGHT = 32;
+  const GLYPH = { minimise: "\uE921", maximise: "\uE922", restore: "\uE923", close: "\uE8BB", back: "\uE72B", forward: "\uE72A" };
+  const CSS = `
+html { background: rgb(0 0 0 / .002) !important; height: 100% !important; }
+body { position: relative !important; box-sizing: border-box !important; height: calc(100% - ${HEIGHT}px) !important; margin: ${HEIGHT}px 0 0 0 !important; transform: translateZ(0); overflow: hidden; background: #f6f6f4; }
+.cvt-bar { position: fixed; top: 0; left: 0; right: 0; height: ${HEIGHT}px; z-index: 2147483000; display: flex; align-items: stretch; background: rgb(246 246 244 / .58); -webkit-backdrop-filter: blur(30px) saturate(1.2); backdrop-filter: blur(30px) saturate(1.2); -webkit-user-select: none; user-select: none; font: 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #1d1d1f; }
+.cvt-title { flex: 1; }
+.cvt-bar.inactive .cvt-btn { color: rgb(0 0 0 / .36); }
+.cvt-btn { width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: #000; font: 10px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; display: grid; place-items: center; cursor: default; transition: background-color 80ms linear; }
+.cvt-btn:hover { background: rgb(0 0 0 / .06); }
+.cvt-btn:active { background: rgb(0 0 0 / .04); color: rgb(0 0 0 / .6); }
+.cvt-btn.close:hover { background: #c42b1c; color: #fff; }
+.cvt-btn.close:active { background: rgb(196 43 28 / .9); color: rgb(255 255 255 / .7); }
+.cvt-btn:focus-visible, .cvt-nav:focus-visible { outline: 2px solid #000; outline-offset: -2px; }
+.cvt-navs { display: flex; align-items: center; gap: 2px; padding-left: 6px; }
+.cvt-nav { width: 32px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #000; font: 11px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; display: grid; place-items: center; cursor: default; transition: background-color 80ms linear; }
+.cvt-nav:hover:not(:disabled) { background: rgb(0 0 0 / .06); }
+.cvt-nav:active:not(:disabled) { background: rgb(0 0 0 / .04); }
+.cvt-nav:disabled { color: rgb(0 0 0 / .25); }
+.cvt-bar.inactive .cvt-nav:not(:disabled) { color: rgb(0 0 0 / .36); }
+`;
+  const internals = () => window.__TAURI_INTERNALS__;
+  const call = (cmd) => internals().invoke(`plugin:window|${cmd}`, { label: internals().metadata.currentWindow.label });
+
+  /** Makes one caption button. Parameters: kind, its class; glyph, the Segoe icon; label, its name; action, the click. Returns the button. */
+  function button(kind, glyph, label, action) {
+    const node = document.createElement("button");
+    node.type = "button";
+    node.className = `cvt-btn ${kind}`;
+    node.textContent = glyph;
+    node.title = label;
+    node.setAttribute("aria-label", label);
+    node.addEventListener("click", (e) => { e.stopPropagation(); action(); });
+    return node;
+  }
+
+  /** Makes the back and forward buttons, borderless like a browser's, enabled only when history has a page that way. Returns their group. */
+  function navigation() {
+    const back = button("", GLYPH.back, "Back", () => history.back());
+    const forward = button("", GLYPH.forward, "Forward", () => history.forward());
+    back.className = forward.className = "cvt-nav";
+    const group = document.createElement("div");
+    group.className = "cvt-navs";
+    group.append(back, forward);
+    const nav = window.navigation;
+    const sync = () => {
+      back.disabled = nav ? !nav.canGoBack : false;
+      forward.disabled = nav ? !nav.canGoForward : false;
+    };
+    if (nav) nav.addEventListener("currententrychange", sync);
+    window.addEventListener("popstate", sync);
+    sync();
+    return group;
+  }
+
+  /** Builds the row and keeps the maximise glyph and the inactive tint in step with the window. */
+  function start() {
+    const style = document.createElement("style");
+    style.id = "cvt-style";
+    style.textContent = CSS;
+    document.head.append(style);
+    const bar = document.createElement("div");
+    bar.className = "cvt-bar";
+    bar.setAttribute("data-tauri-drag-region", "");
+    const title = document.createElement("div");
+    title.className = "cvt-title";
+    title.setAttribute("data-tauri-drag-region", "");
+    const maximise = button("maximise", GLYPH.maximise, "Maximise", () => call("toggle_maximize"));
+    bar.append(navigation(), title, button("minimise", GLYPH.minimise, "Minimise", () => call("minimize")), maximise, button("close", GLYPH.close, "Close", () => call("close")));
+    document.documentElement.append(bar);
+    const sync = async () => {
+      const big = await call("is_maximized").catch(() => false);
+      maximise.textContent = big ? GLYPH.restore : GLYPH.maximise;
+      maximise.title = big ? "Restore down" : "Maximise";
+      maximise.setAttribute("aria-label", maximise.title);
+    };
+    window.addEventListener("resize", sync);
+    window.addEventListener("focus", () => bar.classList.remove("inactive"));
+    window.addEventListener("blur", () => bar.classList.add("inactive"));
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.key === "," && window.__canvaeDesktop) { e.preventDefault(); window.__canvaeDesktop.openSettings(); }
+    });
+    sync();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

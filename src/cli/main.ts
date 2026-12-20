@@ -579,7 +579,7 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
     const log = openSync(join(stateDir(root), "server.log"), "a");
     const self = COMPILED ? [] : [fileURLToPath(import.meta.url)];
     const args = [...self, "serve", root, "--foreground", ...(values.port ? ["--port", values.port] : [])];
-    const child = spawn(process.execPath, args, { detached: true, stdio: ["ignore", log, log] });
+    const child = spawn(process.execPath, args, { detached: true, stdio: ["ignore", log, log], windowsHide: true });
     child.unref();
     for (let i = 0; i < 100 && !found; i++) {
       await new Promise((r) => setTimeout(r, 200));
