@@ -159,10 +159,11 @@ let snapOff = false;
 
 const rounded = (box: Box) => ({ x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) });
 
-/** Write back the cards whose box changed since `started`, as one undo step. A card moved as part of a whole item on a threaded page is the layout's to place, so its move is not written. */
-function saveChanged(started: Map<ShapeId, Box>, moved: boolean): void {
+/** Write back the cards whose box changed since `started`, as one undo step. A card moved as part of a whole item on a threaded page is the layout's to place, so its move is not written. The cards a section carried (`carried`, with where they stood) are moved by the server with it; undo and redo put each of them back by itself, so a card lying where the section was dropped is not taken along. */
+function saveChanged(started: Map<ShapeId, Box>, carried: Map<ShapeId, Box> = new Map()): void {
+  const alone = carried.size ? { from: "undo", carry: false } : { from: "undo" };
   const steps: Step[] = [];
-  for (const [id, before] of started) {
+  for (const [id, before] of [...started, ...carried]) {
     const shape = editor.getShape(id);
     if (!shape || shape.type !== CARD) continue;
     const from = rounded(before);
@@ -171,8 +172,8 @@ function saveChanged(started: Map<ShapeId, Box>, moved: boolean): void {
     const { page, card } = shape.props;
     const collapsed = !!findCard(page, card)?.collapsed;
     const send = (box: typeof to) => (collapsed ? { x: box.x, y: box.y, w: box.w } : box);
-    void saveCard(page, card, send(to));
-    steps.push({ undo: () => void saveCard(page, card, { ...send(from), from: "undo" }), redo: () => void saveCard(page, card, { ...send(to), from: "undo" }) });
+    if (!carried.has(id)) void saveCard(page, card, send(to));
+    steps.push({ undo: () => void saveCard(page, card, { ...send(from), ...alone }), redo: () => void saveCard(page, card, { ...send(to), ...alone }) });
   }
   if (steps.length) pushUndo(together(steps));
 }
@@ -191,8 +192,8 @@ function endMove(): void {
   editor.interaction.set("idle");
   snapLines.set([]);
   if (moveStart) {
-    endCarry(moveStart);
-    saveChanged(moveStart, true);
+    const carried = endCarry(moveStart);
+    saveChanged(moveStart, carried);
   }
   moveStart = null;
 }
@@ -308,7 +309,7 @@ function Resizer({ shape }: { shape: CardShape }) {
         const started = resizeStart;
         resizeStart = null;
         editor.interaction.set("idle");
-        if (started) saveChanged(new Map([[started.id, started.box]]), false);
+        if (started) saveChanged(new Map([[started.id, started.box]]));
       }}
     />
   );

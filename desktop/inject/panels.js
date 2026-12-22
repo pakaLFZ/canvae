@@ -10,7 +10,7 @@ ${PANES} { border: 0 solid var(--color-line-soft) !important; border-radius: 0 !
 .rail { border-right-width: 1px !important; }
 .side-panel { border-left-width: 1px !important; }
 .rail-resizer { top: 0 !important; bottom: 0 !important; }
-@media (max-width: 720px) { .side-panel { inset: 0 !important; height: auto !important; } }
+@media (max-width: 720px) { .rail { top: 0 !important; right: auto !important; bottom: 0 !important; width: var(--rail-w) !important; height: auto !important; max-height: none !important; } .side-panel { inset: 0 !important; height: auto !important; } }
 
 /* The panels' buttons for home, their toggles and Copy page reference are in the top row, so the heads give that room back. */
 .rail-head { min-height: 40px; padding: 4px 8px; }

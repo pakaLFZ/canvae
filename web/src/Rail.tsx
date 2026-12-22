@@ -214,7 +214,7 @@ function SortableRow({ id, depth, landing, target, disabled, children }: { id: s
   if (target === "into") classes.push("drop-target");
   if (target === "before") classes.push("drop-before");
   return (
-    <div ref={setNodeRef} style={style} className={classes.join(" ")} {...attributes} {...listeners} tabIndex={-1}>
+    <div ref={setNodeRef} style={style} className={classes.join(" ")} {...attributes} {...listeners} aria-disabled={undefined} tabIndex={-1}>
       {children}
     </div>
   );

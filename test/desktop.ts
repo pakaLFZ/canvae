@@ -114,6 +114,13 @@ try {
   await page.mouse.click(1300, 700);
   await page.keyboard.press("Control+z");
   check("one undo brings the section and its cards back", await until(() => carried.every((id, i) => cardOnDisk(id).x === before[i]!.x && cardOnDisk(id).y === before[i]!.y)));
+  await page.waitForTimeout(400);
+  check("undo leaves the cards lying where the section was dropped", cardOnDisk("c").y === 480 && cardOnDisk("d").y === 480, `${cardOnDisk("c").y} ${cardOnDisk("d").y}`);
+  await page.keyboard.press("Control+Shift+z");
+  check("redo moves the section and its cards again, and no other card", (await until(() => carried.every((id, i) => cardOnDisk(id).y === rest[i]!.y))) && cardOnDisk("c").y === 480);
+  await page.keyboard.press("Control+z");
+  await until(() => carried.every((id, i) => cardOnDisk(id).y === before[i]!.y));
+  await page.waitForTimeout(400);
 
   await fetch(`${base}/api/pages/main/cards/two`, { method: "DELETE" });
   canvae("section", "add", "late", "--title", "Late", "--x", "12", "--y", "800", "--w", "456", "--h", "160", "--page", "main", "--board", boardDir);
@@ -162,9 +169,9 @@ try {
     check(`at ${width} px the row still fits with the right panel open`, fits(items) && items.some((i) => i.name === "Read only"), items.map((i) => i.name).join(" | "));
     const panel = (await app.locator(".side-panel").boundingBox())!;
     check(`at ${width} px the right panel is flush with the window's edges`, Math.round(panel.x + panel.width) === width && Math.round(panel.y) === 40 && Math.round(panel.y + panel.height) === 640, JSON.stringify(panel));
-    if (width > 720) {
+    {
       const rail = (await app.locator(".rail").boundingBox())!;
-      check(`at ${width} px the left panel is flush with the window's edges`, rail.x === 0 && Math.round(rail.y) === 40 && Math.round(rail.y + rail.height) === 640, JSON.stringify(rail));
+      check(`at ${width} px the left panel is flush with the window's edges`, rail.x === 0 && Math.round(rail.y) === 40 && Math.round(rail.y + rail.height) === 640 && rail.width < 300, JSON.stringify(rail));
     }
     await shot(app, `panels-${width}`);
     await app.locator(".panel-toggle").click();

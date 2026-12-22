@@ -970,8 +970,9 @@ export class BoardApp {
     return { page: pageId, cards: pairs, strokes: strokes.map((s) => s.id) };
   }
 
+  /** Change a card. `carry: false` (undo and redo of a section's drag) puts a card back by itself: a section leaves what lies inside it, and no card is marked as placed by the user. */
   private patchCard(page: string, id: string, body: Body, checked = false): { card: Card; moved: Card[] } {
-    const { script, from, fit: _fit, ...patch } = body;
+    const { script, from, fit: _fit, carry, ...patch } = body;
     const before = this.store.card(page, id);
     if (patch.in !== undefined) throw new Refused(`--in places a new card; ${id} is already on page ${page}`, `move it inside the section with --x X --y Y: canvae card set ${id} --x X --y Y --page ${page}`);
     if (this.laidOut(before)) delete patch.span;
@@ -988,7 +989,8 @@ export class BoardApp {
     if (!this.laidOut(before)) this.snapFields(patch, user, !!before.section);
     const boxChanged = (["x", "y", "w", "h"] as const).some((k) => typeof patch[k] === "number" && patch[k] !== before[k]);
     if (boxChanged) {
-      if (user) patch.placed = "user";
+      if (carry === false) delete patch.placed;
+      else if (user) patch.placed = "user";
       else if (before.placed) patch.placed = null;
     }
     if (from === "cli" && this.laidOut(before) && ((typeof patch.x === "number" && patch.x !== before.x) || (typeof patch.y === "number" && patch.y !== before.y)))
@@ -1032,7 +1034,7 @@ export class BoardApp {
     if (typeof script === "string" || JSON.stringify(before.depends) !== JSON.stringify(card.depends)) this.runner.refresh(card);
     const moved: Card[] = [...reflowed];
     const movedXY = card.x !== before.x || card.y !== before.y;
-    if (movedXY && (user || card.section)) moved.push(...this.afterMove(before, card));
+    if (movedXY && (user || card.section) && !(card.section && carry === false)) moved.push(...this.afterMove(before, card));
     else if (card.stack && card.stack !== before.stack) moved.push(...this.layoutStack(page, card.stack));
     if (before.stack && before.stack !== card.stack) moved.push(...this.layoutStack(page, before.stack));
     if (card.h !== before.h || card.collapsed !== before.collapsed) {

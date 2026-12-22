@@ -45,9 +45,11 @@ export function carryAlong(started: Map<ShapeId, Box>, patches: ShapePatch[]): S
   return along;
 }
 
-/** End the drag: sections and what they carry come to rest on whole units, as they are saved. */
-export function endCarry(started: Map<ShapeId, Box>): void {
-  if (!carried.size) return;
+/** End the drag: sections and what they carry come to rest on whole units, as they are saved. Returns where each carried card stood before. */
+export function endCarry(started: Map<ShapeId, Box>): Map<ShapeId, Box> {
+  const before = new Map<ShapeId, Box>();
+  if (!carried.size) return before;
+  for (const [id, { from }] of carried) before.set(id, from);
   const rest: ShapePatch[] = [];
   for (const id of started.keys()) {
     const shape = editor.getShape(id);
@@ -55,4 +57,5 @@ export function endCarry(started: Map<ShapeId, Box>): void {
   }
   editor.updateShapes([...rest, ...carryAlong(started, rest)]);
   carried.clear();
+  return before;
 }
