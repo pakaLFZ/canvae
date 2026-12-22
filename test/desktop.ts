@@ -151,7 +151,7 @@ try {
     const app = await open({ width, height: 640 }, true);
     const row = async () => app.evaluate(() => {
       const out: { name: string; left: number; right: number; top: number; bottom: number }[] = [];
-      for (const node of document.querySelectorAll(".cvt-nav, .cvt-btn, .rail-toggle, .panel-copy, .panel-lock, .panel-toggle, .cvr-more, .toolbar > .icon-button, .toolbar .zoom button")) {
+      for (const node of document.querySelectorAll(".cvt-nav, .cvt-btn, .rail-toggle, .panel-copy, .panel-lock, .panel-settings > button, .panel-toggle, .cvr-more, .toolbar > .icon-button, .toolbar .zoom button")) {
         const box = node.getBoundingClientRect();
         if (box.width) out.push({ name: node.getAttribute("aria-label") ?? "", left: box.left, right: box.right, top: box.top, bottom: box.bottom });
       }
@@ -161,8 +161,18 @@ try {
     let items = await row();
     const names = items.map((i) => i.name).join(" | ");
     check(`at ${width} px every control is in the top row and none overlap`, fits(items), names);
+    check(`at ${width} px Settings and Read only are in the row with the right panel shut`, names.includes("Settings | Read only"), names);
+    check(`at ${width} px the row has no Delete button`, !names.includes("Delete"));
     check(`at ${width} px the left toggle is at the left and the right toggle beside the window buttons`, items[3]?.name.endsWith("pages") === true && items[items.length - 4]?.name.endsWith("comments") === true, names);
     await shot(app, `row-${width}`);
+    await app.locator(".panel-settings > button").click();
+    const sheet = (await app.locator(".settings-popover").boundingBox())!;
+    check(`at ${width} px Settings opens on the screen under the row`, sheet.y >= 40 && sheet.x >= 0 && sheet.x + sheet.width <= width && sheet.y + sheet.height <= 640, JSON.stringify(sheet));
+    await shot(app, `settings-${width}`);
+    await app.locator(".panel-settings > button").click();
+    const middle = async (selector: string) => { const b = (await app.locator(selector).boundingBox())!; return b.y + b.height / 2; };
+    const line = [await middle(".rail-title"), await middle('.rail [aria-label="New page"]'), await middle('.rail [aria-label="New folder"]')];
+    check(`at ${width} px New page and New folder share the board title's line, and Copy is gone`, Math.max(...line) - Math.min(...line) < 2 && !(await app.locator('.rail [aria-label="Copy board id"]').isVisible()), line.join(" "));
     await app.locator(".panel-toggle").click();
     await app.waitForTimeout(300);
     items = await row();

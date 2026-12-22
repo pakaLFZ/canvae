@@ -272,7 +272,7 @@ export function Panel({ editor }: { editor: Editor }) {
   };
   return (
     <>
-      {READ_ONLY || !open ? null : (
+      {READ_ONLY ? null : (
         <button className={open ? "panel-lock" : "panel-lock shut"} aria-label="Read only" aria-pressed={locked} onClick={() => setViewOnly(!locked)}>
           {locked ? <Lock size={16} strokeWidth={1.75} /> : <LockOpen size={16} strokeWidth={1.75} />}
         </button>
@@ -289,6 +289,7 @@ export function Panel({ editor }: { editor: Editor }) {
       <button className={open ? "panel-toggle" : "panel-toggle shut"} aria-label={open ? "Hide comments" : "Show comments"} aria-expanded={open} onClick={toggle}>
         <PanelRight size={16} strokeWidth={1.75} />
       </button>
+      <Settings page={page} shut={!open} />
       <aside className="side-panel pane" style={{ width, transform: open ? "none" : "translateX(calc(100% + 24px))", visibility: open ? "visible" : "hidden" }} aria-label="Comments">
         <header className="panel-head">
           <nav className="panel-tabs" role="tablist" aria-label="Comments view">
@@ -301,7 +302,6 @@ export function Panel({ editor }: { editor: Editor }) {
               Board
             </button>
           </nav>
-          <Settings page={page} />
         </header>
         <div className="panel-body">{tab === "comments" ? <CommentsTab editor={editor} /> : <BoardTab editor={editor} onOpen={() => setTab("comments")} />}</div>
       </aside>

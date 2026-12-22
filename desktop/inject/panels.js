@@ -12,17 +12,20 @@ ${PANES} { border: 0 solid var(--color-line-soft) !important; border-radius: 0 !
 .rail-resizer { top: 0 !important; bottom: 0 !important; }
 @media (max-width: 720px) { .rail { top: 0 !important; right: auto !important; bottom: 0 !important; width: var(--rail-w) !important; height: auto !important; max-height: none !important; } .side-panel { inset: 0 !important; height: auto !important; } }
 
-/* The panels' buttons for home, their toggles and Copy page reference are in the top row, so the heads give that room back. */
-.rail-head { min-height: 40px; padding: 4px 8px; }
-.rail-head [aria-label="Back to the workspace home"] { display: none; }
+/* The panels' own corner buttons are in the top row. New page and New folder stand at the right of the board's title, one line. */
+.rail-title-row { order: -1; min-height: 40px; padding-right: 78px; }
+.rail-title-edit { right: 80px; top: 7px; }
+.rail-title-input { order: -1; margin: 4px 78px 4px 8px; }
+.rail-head { position: absolute; z-index: 1; top: 4px; right: 8px; min-height: 0; padding: 0; }
+.rail-head :is([aria-label="Back to the workspace home"], [aria-label="Copy board id"]) { display: none; }
 .panel-head { min-height: 40px; padding: 4px 8px; }
 ${PANES} .icon-button { border-radius: 6px !important; color: rgb(77 77 77); }
-:is(.rail-head, .panel-head) .icon-button { width: 32px !important; height: 32px !important; }
+.rail-head .icon-button { width: 32px !important; height: 32px !important; }
 ${PANES} .icon-button:not(:disabled, .danger-solid):hover { background: var(--cvp-hover); color: rgb(17 17 17); }
 ${PANES} .icon-button[aria-pressed="true"] { background: var(--cvp-on); color: rgb(17 17 17); }
 ${PANES} .icon-button:active { transform: none; }
 
-.rail-title { padding: 6px 16px 10px; font-size: 13px; }
+.rail-title { padding: 0 4px 0 16px; font-size: 13px; }
 .rail-row { border-radius: 6px; }
 .rail-row:hover { background: var(--cvp-hover); }
 .rail-row[aria-current="page"] { background: var(--cvp-on); }
@@ -34,7 +37,6 @@ ${PANES} .icon-button:active { transform: none; }
 .panel-tabs .pill svg { display: none; }
 .side-panel .comment-input { border-color: transparent; border-radius: 8px; background: var(--cvp-field); }
 .side-panel .comment-input:focus-within { border-color: transparent; background: var(--cvp-on); }
-.settings-popover { top: 42px !important; border: 1px solid var(--color-line-soft); border-radius: 10px !important; background: #fff !important; box-shadow: rgb(0 0 0 / .1) 0 12px 32px -14px !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 `;
   function start() {
     const style = document.createElement("style");

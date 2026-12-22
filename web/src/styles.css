@@ -334,7 +334,7 @@ button { font: inherit; color: inherit; }
 .panel-copy { right: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap)); }
 .panel-lock { right: calc(var(--corner-x) + 2 * (var(--corner-btn) + var(--corner-gap))); }
 .panel-lock[aria-pressed="true"], .panel-lock[aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.panel-head { display: flex; align-items: center; gap: var(--corner-gap); min-height: calc(var(--corner-btn) + 2 * var(--header-pad)); padding: var(--header-pad) calc(var(--header-pad) + 3 * (var(--corner-btn) + var(--corner-gap))) var(--header-pad) var(--header-pad); box-sizing: border-box; }
+.panel-head { display: flex; align-items: center; gap: var(--corner-gap); min-height: calc(var(--corner-btn) + 2 * var(--header-pad)); padding: var(--header-pad) calc(var(--header-pad) + 4 * (var(--corner-btn) + var(--corner-gap))) var(--header-pad) var(--header-pad); box-sizing: border-box; }
 .panel-body { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line-soft); }
 /* The Comments/Board switch: cavitas's Segmented, a whisper track with the chosen pill lifted on raised. It is the
    panel header's leading content; the collapse button stands past it at the trailing edge. */
@@ -711,8 +711,10 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 .card.cut-off .card-body { overflow: auto; }
 
 /* The right panel's settings button and its popover. */
-.panel-settings { margin-left: auto; }
-.settings-popover { position: absolute; left: 12px; right: 12px; top: calc(var(--corner-btn) + 2 * var(--header-pad) + 4px); z-index: 10; box-sizing: border-box; padding: 12px; border-radius: var(--radius-xl); background: var(--paper); box-shadow: var(--pane-shadow), 0 18px 48px -18px rgb(22 22 26 / 0.35); }
+.panel-settings { position: fixed; z-index: 401; top: var(--corner-x); right: calc(var(--corner-x) + 3 * (var(--corner-btn) + var(--corner-gap))); }
+.panel-settings > .icon-button { width: var(--corner-btn); height: var(--corner-btn); border-radius: var(--radius-xl); }
+.panel-settings.shut, .panel-lock.shut { display: none; }
+.settings-popover { position: fixed; right: calc(var(--inset) + 12px); width: calc(var(--panel-w) - 24px); top: calc(var(--inset) + var(--corner-btn) + 2 * var(--header-pad) + 4px); z-index: 10; box-sizing: border-box; padding: 12px; border-radius: var(--radius-xl); background: var(--paper); box-shadow: var(--pane-shadow), 0 18px 48px -18px rgb(22 22 26 / 0.35); }
 .settings-row { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .settings-row + .settings-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .settings-name { flex: 1; font-size: 13px; font-weight: 500; color: var(--ink); }

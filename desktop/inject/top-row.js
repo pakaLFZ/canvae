@@ -1,6 +1,6 @@
 // A board's controls in the Windows app's top row (inject/titlebar.js draws the row), arranged as folio's: Back, Forward and
-// All boards, then the left panel's toggle and Copy page reference; the tools centred when there is room; Read only, "..."
-// and the right panel's toggle beside the window buttons. When the row is short of room, controls fold into "..." a step at
+// All boards, then the left panel's toggle and Copy page reference; the tools centred when there is room; Settings, Read only,
+// "..." and the right panel's toggle beside the window buttons. When the row is short of room, controls fold into "..." a step at
 // a time, by measured width. canvae's own elements stay where React put them; only their place and look change.
 (() => {
   if (window.top !== window || window.__canvaeRow || !/Windows/.test(navigator.userAgent)) return;
@@ -12,8 +12,8 @@
   const LEFT_EDGE = 118;
   /** What folds into "...", one step at a time as room runs out. */
   const STEPS = [[".toolbar .zoom"], [".panel-copy"], ['.toolbar > [aria-label="Search"]', ".toolbar > .rule"], [".toolbar .story"]];
-  const CORNERS = ".rail-toggle, .panel-toggle, .panel-copy, .panel-lock";
-  const BTN = `:is(${CORNERS}, .cvr-more, .toolbar .icon-button, .toolbar .zoom-level)`;
+  const CORNERS = ".rail-toggle, .panel-toggle, .panel-copy, .panel-lock, .panel-settings";
+  const BTN = `:is(.rail-toggle, .panel-toggle, .panel-copy, .panel-lock, .panel-settings > .icon-button, .cvr-more, .toolbar .icon-button, .toolbar .zoom-level)`;
   const TOP = (ROW - 32) / 2 - ROW;
   const CSS = `
 :root { --cvr-ink: rgb(77 77 77); --cvr-strong: rgb(17 17 17); --cvr-hover: rgb(0 0 0 / .055); --cvr-on: rgb(0 0 0 / .08); }
@@ -25,6 +25,9 @@ body { overflow: visible !important; z-index: 1 !important; }
 .panel-copy { left: ${LEFT_EDGE + SLOT}px !important; right: auto !important; }
 .panel-toggle { right: ${CAPTION + 8}px !important; }
 .panel-lock { right: var(--cvr-lock, ${CAPTION + 8 + SLOT}px) !important; }
+.panel-settings { display: block !important; right: calc(var(--cvr-lock, ${CAPTION + 8 + SLOT}px) + ${SLOT}px) !important; }
+.settings-popover { top: 4px !important; right: 8px !important; width: 340px !important; max-width: calc(100vw - 16px); max-height: calc(100vh - ${ROW + 8}px); overflow-y: auto; border: 1px solid var(--color-line-soft) !important; border-radius: 10px !important; background: #fff !important; box-shadow: rgb(0 0 0 / .1) 0 12px 32px -14px !important; }
+:root:has(.draw-tools.open) .settings-popover { top: ${ROW + 4}px !important; }
 .cvr-more { position: fixed; z-index: 401; top: ${TOP}px; right: ${CAPTION + 8 + SLOT}px; }
 .toolbar { left: var(--cvr-left, 200px) !important; transform: none !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .toolbar > .rule.vertical { height: 16px; margin: 0 4px; }
@@ -32,11 +35,11 @@ ${BTN} { width: 32px !important; height: 32px !important; padding: 0 !important;
 .toolbar .zoom-level { width: 44px !important; min-width: 44px !important; font-family: inherit !important; }
 ${BTN} svg { width: 16px !important; height: 16px !important; stroke-width: 1.7 !important; }
 ${BTN}:not(:disabled):hover { background: var(--cvr-hover) !important; color: var(--cvr-strong) !important; }
-${BTN}:is([aria-pressed="true"], .cvr-more[aria-expanded="true"]) { background: var(--cvr-on) !important; color: var(--cvr-strong) !important; }
+${BTN}:is([aria-pressed="true"], :is(.cvr-more, .panel-settings > *)[aria-expanded="true"]) { background: var(--cvr-on) !important; color: var(--cvr-strong) !important; }
 ${BTN}:not(:disabled):active { background: rgb(0 0 0 / .1) !important; }
 ${BTN}:focus-visible { outline: 2px solid var(--cvr-strong) !important; outline-offset: -2px !important; }
 html.cvr-blur ${BTN} { color: rgb(0 0 0 / .36) !important; }
-html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden] { display: none !important; }
+html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden], .toolbar > .icon-button[aria-label="Delete"] { display: none !important; }
 .toolbar [data-tip]:hover::after { bottom: auto !important; top: calc(100% + 6px) !important; }
 .toolbar .selection-bar { bottom: auto; top: calc(100% + 12px); }
 
@@ -77,7 +80,7 @@ html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden] { display: none 
       if (!tools) return;
       const copy = box(".panel-copy");
       const lowest = (copy && copy.width ? copy.right : LEFT_EDGE + 32) + GROUP;
-      const ends = [".panel-toggle", ".panel-lock", ".cvr-more"].map(box).filter((b) => b && b.width).map((b) => b.left);
+      const ends = [".panel-toggle", ".panel-lock", ".panel-settings", ".cvr-more"].map(box).filter((b) => b && b.width).map((b) => b.left);
       const highest = Math.min(innerWidth - CAPTION, ...ends) - GROUP - tools.width;
       const left = Math.max(lowest, Math.min(innerWidth / 2 - tools.width / 2, highest));
       document.documentElement.style.setProperty("--cvr-left", `${Math.round(left)}px`);

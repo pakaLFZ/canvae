@@ -28,8 +28,8 @@ async function renumberBoard(): Promise<void> {
   say("Numbered the figures and groups by place");
 }
 
-/** The panel's settings: a button in its head opening a popover of options for the page in view. */
-export function Settings({ page }: { page: string }) {
+/** The panel's settings: a button over its head (the stylesheet hides it, and Read only, while the panel is shut; the desktop app keeps both in its top row) opening a popover of options for the page in view. */
+export function Settings({ page, shut }: { page: string; shut: boolean }) {
   const [open, setOpen] = useState(false);
   const dots = useValue(pageDots);
   const warm = useValue("warm every card", () => warmsAll(page), [page]);
@@ -51,7 +51,7 @@ export function Settings({ page }: { page: string }) {
     };
   }, [open]);
   return (
-    <div ref={root} className="panel-settings">
+    <div ref={root} className={shut ? "panel-settings shut" : "panel-settings"}>
       <button className="icon-button" aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Cog size={16} strokeWidth={1.75} />
       </button>
