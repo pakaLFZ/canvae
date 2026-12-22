@@ -8,7 +8,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { coveredCards, Refused, type Region } from "../core/board.js";
+import { coveredCards, Refused, type Region, type Variable } from "../core/board.js";
 import { commentId, statusAfter, USER, type BoardComment, type CommentMessage, type CommentStatus, type Where } from "../core/comments.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
@@ -256,7 +256,7 @@ export class CommentStore {
   }
 
   /** A PNG of one HTML frame loaded alone at `width` x `height`, with the bound variables posted in as the board does, taken once `ready` (a CSS selector) matches when one is given; false when none could be taken. */
-  async frameShot(url: string, width: number, height: number, file: string, values: Record<string, number | string>, density = 1, ready?: string): Promise<boolean> {
+  async frameShot(url: string, width: number, height: number, file: string, values: Record<string, Variable["value"]>, density = 1, ready?: string): Promise<boolean> {
     this.browser ??= this.launch();
     const browser = await this.browser;
     if (!browser) return false;

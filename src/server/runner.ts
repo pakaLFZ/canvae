@@ -1,6 +1,6 @@
 /**
  * Running card scripts. Each run is a fresh subprocess, so no state survives between runs. The script gets one JSON
- * object on stdin, `{"variables", "page", "card", "out_dir", "board_dir"}`, writes any file it shows into `out_dir`,
+ * object on stdin, `{"variables", "page", "card", "out_dir", "board_dir"}` (a copied card's `card` is its original's id and `copy` its own), writes any file it shows into `out_dir`,
  * and prints its output as the last stdout line: `{"image": "<file>"}`, `{"html": "<file>"}` or
  * `{"table": {"columns", "rows"}}`. A finished output is cached under the hash of the script and the values it was
  * given, so moving a slider back to a value already seen shows the result at once. The output may also list
@@ -158,7 +158,8 @@ export class Runner {
     const request = {
       variables: dependedValues(card, this.store.page(card.page)),
       page: card.page,
-      card: card.id,
+      card: card.copyOf ?? card.id,
+      ...(card.copyOf ? { copy: card.id } : {}),
       out_dir: outDir,
       board_dir: this.store.root,
     };

@@ -260,7 +260,8 @@ button { font: inherit; color: inherit; }
 /*
  * A variable's control, as a card on the canvas with no frame of its own: the name, then one control that is the only
  * surface. A choice that fits is a segmented control (a tinted track, the chosen option raised on it, after Apple's
- * segmented control), a long one a select whose trigger is the same tinted strip and whose menu is a glass pane; a number
+ * segmented control), a long one a select whose trigger is the same tinted strip and whose menu is a glass pane; a multi
+ * that fits raises each chosen option's toggle on the same track, a long one a select whose menu has a checkbox per option; a number
  * is a bare slider and its value. Corners are the cards' 2 px. Parts are Base UI's (Controls.tsx), styled by their data
  * attributes. The name is the handle the card is dragged by.
  */
@@ -270,12 +271,12 @@ button { font: inherit; color: inherit; }
 .control-value { flex: none; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
 
 .control-segments { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; height: var(--control-h); padding: 2px; box-sizing: border-box; border-radius: var(--radius-card); background: var(--control-track); pointer-events: all; cursor: default; }
-.control-segment { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 8px; border-radius: var(--radius-card); font-size: 12px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
-.control-segment[data-checked] { background: var(--raised); color: var(--ink); box-shadow: var(--control-shadow); }
+.control-segment { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 8px; border: 0; background: none; font-family: inherit; border-radius: var(--radius-card); font-size: 12px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.control-segment[data-checked], .control-segment[data-pressed] { background: var(--raised); color: var(--ink); box-shadow: var(--control-shadow); }
 .control-segment:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
 .control-segment[data-disabled] { cursor: default; }
-.control-segment[data-disabled]:not([data-checked]) { color: var(--ink-faint); }
-@media (hover: hover) { .control-segment:not([data-checked]):not([data-disabled]):hover { color: var(--ink); background: rgb(255 255 255 / 0.5); } }
+.control-segment[data-disabled]:not([data-checked]):not([data-pressed]) { color: var(--ink-faint); }
+@media (hover: hover) { .control-segment:not([data-checked]):not([data-pressed]):not([data-disabled]):hover { color: var(--ink); background: rgb(255 255 255 / 0.5); } }
 
 .control-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--control-h); padding: 0 8px 0 10px; border: 0; border-radius: var(--radius-card); background: var(--control-track); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; pointer-events: all; transition: background-color var(--dur-fast) var(--ease); }
 .control-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -294,6 +295,12 @@ button { font: inherit; color: inherit; }
 .control-menu-item[data-highlighted] { background: var(--whisper); }
 .control-menu-item[data-selected] { font-weight: 500; }
 .control-menu-check { margin-left: auto; display: grid; place-items: center; color: var(--ink); }
+.control-menu-toggle { gap: 8px; }
+.control-menu-toggle[data-selected] { font-weight: 400; }
+.control-menu-box { flex: none; display: grid; place-items: center; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--ink-faint); border-radius: 3px; color: var(--paper); transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.control-menu-toggle[data-selected] .control-menu-box { background: var(--ink); border-color: var(--ink); }
+.control-menu-tick { display: grid; place-items: center; }
+.control-select-none { color: var(--ink-muted); }
 @media (pointer: coarse) { .control-menu-item { min-height: 44px; } }
 
 .control-slider { flex: 1; min-width: 60px; height: 100%; display: flex; align-items: center; pointer-events: all; cursor: default; }

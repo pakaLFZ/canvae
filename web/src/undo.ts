@@ -1,6 +1,6 @@
 /**
  * Undo and redo of what the user did in this tab: moves, resizes, deletions (a deleted card comes back from the
- * board's trash), text edits and strokes drawn or erased in drawing mode. Cmd/Ctrl+Z undoes, Cmd/Ctrl+Shift+Z or Ctrl+Y redoes.
+ * board's trash), pastes, text edits and strokes drawn or erased in drawing mode. Cmd/Ctrl+Z undoes, Cmd/Ctrl+Shift+Z or Ctrl+Y redoes.
  */
 import { atom } from "@tldraw/state";
 

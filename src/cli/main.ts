@@ -52,10 +52,14 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae folder rm <id>                        take the folder off the rail; its pages stay where it stood
   canvae var add <name> --number MIN,MAX[,STEP] --value V [--page P] [--x X --y Y --w W --h H | --no-control]
   canvae var add <name> --choice A,B,C --value V [--page P] [...]
-                                               a variable and its control (slider or select) as a card on the canvas;
-                                               without --x/--y the control goes below the page's cards
+  canvae var add <name> --multi A,B,C --value A,C [--page P] [...]   any number of the options (--value "" for none)
+                                               a variable and its control (slider, segmented control, toggles or select)
+                                               as a card on the canvas; without --x/--y the control goes below the page's
+                                               cards. On a name the page already has, var add declares it anew (another
+                                               type, options or range: a choice becomes a multi), keeps its control cards
+                                               and reruns the cards that depend on it
   canvae control add <id> --var <name> --x X --y Y --w W --h H [--page P]   another control for a variable
-  canvae var set <name> <value> [--page P]
+  canvae var set <name> <value> [--page P]     a multi takes its chosen options joined by commas: var set bands A,C (or "")
   canvae card add <id> --script <file.py> | --html <file.html> [placing] [--w W] [--h H] [--title T] [--depends a,b] [--bind c] [--timeout S]
                  [--collapsed] [--fixed] [--trigger] [--cover IMAGE] [--clear] [--link TARGET] [--page P]
                                                a card takes the height of its output (HTML, table, image) and the cards
@@ -109,6 +113,16 @@ const HELP = `canvae: a canvas of live cards driven by page variables
                                                the box's edges; a frame keeps 8 from other frames and cards
                                                outside it (refused, and check's section-margin, with the
                                                canvae space command that makes room)
+  canvae card copy <id>[,<id>...] [--page P] [--to-page Q] [--to-board TOKEN] [--as <new id>] [placing]
+                                               a full copy of any cards (script, text, code, embed, button, paper, control,
+                                               section with every card inside it): each card's folder copied whole and every
+                                               field kept, under the id <id>_copy (_copy2, ...) or --as for the first card;
+                                               the arrows between copied cards, the groups wholly copied and the strokes
+                                               drawn inside a copied card come along; variables the target page lacks are
+                                               declared as on the original's. Placing moves the copy's top-left corner
+                                               (--x X --y Y, --below, --right-of; without any, below every card); the cards
+                                               keep their places inside it. A copied script is told its original's id as
+                                               "card" (and its own as "copy"), so it runs as the original does
   canvae card rm <id> [--page P]               any card; it goes to the trash
   canvae card restore <id> [--page P]          bring the last trashed card of that id back
   canvae trash | trash restore <name>          what is in the trash, and bring one back
@@ -175,7 +189,7 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae skill install [--claude|--agents|--dir DIR]   the manual as the skill \`canvae\` (default ~/.claude/skills/canvae)
 
 The board is --board <dir>, else $CANVAE_BOARD, else the nearest folder above the working directory holding board.json.
-A card script reads {"variables", "page", "card", "out_dir", "board_dir"} on stdin, writes files into out_dir and prints
+A card script reads {"variables", "page", "card", "out_dir", "board_dir"} on stdin (a copy also "copy": its own id, "card" being its original's; "variables" holds the values of the variables it depends on, a multi's as the list of its chosen options), writes files into out_dir and prints
 one last stdout line: {"image": "<file>"}, {"html": "<file>"} or {"table": {"columns": [...], "rows": [[...]]}}.
 `;
 
@@ -189,6 +203,7 @@ const OPTIONS = {
   page: { type: "string" },
   number: { type: "string" },
   choice: { type: "string" },
+  multi: { type: "string" },
   value: { type: "string" },
   script: { type: "string" },
   x: { type: "string" },
@@ -253,6 +268,8 @@ const OPTIONS = {
   in: { type: "string" },
   span: { type: "string" },
   to: { type: "string" },
+  "to-page": { type: "string" },
+  "to-board": { type: "string" },
   from: { type: "string" },
   wait: { type: "boolean" },
   pending: { type: "boolean" },
@@ -870,7 +887,8 @@ async function main(argv: string[]): Promise<void> {
         variable = { type: "number", min: numberOf(parts[0], "number"), max: numberOf(parts[1], "number"), value: numberOf(value, "value") };
         if (parts[2]) variable.step = numberOf(parts[2], "number");
       } else if (values.choice) variable = { type: "choice", options: listOf(values.choice), value };
-      else throw new Refused("a variable is --number MIN,MAX[,STEP] or --choice A,B,C", `canvae var add ${name} --number 0,20 --value 0`);
+      else if (values.multi) variable = { type: "multi", options: listOf(values.multi), value: listOf(value) };
+      else throw new Refused("a variable is --number MIN,MAX[,STEP], --choice A,B,C or --multi A,B,C", `canvae var add ${name} --number 0,20 --value 0`);
       const box: Record<string, number> = {};
       for (const key of ["x", "y", "w", "h"] as const) {
         const value = numberOf(values[key], key);
@@ -897,6 +915,14 @@ async function main(argv: string[]): Promise<void> {
       if (values.thread) await call(board, "POST", `/api/pages/${page}/items/${id}/move`, { thread: values.thread, ...(values.after ? { after: values.after } : {}) });
       if (values.thread && !Object.keys(fields).length) return print({ card: id, thread: values.thread });
       return print(await call(board, "PATCH", `/api/pages/${page}/cards/${id}`, { ...fields, from: "cli" }));
+    }
+    if (sub === "copy") {
+      const place: Record<string, unknown> = {};
+      for (const key of ["x", "y", "gap"] as const) if (values[key] !== undefined) place[key] = numberOf(values[key], key);
+      if (values.below !== undefined) place.below = values.below;
+      if (values["right-of"] !== undefined) place.rightOf = values["right-of"];
+      const into = { ...(values["to-page"] ? { to: values["to-page"] } : {}), ...(values["to-board"] ? { board: values["to-board"] } : {}), ...(values.as ? { as: values.as } : {}) };
+      return print(await call(board, "POST", `/api/pages/${page}/copy`, { cards: listOf(id), ...into, ...place, from: "cli" }));
     }
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${page}/cards/${id}`));
     if (sub === "run") return print(await call(board, "POST", `/api/pages/${page}/cards/${id}/run`, {}));

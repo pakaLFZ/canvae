@@ -31,7 +31,7 @@ import { useSteadySrc } from "./steadyPicture";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
 import { MarkdownView, MathText } from "./Markdown";
-import { activeCard, addCard, boardWheel, pointerAt, searching, smartGestures, warmsAll, BASE, board, cardKey, figureNumber, groupNumber, cardStates, citations, fitCard, openPopouts, PREFIX, preview, READ_ONLY, reportOverflow, saveCard, shapeIdOf, values, type Card, type CardOutput, type Citation, type Preview } from "./model";
+import { activeCard, addCard, boardWheel, pointerAt, searching, smartGestures, warmsAll, BASE, board, cardKey, figureNumber, groupNumber, cardStates, citations, fitCard, openPopouts, PREFIX, preview, READ_ONLY, reportOverflow, saveCard, shapeIdOf, values, type Card, type CardOutput, type Citation, type Preview, type Value } from "./model";
 import { useEditor, type CardShape, type Editor } from "./editor";
 import { followLink } from "./navigate";
 import { pushUndo } from "./undo";
@@ -389,7 +389,7 @@ function HtmlFrame({ src, card, onHeight, bound, page, onLoaded }: { src: string
     "bound values",
     () => {
       const held = values.get()[page] ?? {};
-      const picked: Record<string, number | string> = {};
+      const picked: Record<string, Value> = {};
       for (const name of bound) if (name in held) picked[name] = held[name]!;
       return JSON.stringify(picked);
     },

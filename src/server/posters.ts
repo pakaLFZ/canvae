@@ -6,7 +6,7 @@
  */
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { isModel, netronPage, type Card } from "../core/board.js";
+import { isModel, netronPage, type Card, type Variable } from "../core/board.js";
 import type { CommentStore } from "./comments.js";
 import type { Runner } from "./runner.js";
 import type { BoardStore } from "./store.js";
@@ -94,7 +94,7 @@ export class Posters {
     try {
       mkdirSync(dirname(target.file), { recursive: true });
       const held = this.store.page(card.page).variables;
-      const values: Record<string, number | string> = {};
+      const values: Record<string, Variable["value"]> = {};
       for (const name of card.bind) if (name in held) values[name] = held[name]!.value;
       const made = await this.comments.frameShot(target.url, target.width, target.height, target.file, values, POSTER_DENSITY, target.ready);
       if (made && card.embed) this.dropStale(target.file, `${card.page}-${card.id}-`);

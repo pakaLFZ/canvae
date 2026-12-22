@@ -17,7 +17,7 @@ import { groupNumbers, numberLabel } from "../core/numbers.js";
 import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
 import { clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
-import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, Refused, runs, SCREEN, type Card, type Group, type Page, type Region, type Thread } from "../core/board.js";
+import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, parseRecord, Refused, runs, sameDeclaration, SCREEN, variable as variableSchema, type Arrow, type Card, type Group, type Page, type Region, type Stroke, type Thread, type Variable } from "../core/board.js";
 import { queueOrder, USER, whereOf } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
@@ -34,6 +34,8 @@ export const GAP = 24;
 export interface BoardAppOptions {
   /** The tokens of every board the server holds, so a link to another board can be checked. */
   boards: () => string[];
+  /** Another board of the server by its token, for a copy pasted there; null when the server holds none of that token. */
+  app: (token: string) => BoardApp | null;
   citations: Citations | null;
   /** BibTeX files whose keys citations may use, besides the board's own references.bib. */
   bibFiles: string[];
@@ -101,6 +103,24 @@ export function searchIn(entries: SearchEntry[], query: string): (Omit<SearchEnt
   return found;
 }
 
+/** What a copy carries from one page to another: the cards with their folders, the arrows between them, the groups wholly among them, the strokes drawn inside their boxes, the variables they use, and the box around the cards. */
+export interface Copied {
+  cards: { card: Card; folder: string }[];
+  arrows: Arrow[];
+  groups: Record<string, Group>;
+  strokes: Stroke[];
+  variables: Record<string, Variable>;
+  box: Box;
+}
+
+const strokeBox = (stroke: Stroke): Box => {
+  const xs = stroke.points.map((p) => p[0]);
+  const ys = stroke.points.map((p) => p[1]);
+  const half = stroke.width / 2;
+  return { x: Math.min(...xs) - half, y: Math.min(...ys) - half, w: Math.max(...xs) - Math.min(...xs) + stroke.width, h: Math.max(...ys) - Math.min(...ys) + stroke.width };
+};
+const within = (inner: Box, outer: Box) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+
 export class BoardApp {
   readonly store: BoardStore;
   readonly runner: Runner;
@@ -120,7 +140,7 @@ export class BoardApp {
   constructor(
     root: string,
     origin: () => string,
-    private readonly options: BoardAppOptions = { boards: () => [], citations: null, bibFiles: [], netron: null },
+    private readonly options: BoardAppOptions = { boards: () => [], app: () => null, citations: null, bibFiles: [], netron: null },
   ) {
     this.store = new BoardStore(root);
     this.token = this.store.ensureToken();
@@ -833,6 +853,121 @@ export class BoardApp {
     return card;
   }
 
+  /**
+   * What copying the named cards takes: each card, and every card and section inside a named section; the arrows whose two ends are copied; the groups whose every member is copied; the strokes lying wholly inside a copied card's box; and the page's declarations of the variables the cards use. A link to a page of this board is written with this board's token when the copy goes to another board, so it still leads where it led.
+   */
+  copyOut(pageId: string, ids: string[], toBoard: string): Copied {
+    const page = this.store.page(pageId);
+    const chosen = new Map<string, Card>();
+    for (const id of ids) {
+      const card = this.store.card(pageId, id);
+      chosen.set(id, card);
+      if (card.section) for (const inner of this.carried(pageId, card)) if (!chosen.has(inner.id)) chosen.set(inner.id, inner);
+    }
+    const cards: Copied["cards"] = [];
+    const variables: Copied["variables"] = {};
+    for (const card of chosen.values()) {
+      let link = card.link;
+      const target = link && toBoard !== this.token ? parseLink(link, this.store.board.pages) : null;
+      if (target && "board" in target && target.board === null) link = `${this.token}/${link}`;
+      cards.push({ card: { ...card, ...(link ? { link } : {}) }, folder: this.store.cardDir(pageId, card.id) });
+      for (const name of [...card.depends, ...card.bind, ...(card.control ? [card.control] : [])]) if (page.variables[name]) variables[name] = page.variables[name];
+    }
+    const arrows: Arrow[] = [];
+    for (const arrow of Object.values(page.arrows ?? {})) if (chosen.has(arrow.from) && chosen.has(arrow.to)) arrows.push(arrow);
+    const all = page.groups ?? {};
+    const whole = (name: string): boolean => all[name]!.cards.every((id) => chosen.has(id)) && (all[name]!.groups ?? []).every(whole);
+    const groups: Copied["groups"] = {};
+    for (const name of Object.keys(all)) if (whole(name)) groups[name] = all[name]!;
+    const boxes = [...chosen.values()].map(boxOf);
+    const strokes: Stroke[] = [];
+    for (const stroke of this.store.drawings(pageId)) if (boxes.some((box) => within(strokeBox(stroke), box))) strokes.push(stroke);
+    const left = Math.min(...boxes.map((b) => b.x));
+    const top = Math.min(...boxes.map((b) => b.y));
+    const box = { x: left, y: top, w: Math.max(...boxes.map((b) => b.x + b.w)) - left, h: Math.max(...boxes.map((b) => b.y + b.h)) - top };
+    return { cards, arrows, groups, strokes, variables, box };
+  }
+
+  /**
+   * Put a copy on a page of this board: every card a full copy of its original (its folder copied, every field kept, `copyOf` naming the original) under a new id (`<id>_copy`, `_copy2`, ..., or `as` for the first card), the box's top-left corner at `x`, `y` (or `below` or `rightOf` a card, else below every card), snapped to the grid with the cards keeping their places inside the box. A user's paste may overlap and is marked user-placed, as a drag is; an agent's is refused where it would overlap. Variables the page lacks are declared as on the original's page; arrows, groups and strokes come along with new ids.
+   */
+  paste(copied: Copied, pageId: string, body: Body): { page: string; cards: { from: string; to: string }[]; strokes: string[] } {
+    const user = byUser(body.from);
+    const threaded = !!this.store.page(pageId).threads?.length;
+    const corner = this.place(pageId, { x: body.x, y: body.y, below: body.below, rightOf: body.rightOf, gap: body.gap, w: copied.box.w, h: copied.box.h });
+    const at: Record<string, unknown> = { x: corner.x, y: corner.y };
+    if (!threaded) this.snapFields(at, user);
+    const dx = (at.x as number) - copied.box.x;
+    const dy = (at.y as number) - copied.box.y;
+    const taken = new Set([...this.store.cardsOf(pageId).map((c) => c.id), ...Object.keys(this.store.page(pageId).groups ?? {})]);
+    const fresh = (id: string) => {
+      const stem = id.replace(/_copy\d*$/, "").slice(0, 56);
+      let name = `${stem}_copy`;
+      for (let n = 2; taken.has(name); n++) name = `${stem}_copy${n}`;
+      taken.add(name);
+      return name;
+    };
+    const ids = new Map<string, string>();
+    for (const { card } of copied.cards) {
+      if (ids.size === 0 && typeof body.as === "string") {
+        if (taken.has(body.as)) throw new Refused(`page ${pageId} already has a card or group ${body.as}`, `--as <an id no card of page ${pageId} has>`);
+        taken.add(body.as);
+        ids.set(card.id, body.as);
+      } else ids.set(card.id, fresh(card.id));
+    }
+    const made: Card[] = [];
+    for (const { card } of copied.cards) {
+      const { id, page: _page, stack: _stack, placed: _placed, ...file } = card;
+      made.push({ ...file, id: ids.get(id)!, page: pageId, x: card.x + dx, y: card.y + dy, copyOf: card.copyOf ?? id, ...(user ? { placed: "user" as const } : {}) });
+    }
+    for (const card of made) this.checkCard(card);
+    if (!user && !threaded) {
+      const copies = new Set(made.map((c) => c.id));
+      const boxes: { id: string; box: Box }[] = [];
+      for (const card of made) if (!card.section) boxes.push({ id: card.id, box: boxOf(card) });
+      this.refuseOverlap(pageId, boxes, copies);
+      this.refuseFrameClash(pageId, [...this.store.cardsOf(pageId), ...made], copies);
+    }
+    for (const [name, variable] of Object.entries(copied.variables)) if (!(name in this.store.page(pageId).variables)) this.store.addVariable(pageId, name, variable);
+    for (const [index, card] of made.entries()) {
+      const { id, page: _page, ...file } = card;
+      this.store.copyCard(pageId, id, file, copied.cards[index]!.folder);
+    }
+    if (copied.arrows.length) {
+      const arrows = { ...(this.store.page(pageId).arrows ?? {}) };
+      for (const arrow of copied.arrows) {
+        const from = ids.get(arrow.from)!;
+        const to = ids.get(arrow.to)!;
+        let name = `${from}-to-${to}`;
+        for (let n = 2; arrows[name]; n++) name = `${from}-to-${to}-${n}`;
+        arrows[name] = { ...arrow, from, to };
+      }
+      this.store.updatePage(pageId, { arrows });
+    }
+    if (Object.keys(copied.groups).length) {
+      const names = new Map<string, string>();
+      for (const name of Object.keys(copied.groups)) names.set(name, fresh(name));
+      const groups = { ...(this.store.page(pageId).groups ?? {}) };
+      for (const [name, group] of Object.entries(copied.groups))
+        groups[names.get(name)!] = { ...group, cards: group.cards.map((id) => ids.get(id)!), ...(group.groups ? { groups: group.groups.map((inner) => names.get(inner)!) } : {}) };
+      this.store.setGroups(pageId, groups);
+    }
+    const strokes: Stroke[] = [];
+    const stamp = Date.now().toString(36);
+    for (const [index, stroke] of copied.strokes.entries()) strokes.push({ ...stroke, id: `${stamp}-copy${String(index).padStart(4, "0")}`, points: stroke.points.map(([x, y, pressure]) => [x + dx, y + dy, pressure] as [number, number, number]) });
+    if (strokes.length) {
+      this.store.addStrokes(pageId, strokes);
+      this.emit({ type: "drawings", page: pageId, strokes: this.store.drawings(pageId), from: null });
+    }
+    this.layoutThreads(pageId);
+    for (const card of made) this.runner.refresh(this.store.card(pageId, card.id));
+    this.follow();
+    this.emit({ type: "board" });
+    const pairs: { from: string; to: string }[] = [];
+    for (const [from, to] of ids) pairs.push({ from, to });
+    return { page: pageId, cards: pairs, strokes: strokes.map((s) => s.id) };
+  }
+
   private patchCard(page: string, id: string, body: Body, checked = false): { card: Card; moved: Card[] } {
     const { script, from, fit: _fit, ...patch } = body;
     const before = this.store.card(page, id);
@@ -978,8 +1113,11 @@ export class BoardApp {
     for (const page of pages) {
       const pageId = page.id as string;
       if (typeof page.title === "string" && page.title !== this.store.page(pageId).title) this.store.setPageTitle(pageId, page.title);
-      for (const [name, variable] of Object.entries((page.variables ?? {}) as Record<string, unknown>)) {
-        if (!(name in this.store.page(pageId).variables)) this.store.addVariable(pageId, name, variable);
+      for (const [name, raw] of Object.entries((page.variables ?? {}) as Record<string, unknown>)) {
+        const existing = this.store.page(pageId).variables[name];
+        if (existing && sameDeclaration(existing, parseRecord(variableSchema, raw, `variable ${name}`, "canvae apply --help"))) continue;
+        this.store.addVariable(pageId, name, raw);
+        if (existing) this.refreshDependents(pageId, name);
       }
       if (page.stacks && typeof page.stacks === "object") this.store.updatePage(pageId, { stacks: { ...(this.store.page(pageId).stacks ?? {}), ...(page.stacks as Page["stacks"]) } });
       const listed = new Set<string>();
@@ -1275,8 +1413,11 @@ export class BoardApp {
     });
     this.routes.on("POST", "/api/pages/([^/]+)/variables", ([page], body) => {
       const name = text(body.name, "name", "canvae var add <name> ...");
+      const redeclared = name in this.store.page(page!).variables;
       const updated = this.store.addVariable(page!, name, body.variable);
-      if (body.place !== false) {
+      if (redeclared) this.refreshDependents(page!, name);
+      const controlled = this.store.cardsOf(page!).some((card) => card.control === name);
+      if (body.place !== false && !(redeclared && controlled)) {
         const box = (body.place && typeof body.place === "object" ? body.place : {}) as Record<string, number>;
         const free = this.freeSpot(page!);
         const taken = new Set(this.store.cardsOf(page!).map((c) => c.id));
@@ -1292,7 +1433,8 @@ export class BoardApp {
     });
     this.routes.on("PUT", "/api/pages/([^/]+)/variables/([^/]+)", ([page, name], body) => {
       const value = body.value;
-      if (typeof value !== "string" && typeof value !== "number") throw new Refused("value is missing", `canvae var set ${name} <value>`);
+      const list = Array.isArray(value) && value.every((item) => typeof item === "string");
+      if (typeof value !== "string" && typeof value !== "number" && !list) throw new Refused("value is missing", `canvae var set ${name} <value>`);
       const variable = this.store.setVariable(page!, name!, value);
       this.emit({ type: "variable", page, name, variable, from: body.from ?? null });
       this.refreshDependents(page!, name!);
@@ -1450,6 +1592,13 @@ export class BoardApp {
       const card = this.addCard(page!, body);
       this.emit({ type: "board" });
       return this.cardView(card);
+    });
+    this.routes.on("POST", "/api/pages/([^/]+)/copy", ([page], body) => {
+      const cards = Array.isArray(body.cards) ? body.cards.map(String) : [];
+      if (!cards.length) throw new Refused("a copy names the cards to copy", `canvae card copy <id>[,<id>...] --page ${page}`);
+      const into = typeof body.board === "string" && body.board !== this.token ? this.options.app(body.board) : this;
+      if (!into) throw new Refused(`no board with token ${String(body.board)} on this server`, "canvae boards  # every board and its token");
+      return into.paste(this.copyOut(page!, cards, into.token), typeof body.to === "string" ? body.to : page!, body);
     });
     this.routes.on("PATCH", "/api/pages/([^/]+)/cards/([^/]+)", ([page, id], body) => {
       if (body.fit === true) {

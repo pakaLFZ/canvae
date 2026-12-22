@@ -3,7 +3,7 @@
  * every write goes to a temporary name and is renamed into place, so a reader never sees half a file.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   boardFile,
@@ -281,16 +281,16 @@ export class BoardStore {
     return page;
   }
 
+  /** Declare a variable, or declare an existing one anew (another type, options or range), keeping its controls and the cards that use it. */
   addVariable(pageId: string, name: string, raw: unknown): Page {
     const page = this.page(pageId);
     checkId("variable", name);
-    if (name in page.variables) throw new Refused(`page ${pageId} already has variable ${name}`, `canvae var set ${name} <value> --page ${pageId}`);
     page.variables[name] = parseRecord(variableSchema, raw, `variable ${name}`, "canvae var add --help");
     this.writePage(page);
     return page;
   }
 
-  setVariable(pageId: string, name: string, value: string | number): Variable {
+  setVariable(pageId: string, name: string, value: string | number | string[]): Variable {
     const page = this.page(pageId);
     const current = page.variables[name];
     if (!current) throw new Refused(`page ${pageId} has no variable ${name}; it has ${Object.keys(page.variables).join(", ") || "none"}`, `canvae var add ${name} --page ${pageId} ...`);
@@ -313,6 +313,20 @@ export class BoardStore {
       );
     mkdirSync(this.cardDir(pageId, cardId), { recursive: true });
     if (script !== null) writeAtomic(join(this.cardDir(pageId, cardId), card.script), script);
+    this.writeCard(card);
+    this.cards.get(pageId)!.set(cardId, card);
+    return card;
+  }
+
+  /** Make a card from another card's folder: the folder copied whole (the script and every file beside it), then the new card.json written over it. */
+  copyCard(pageId: string, cardId: string, raw: unknown, folder: string): Card {
+    const page = this.page(pageId);
+    checkId("card", cardId);
+    if (this.cards.get(pageId)!.has(cardId)) throw new Refused(`page ${pageId} already has card ${cardId}`, `canvae card copy <id> --as <another id> --page ${pageId}`);
+    const file = parseRecord(cardFile, raw, `card ${cardId}`, "canvae card copy --help");
+    this.checkNames(file, page, cardId);
+    cpSync(folder, this.cardDir(pageId, cardId), { recursive: true });
+    const card: Card = { id: cardId, page: pageId, ...file };
     this.writeCard(card);
     this.cards.get(pageId)!.set(cardId, card);
     return card;
