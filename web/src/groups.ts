@@ -61,9 +61,8 @@ export function groupSelected(editor: Editor): void {
   const before = groupsOn(page);
   const members: string[] = [];
   for (const unit of units) members.push(unit.group ?? unit.card);
-  let after = before;
-  pushUndo({ undo: () => void replaceGroups(page, before), redo: () => void replaceGroups(page, after) });
-  void saveGroup(page, `group-${Date.now().toString(36)}`, members).then(({ groups }) => (after = groups));
+  const saved = saveGroup(page, `group-${Date.now().toString(36)}`, members);
+  pushUndo({ undo: () => void saved.then(() => replaceGroups(page, before)), redo: () => void saved.then(({ groups }) => replaceGroups(page, groups)) });
 }
 
 export function ungroupSelected(editor: Editor): void {
