@@ -21,6 +21,11 @@ export function holds(outer: Framed, inner: Framed): boolean {
   return outer.id < inner.id;
 }
 
+/** Whether moving a section takes a card or section along: everything wholly inside it, but not a section around or equal to it. */
+export function carries(section: Framed, other: Framed & { section?: boolean }): boolean {
+  return other.id !== section.id && inside(other, section) && (!other.section || !inside(section, other) || area(other) < area(section));
+}
+
 /** The innermost section that wholly holds a box (a card, or another section when `self` names it), or null. */
 export function innermostSection<T extends Framed>(box: Omit<Framed, "id">, sections: T[], self?: string): T | null {
   let found: T | null = null;

@@ -13,15 +13,16 @@ import MiniSearch from "minisearch";
 import ogs from "open-graph-scraper";
 import { columnAt, columnX, DEFAULT_GRID, freeCell, meet, migrateBoxes, pitch, spaceBand, spanOf, spanWidth, standardSpan, toRow, upToRow, type Box, type Grid, type SpaceAt } from "../core/grid.js";
 import { HEADER_SPACE, layoutThreads, normaliseThreads, type ThreadLayout } from "../core/layout.js";
-import { groupNumbers, numberLabel } from "../core/numbers.js";
+import { numberLabel } from "../core/numbers.js";
 import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
-import { clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
+import { carries, clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
 import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, parseRecord, Refused, runs, sameDeclaration, SCREEN, variable as variableSchema, type Arrow, type Card, type Group, type Page, type Region, type Stroke, type Thread, type Variable } from "../core/board.js";
 import { queueOrder, USER, whereOf } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
 import { InvitationStore } from "./invitations.js";
+import { NumberBook } from "./numberbook.js";
 import { Posters } from "./posters.js";
 import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendPicture, sendSharedFile, text, type Body } from "./http.js";
 import { isResizable } from "./variants.js";
@@ -126,6 +127,7 @@ export class BoardApp {
   readonly runner: Runner;
   readonly comments: CommentStore;
   readonly invitations: InvitationStore;
+  private readonly numbers: NumberBook;
   readonly token: string;
   private readonly posters: Posters;
   private events = new Events();
@@ -143,6 +145,7 @@ export class BoardApp {
     private readonly options: BoardAppOptions = { boards: () => [], app: () => null, citations: null, bibFiles: [], netron: null },
   ) {
     this.store = new BoardStore(root);
+    this.numbers = new NumberBook(this.store);
     this.token = this.store.ensureToken();
     this.runner = new Runner(this.store, this.store.board.python ?? setting("PYTHON") ?? "python3", (page, card, state) => {
       this.emit({ type: "card-state", page, card, state: this.publicState(state) });
@@ -184,9 +187,15 @@ export class BoardApp {
     return { ...page, ...(state ? { threads: state.threads, layout: { origin: state.origin, threads: state.layout.threads } } : {}), cards };
   }
 
+  /** The numbers the browser writes in front of captions and section titles, by `page/card`. */
+  private shownNumbers() {
+    const { figures, groups } = this.numbers.current();
+    return { figures, groups };
+  }
+
   private boardFields() {
     const tree = this.store.tree();
-    return { title: this.store.board.title, token: this.token, root: this.store.root, look: this.store.board.look ?? "cards", figureNumbers: this.store.board.figureNumbers ?? false, grid: this.store.board.grid ?? null, rail: tree.rail, folders: tree.folders };
+    return { title: this.store.board.title, token: this.token, root: this.store.root, look: this.store.board.look ?? "cards", figureNumbers: this.store.board.figureNumbers ?? false, grid: this.store.board.grid ?? null, numbers: this.shownNumbers(), rail: tree.rail, folders: tree.folders };
   }
 
   boardView() {
@@ -195,17 +204,10 @@ export class BoardApp {
     return { ...this.boardFields(), pages };
   }
 
-  /** The board with each page named but not its cards, which the browser fetches a page at a time; each page counts its figures and top-level sections, so figure and group numbers run across pages the browser has not fetched. */
+  /** The board with each page named but not its cards, which the browser fetches a page at a time. */
   shellView() {
     const pages = [];
-    for (const id of this.store.board.pages) {
-      const cards = this.store.cardsOf(id);
-      let figures = 0;
-      for (const card of cards) if (card.text === undefined && card.source === undefined && card.control === undefined && card.button === undefined && !card.section) figures += 1;
-      let sections = 0;
-      for (const number of Object.values(groupNumbers([{ id, cards }])[id] ?? {})) if (!number.includes(".")) sections += 1;
-      pages.push({ id, title: this.store.page(id).title, figures, sections });
-    }
+    for (const id of this.store.board.pages) pages.push({ id, title: this.store.page(id).title });
     return { ...this.boardFields(), pages };
   }
 
@@ -362,7 +364,7 @@ export class BoardApp {
   /** What a moved section carries: every card and every section wholly inside it before the move (nested sections with their cards). */
   private carried(pageId: string, section: Card): Card[] {
     const found: Card[] = [];
-    for (const other of this.store.cardsOf(pageId)) if (other.id !== section.id && inside(other, section) && (!other.section || !inside(section, other) || other.w * other.h < section.w * section.h)) found.push(other);
+    for (const other of this.store.cardsOf(pageId)) if (carries(section, { ...other, h: footprint(other) })) found.push(other);
     return found;
   }
 
@@ -1277,9 +1279,7 @@ export class BoardApp {
   outline(): string {
     const grid = this.grid();
     const lines = [`board ${this.token} "${this.store.board.title}"${grid ? `  grid ${grid.columns} columns of ${grid.column}, gutter ${grid.gutter}, margin ${grid.margin}, row ${grid.row}` : ""}`];
-    const numbered: { id: string; cards: Card[] }[] = [];
-    for (const pageId of this.store.board.pages) numbered.push({ id: pageId, cards: this.store.cardsOf(pageId) });
-    const numbers = groupNumbers(numbered);
+    const numbers = this.numbers.current().groups;
     const tree = this.store.tree();
     const steps: string[] = [];
     for (const item of tree.rail) {
@@ -1303,7 +1303,7 @@ export class BoardApp {
         const chain = chainOf(groups, card.id);
         const extras = [card.stack ? `stack ${card.stack}` : "", chain.length ? `group ${chain.join(" in ")}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", card.fill ? `fill ${card.fill}` : "", card.border ? `border ${card.border}` : "", card.borderWidth ? `border-width ${card.borderWidth}` : "", status];
         const label = (card.title || card.button || (card.source ? basename(card.source) : card.text?.split("\n")[0]) || card.cite || card.embed || "").slice(0, 60);
-        const number = numbers[pageId]?.[card.id];
+        const number = numbers[`${pageId}/${card.id}`];
         return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${label}"`;
       };
       const groupLines = (name: string, indent: string, seen = new Set<string>()) => {
@@ -1610,6 +1610,16 @@ export class BoardApp {
       this.emit({ type: "card", page, card: this.cardView(card), from: body.from ?? null });
       this.emitCards(page!, moved.filter((m) => m.id !== card.id));
       return this.cardView(card);
+    });
+    this.routes.on("POST", "/api/numbers/renumber", () => {
+      const change = this.numbers.renumber();
+      this.emit({ type: "board" });
+      return change;
+    });
+    this.routes.on("PUT", "/api/numbers", (_p, body) => {
+      const numbers = this.numbers.replace(body);
+      this.emit({ type: "board" });
+      return numbers;
     });
     this.routes.on("POST", "/api/pages/([^/]+)/align", ([page]) => {
       const moved = this.align(page!);

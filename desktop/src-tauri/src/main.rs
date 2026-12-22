@@ -304,7 +304,9 @@ fn main() {
                 .decorations(false)
                 .transparent(true)
                 .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::MicaLight).build())
-                .initialization_script(include_str!("../../inject/titlebar.js"));
+                .initialization_script(include_str!("../../inject/titlebar.js"))
+                .initialization_script(include_str!("../../inject/top-row.js"))
+                .initialization_script(include_str!("../../inject/panels.js"));
             window.build()?;
             start(app.handle(), &chosen);
             Ok(())

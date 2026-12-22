@@ -7,7 +7,7 @@ import type { PageId, ShapeId } from "./editor";
 import type { Seen } from "./commentView";
 import type { Grid } from "../../src/core/grid";
 import type { Stroke, TableStyle } from "../../src/core/board";
-import { groupNumbers } from "../../src/core/numbers";
+import type { Numbers } from "../../src/core/numbers";
 
 export type Variable = { type: "number"; min: number; max: number; step: number; value: number } | { type: "choice"; options: string[]; value: string } | { type: "multi"; options: string[]; value: string[] };
 export type Value = Variable["value"];
@@ -115,9 +115,6 @@ export interface Page {
   cards: Card[];
   /** Whether its cards, variables and groups have been fetched; until then it holds none and only its counts below. */
   loaded?: boolean;
-  /** How many figure cards and top-level sections it holds, as the board's first load counts them, for the numbers on the pages after it. */
-  figures?: number;
-  sections?: number;
 }
 
 export interface Folder {
@@ -133,57 +130,20 @@ export interface Board {
   folders: Record<string, Folder>;
   look?: "cards" | "paper";
   figureNumbers?: boolean;
+  /** The numbers of figure cards and sections, by `page/card`. */
+  numbers?: Pick<Numbers, "figures" | "groups">;
   /** The page grid a drag or resize snaps to (src/core/grid.ts); null on a board placed freely. */
   grid?: Grid | null;
 }
 
-const isFigure = (card: Card) => card.text === undefined && card.control === undefined && card.button === undefined && !card.section;
-
-function figureCount(page: Page): number {
-  if (!page.loaded) return page.figures ?? 0;
-  let count = 0;
-  for (const card of page.cards) if (isFigure(card)) count += 1;
-  return count;
-}
-
-function topSectionCount(page: Page): number {
-  if (!page.loaded) return page.sections ?? 0;
-  let count = 0;
-  for (const number of Object.values(groupNumbers([page])[page.id] ?? {})) if (!number.includes(".")) count += 1;
-  return count;
-}
-
-/** The figure number of a card when the board numbers its captions: figure cards in page order, then top to bottom, left to right. */
+/** The figure number of a card when the board numbers its captions; it stays with the card wherever it moves (src/core/numbers.ts). */
 export function figureNumber(current: Board | null, page: string, id: string): number | null {
-  if (!current?.figureNumbers) return null;
-  let before = 0;
-  for (const p of current.pages) {
-    if (p.id !== page) {
-      before += figureCount(p);
-      continue;
-    }
-    const figures = p.cards.filter(isFigure).sort((a, b) => a.y - b.y || a.x - b.x);
-    for (const [index, card] of figures.entries()) if (card.id === id) return before + index + 1;
-    return null;
-  }
-  return null;
+  return (current?.figureNumbers && current.numbers?.figures[cardKey(page, id)]) || null;
 }
 
-/** The group number of a section, written in front of its title: sections in page order, then top to bottom, left to right; a section inside another is numbered within it (2.1). */
+/** The group number of a section, written in front of its title ("2", "2.1" inside section 2); it stays with the section wherever it moves. */
 export function groupNumber(current: Board | null, page: string, id: string): string | null {
-  if (!current) return null;
-  let before = 0;
-  for (const p of current.pages) {
-    if (p.id !== page) {
-      before += topSectionCount(p);
-      continue;
-    }
-    const own = groupNumbers([p])[page]?.[id];
-    if (!own) return null;
-    const [top, ...inner] = own.split(".");
-    return [String(Number(top) + before), ...inner].join(".");
-  }
-  return null;
+  return current?.numbers?.groups[cardKey(page, id)] ?? null;
 }
 
 export interface CommentMessage {
@@ -295,6 +255,17 @@ export function setWrapCode(wrap: boolean): void {
     return;
   }
 }
+const DOTS_KEY = "canvae.page-dots";
+/** Whether the pages stand as numbered dots while the left panel is shut (off unless switched on in the settings, remembered per browser). */
+export const pageDots = atom<boolean>("pageDots", localStorage.getItem(DOTS_KEY) === "on");
+export function setPageDots(on: boolean): void {
+  pageDots.set(on);
+  try {
+    localStorage.setItem(DOTS_KEY, on ? "on" : "off");
+  } catch {
+    return;
+  }
+}
 /** When the board last took a wheel event (performance.now()): a wheel gesture that began on the board stays the board's while it lasts. */
 export const boardWheel = { at: 0 };
 /** The collapsed cards whose popout is open. */
@@ -401,7 +372,7 @@ export async function loadShell(): Promise<Board | null> {
   const pages: Page[] = [];
   for (const named of shell.pages) {
     const kept = fetched.get(named.id);
-    pages.push(kept ? { ...kept, title: named.title, figures: named.figures, sections: named.sections } : { ...named, variables: {}, cards: [] });
+    pages.push(kept ? { ...kept, title: named.title } : { ...named, variables: {}, cards: [] });
   }
   const loaded = { ...shell, pages };
   board.set(loaded);
@@ -422,7 +393,7 @@ export function putPage(fetched: Page): Page {
   const held: Record<string, Value> = {};
   for (const [name, variable] of Object.entries(page.variables)) held[name] = variable.value;
   const current = board.get();
-  if (current) board.set({ ...current, pages: current.pages.map((p) => (p.id === page.id ? { ...page, figures: p.figures, sections: p.sections } : p)) });
+  if (current) board.set({ ...current, pages: current.pages.map((p) => (p.id === page.id ? page : p)) });
   cardStates.set(states);
   values.set({ ...values.get(), [page.id]: held });
   return page;
@@ -447,10 +418,24 @@ export const stackCards = (page: string, name: string, cards: string[]) => call(
 
 export const arrangeCards = (page: string, cards: string[], columns: number) => call("POST", `/api/pages/${page}/arrange`, { cards, columns, prefix: `column-${Date.now().toString(36)}` });
 
-export const saveGroup = (page: string, id: string, cards: string[], title?: string) =>
-  call("POST", `/api/pages/${page}/groups`, { id, cards, ...(title ? { title } : {}) }) as Promise<{ id: string; groups: Record<string, Group> }>;
+/** Show a page's groups at once, before the server's own refresh arrives. */
+function showGroups(page: string, groups: Record<string, Group>): void {
+  const current = board.get();
+  if (current) board.set({ ...current, pages: current.pages.map((p) => (p.id === page ? { ...p, groups } : p)) });
+}
+
+export async function saveGroup(page: string, id: string, cards: string[], title?: string): Promise<{ id: string; groups: Record<string, Group> }> {
+  const saved = (await call("POST", `/api/pages/${page}/groups`, { id, cards, ...(title ? { title } : {}) })) as { id: string; groups: Record<string, Group> };
+  showGroups(page, saved.groups);
+  return saved;
+}
 
 export const replaceGroups = (page: string, groups: Record<string, Group>) => call("PUT", `/api/pages/${page}/groups`, { groups });
+
+/** Number every figure and section afresh by its place; the answer holds the numbers before and after, for undo. */
+export const renumber = () => call("POST", "/api/numbers/renumber", {}) as Promise<{ before: Numbers; after: Numbers }>;
+
+export const putNumbers = (numbers: Numbers) => call("PUT", "/api/numbers", numbers);
 
 export const moveItem = (page: string, item: string, thread: string, index: number) => call("POST", `/api/pages/${page}/items/${item}/move`, { thread, index });
 

@@ -1,7 +1,7 @@
 /**
  * The left rail, as folio's: a pane over the canvas listing the board's pages, shut or open by the panel button in
  * the top-left corner (remembered per browser), and as wide as its inner edge is dragged. A page is chosen by a click,
- * renamed by a double-click, added at the foot. It lists pages only. While it is shut, the pages stand under the panel
+ * renamed by a double-click, added at the foot. It lists pages only. While it is shut, and if the settings' page dots are on, the pages stand under the panel
  * button as round glass buttons holding their numbers, each widening into a pill with its page's name under the pointer.
  */
 import { Check, House, Copy, FolderClosed, FolderOpen, FolderPlus, PanelLeft, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -12,7 +12,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
-import { addFolder, addPage, board, copyText, deleteFolder, deletePage, moveFolder, movePage, READ_ONLY, renameBoard, renameFolder, renamePage, say, TOKEN, copyPageReference, viewOnly, type Folder } from "./model";
+import { paneInset } from "./paneInset";
+import { addFolder, addPage, board, copyText, deleteFolder, deletePage, moveFolder, movePage, READ_ONLY, renameBoard, renameFolder, renamePage, say, TOKEN, copyPageReference, pageDots, viewOnly, type Folder } from "./model";
 
 const SLIDE = { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 
@@ -319,6 +320,7 @@ export function Rail({ editor }: { editor: Editor }) {
   const loaded = useValue(board);
   const currentPage = useValue("page", () => editor.getCurrentPageId().slice("page:".length), [editor]);
   const locked = useValue(viewOnly);
+  const dots = useValue(pageDots);
   const resizing = useRef(false);
   const [preview, setPreview] = useState<Tree | null>(null);
   const [drag, setDrag] = useState<{ id: string; kind: Row["kind"]; over: string | null; zone: Zone } | null>(null);
@@ -485,17 +487,17 @@ export function Rail({ editor }: { editor: Editor }) {
           </DndContext>
         </div>
       </aside>
-      {open ? null : <PageDock editor={editor} tree={tree} shut={shut} pages={pages} current={currentPage} />}
+      {open || !dots ? null : <PageDock editor={editor} tree={tree} shut={shut} pages={pages} current={currentPage} />}
       {open ? (
         <div
           className="rail-resizer"
-          style={{ left: `calc(12px + ${width}px - 4px)` }}
+          style={{ left: `calc(var(--inset) + ${width}px - 4px)` }}
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize the pages panel"
           onPointerDown={resize}
           onPointerMove={(event) => {
-            if (resizing.current) setWidth(Math.min(MAX_W, Math.max(MIN_W, event.clientX - 12)));
+            if (resizing.current) setWidth(Math.min(MAX_W, Math.max(MIN_W, event.clientX - paneInset())));
           }}
           onPointerUp={() => {
             resizing.current = false;

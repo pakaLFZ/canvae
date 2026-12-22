@@ -1522,6 +1522,9 @@ try {
   await sp.waitForFunction(() => (document.querySelector(".text-words") as HTMLElement | null)?.style.zoom === "3", null, { timeout: 5000 }).catch(() => undefined);
   const laid = await sp.evaluate(() => (document.querySelector(".text-words") as HTMLElement).style.cssText);
   check("zoomed in, a text block lays its words out at the zoom and scales them back, so they are drawn sharp", laid.includes("zoom: 3") && laid.includes("scale(0.333"), laid);
+  await sp.evaluate(() => localStorage.setItem("canvae.page-dots", "on"));
+  await sp.reload();
+  await sp.locator(".text-words").first().waitFor({ timeout: 20_000 });
   await sp.click(".rail-toggle");
   const dockWidths = async () => await sp.locator(".dock-page").evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().width)));
   await sp.waitForTimeout(500);

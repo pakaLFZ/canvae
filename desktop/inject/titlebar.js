@@ -1,12 +1,12 @@
-// Windows title bar for the frameless desktop window: a 32 px matte glass row across the top of every page, the window's
+// Windows title bar for the frameless desktop window: a 40 px matte glass row across the top of every page, the window's
 // drag handle, with the minimise, maximise (restore) and close buttons drawn as Windows 11 draws its own caption buttons.
 // The window has no frame and a Mica backdrop (src-tauri/src/main.rs), so the row's translucent tint shows the blurred
 // desktop through it. The page is moved below the row by making <body> the containing block of its fixed layers.
 (() => {
   if (window.top !== window || window.__canvaeTitlebar || !/Windows/.test(navigator.userAgent)) return;
   window.__canvaeTitlebar = true;
-  const HEIGHT = 32;
-  const GLYPH = { minimise: "\uE921", maximise: "\uE922", restore: "\uE923", close: "\uE8BB", back: "\uE72B", forward: "\uE72A" };
+  const HEIGHT = 40;
+  const GLYPH = { minimise: "\uE921", maximise: "\uE922", restore: "\uE923", close: "\uE8BB" };
   const CSS = `
 html { background: rgb(0 0 0 / .002) !important; height: 100% !important; }
 body { position: relative !important; box-sizing: border-box !important; height: calc(100% - ${HEIGHT}px) !important; margin: ${HEIGHT}px 0 0 0 !important; transform: translateZ(0); overflow: hidden; background: #f6f6f4; }
@@ -19,11 +19,14 @@ body { position: relative !important; box-sizing: border-box !important; height:
 .cvt-btn.close:hover { background: #c42b1c; color: #fff; }
 .cvt-btn.close:active { background: rgb(196 43 28 / .9); color: rgb(255 255 255 / .7); }
 .cvt-btn:focus-visible, .cvt-nav:focus-visible { outline: 2px solid #000; outline-offset: -2px; }
-.cvt-navs { display: flex; align-items: center; gap: 2px; padding-left: 6px; }
-.cvt-nav { width: 32px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #000; font: 11px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; display: grid; place-items: center; cursor: default; transition: background-color 80ms linear; }
-.cvt-nav:hover:not(:disabled) { background: rgb(0 0 0 / .06); }
+.cvt-navs { display: flex; align-items: center; gap: 2px; padding-left: 8px; }
+.cvt-nav { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: rgb(77 77 77); display: grid; place-items: center; cursor: default; transition: background-color 80ms linear, color 80ms linear; }
+.cvt-nav[hidden] { display: none; }
+.cvt-nav.home { margin-left: 10px; }
+.cvt-nav svg { width: 16px; height: 16px; }
+.cvt-nav:hover:not(:disabled) { background: rgb(0 0 0 / .055); color: rgb(17 17 17); }
 .cvt-nav:active:not(:disabled) { background: rgb(0 0 0 / .04); }
-.cvt-nav:disabled { color: rgb(0 0 0 / .25); }
+.cvt-nav:disabled { color: rgb(0 0 0 / .26); }
 .cvt-bar.inactive .cvt-nav:not(:disabled) { color: rgb(0 0 0 / .36); }
 `;
   const internals = () => window.__TAURI_INTERNALS__;
@@ -41,14 +44,21 @@ body { position: relative !important; box-sizing: border-box !important; height:
     return node;
   }
 
-  /** Makes the back and forward buttons, borderless like a browser's, enabled only when history has a page that way. Returns their group. */
+  /** Makes the back and forward buttons, borderless like a browser's, enabled only when history has a page that way, and on a board the way home to all boards. Returns their group. */
   function navigation() {
-    const back = button("", GLYPH.back, "Back", () => history.back());
-    const forward = button("", GLYPH.forward, "Forward", () => history.forward());
+    const line = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    const back = button("", "", "Back", () => history.back());
+    const forward = button("", "", "Forward", () => history.forward());
+    const home = button("", "", "All boards", () => location.assign("/"));
+    back.innerHTML = line('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>');
+    forward.innerHTML = line('<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>');
+    home.innerHTML = line('<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
     back.className = forward.className = "cvt-nav";
+    home.className = "cvt-nav home";
+    home.hidden = !/^\/[0-9a-f]{8}\//.test(location.pathname);
     const group = document.createElement("div");
     group.className = "cvt-navs";
-    group.append(back, forward);
+    group.append(back, forward, home);
     const nav = window.navigation;
     const sync = () => {
       back.disabled = nav ? !nav.canGoBack : false;

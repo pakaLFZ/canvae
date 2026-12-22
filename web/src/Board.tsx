@@ -28,6 +28,7 @@ import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointe
 import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
 import { frameSpacing, sectionDepth, sectionOutsets, sectionParents, SECTION_MARGIN, SECTION_NEST_STEP } from "../../src/core/sections";
 import { cameraGestures, cullCards, placeLayer } from "./camera";
+import { carryAlong, endCarry, isCarried, startCarry } from "./carry";
 import { canEdit, CardView, findCard, gridFor } from "./CardShape";
 import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
 import { enterGroup, groupFrames, unitOfCard } from "./groups";
@@ -182,13 +183,17 @@ function startMove(dragged: ShapeNode[]): void {
     const shape = editor.getShape(node.id);
     if (shape) moveStart.set(shape.id, boxOf(shape));
   }
+  startCarry(moveStart);
   editor.interaction.set("translating");
 }
 
 function endMove(): void {
   editor.interaction.set("idle");
   snapLines.set([]);
-  if (moveStart) saveChanged(moveStart, true);
+  if (moveStart) {
+    endCarry(moveStart);
+    saveChanged(moveStart, true);
+  }
   moveStart = null;
 }
 
@@ -220,7 +225,7 @@ function placeMoves(moves: Map<ShapeId, { x: number; y: number }>): ShapePatch[]
   const bounds = Box.union(moving);
   if (!bounds) return patches;
   const others: Box[] = [];
-  for (const shape of editor.pageShapes.get()) if (!moves.has(shape.id)) others.push(boxOf(shape));
+  for (const shape of editor.pageShapes.get()) if (!moves.has(shape.id) && !isCarried(shape.id)) others.push(boxOf(shape));
   const xs: number[] = [];
   const ys: number[] = [];
   for (const other of others) {
@@ -280,7 +285,11 @@ function applyChanges(changes: NodeChange<ShapeNode>[]): void {
     const size = sizes.get(id) ?? { w: shape.props.w, h: shape.props.h };
     return editor.updateShape(placeResize(id, new Box(at.x, at.y, size.w, size.h)));
   }
-  if (moves.size && moveStart) editor.updateShapes(placeMoves(moves));
+  if (!moveStart) return;
+  for (const id of moves.keys()) if (isCarried(id)) moves.delete(id);
+  if (!moves.size) return;
+  const placed = placeMoves(moves);
+  editor.updateShapes([...placed, ...carryAlong(moveStart, placed)]);
 }
 
 function Resizer({ shape }: { shape: CardShape }) {

@@ -12,89 +12,16 @@
 import { closestCorners, DndContext, DragOverlay, PointerSensor, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, ChevronRight, KanbanSquare, Copy, Lock, LockOpen, MessageSquare, PanelRight, Settings as Cog } from "lucide-react";
+import { Check, ChevronRight, KanbanSquare, Copy, Lock, LockOpen, MessageSquare, PanelRight } from "lucide-react";
 import { CommentInput } from "./CommentInput";
 import { useEffect, useRef, useState } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
-import { pushUndo } from "./undo";
+import { Settings } from "./Settings";
+import { paneInset } from "./paneInset";
 import { placeCamera } from "./pages";
 import { seeNow } from "./commentView";
-import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, say, type BoardComment, type CommentStatus, copyPageReference, alignPage, saveCard, setSmartGesture, setViewOnly, setWarmAll, setWrapCode, smartGestures, viewOnly, warmsAll, wrapsCode } from "./model";
-
-/** Auto align the page once, undoable: the cards that moved go back where they were. */
-async function autoAlign(page: string): Promise<void> {
-  const before = new Map<string, { x: number; y: number }>();
-  for (const card of board.get()?.pages.find((p) => p.id === page)?.cards ?? []) before.set(card.id, { x: card.x, y: card.y });
-  const { moved } = await alignPage(page);
-  if (!moved.length) return;
-  pushUndo({
-    undo: () => {
-      for (const card of moved) void saveCard(page, card.id, { ...before.get(card.id)!, from: "undo" });
-    },
-    redo: () => {
-      for (const card of moved) void saveCard(page, card.id, { x: card.x, y: card.y, from: "undo" });
-    },
-  });
-}
-
-/** The panel's settings: a button in its head opening a popover of options for the page in view. */
-function Settings({ page }: { page: string }) {
-  const [open, setOpen] = useState(false);
-  const warm = useValue("warm every card", () => warmsAll(page), [page]);
-  const gestures = useValue(smartGestures);
-  const wrap = useValue(wrapsCode);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      if (event instanceof PointerEvent && root.current?.contains(event.target as Node)) return;
-      setOpen(false);
-    };
-    addEventListener("pointerdown", close, true);
-    addEventListener("keydown", close, true);
-    return () => {
-      removeEventListener("pointerdown", close, true);
-      removeEventListener("keydown", close, true);
-    };
-  }, [open]);
-  return (
-    <div ref={root} className="panel-settings">
-      <button className="icon-button" aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Cog size={16} strokeWidth={1.75} />
-      </button>
-      {open ? (
-        <div className="settings-popover pane" role="dialog" aria-label="Settings">
-          <label className="settings-row">
-            <span className="settings-name">Warm up every card on this page</span>
-            <input type="checkbox" role="switch" className="switch" aria-label="Warm up every card on this page" checked={warm} onChange={(event) => setWarmAll(page, event.currentTarget.checked)} />
-          </label>
-          <label className="settings-row">
-            <span className="settings-name">Smart cards keep the wheel and pinch</span>
-            <input type="checkbox" role="switch" className="switch" aria-label="Smart cards keep the wheel and pinch" checked={gestures.wheel} onChange={(event) => setSmartGesture("wheel", event.currentTarget.checked)} />
-          </label>
-          <label className="settings-row">
-            <span className="settings-name">Smart cards keep the right-button drag</span>
-            <input type="checkbox" role="switch" className="switch" aria-label="Smart cards keep the right-button drag" checked={gestures.right} onChange={(event) => setSmartGesture("right", event.currentTarget.checked)} />
-          </label>
-          {READ_ONLY ? null : (
-            <div className="settings-row">
-              <span className="settings-name">Tidy this page once: every card keeps its column and rises into the gaps</span>
-              <button className="text-button" onClick={() => void autoAlign(page)}>
-                Auto align
-              </button>
-            </div>
-          )}
-          <label className="settings-row">
-            <span className="settings-name">Wrap long lines in code cards</span>
-            <input type="checkbox" role="switch" className="switch" aria-label="Wrap long lines in code cards" checked={wrap} onChange={(event) => setWrapCode(event.currentTarget.checked)} />
-          </label>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, type BoardComment, type CommentStatus, copyPageReference, setViewOnly, viewOnly } from "./model";
 
 const OPEN_KEY = "canvae.panel";
 const WIDTH_KEY = "canvae.panel.width";
@@ -381,7 +308,7 @@ export function Panel({ editor }: { editor: Editor }) {
       {open ? (
         <div
           className="rail-resizer"
-          style={{ left: "auto", right: `calc(12px + ${width}px - 4px)` }}
+          style={{ left: "auto", right: `calc(var(--inset) + ${width}px - 4px)` }}
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize the comments panel"
@@ -391,7 +318,7 @@ export function Panel({ editor }: { editor: Editor }) {
             document.documentElement.dataset.resizing = "";
           }}
           onPointerMove={(event) => {
-            if (dragging.current) setWidth(Math.min(MAX_W, Math.max(MIN_W, window.innerWidth - event.clientX - 12)));
+            if (dragging.current) setWidth(Math.min(MAX_W, Math.max(MIN_W, window.innerWidth - event.clientX - paneInset())));
           }}
           onPointerUp={() => {
             dragging.current = false;

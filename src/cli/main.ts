@@ -36,7 +36,7 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae board archive | unarchive             hide the board from the home page, or show it again
   canvae board set --title <title>
   canvae board set --look paper|cards          paper: no card border, background or title bar, a white page, titles as captions
-  canvae board set --figure-numbers | --no-figure-numbers   captions of figure cards read "Fig. 1. <title>", in page order
+  canvae board set --figure-numbers | --no-figure-numbers   captions of figure cards read "Fig. 1. <title>"; a figure keeps its number
   canvae show                                  the board as JSON: pages, variables, cards and their state
 
   canvae page add <id> --title <title> [--into <folder>]
@@ -93,7 +93,7 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae button set <id> [any button add option] [--page P]
   canvae paper add <id> --cite <DOI | arXiv:.. | pmid:.. | isbn:.. | pb:<paperbank id> | BibTeX key> [--collapsed]
   canvae section add <id> --title T --x X --y Y --w W --h H   a titled region behind cards; moving it moves them
-                                               its group number stands in front of its title (page order, then top to bottom, left to right)
+                                               its group number stands in front of its title and stays with it wherever it moves
   canvae section add <id> --title T --in <section> [--x X --y Y --w W --h H]   a section nested in another: it must lie wholly
                                                inside it; without a box it takes the outer's width, below the outer's cards
                                                (a section whose box lies wholly inside another's is nested, however it was made);
