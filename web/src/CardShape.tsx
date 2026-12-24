@@ -26,13 +26,15 @@ import { useValue } from "@tldraw/state-react";
 import type { Grid } from "../../src/core/grid";
 import { embedSource, fillValues, isModel, netronPage } from "../../src/core/refs";
 import { boardPoint, pinchTracker, zoomedOut } from "./camera";
+import { dropQuiet, quietly, useQuiet } from "./quiet";
+import { endText, takeCaret, toggleMark } from "./textEditing";
 import { ChartView } from "./Chart";
-import { useSteadySrc } from "./steadyPicture";
+import { usePosterSrc, useSteadySrc } from "./steadyPicture";
 import { CodeView } from "./Code";
 import { Control } from "./Controls";
 import { MarkdownView, MathText } from "./Markdown";
 import { activeCard, addCard, boardWheel, pointerAt, searching, smartGestures, warmsAll, BASE, board, cardKey, figureNumber, groupNumber, cardStates, citations, fitCard, openPopouts, PREFIX, preview, READ_ONLY, reportOverflow, saveCard, shapeIdOf, values, type Card, type CardOutput, type Citation, type Preview, type Value } from "./model";
-import { useEditor, type CardShape, type Editor } from "./editor";
+import { editor, useEditor, type CardShape, type Editor } from "./editor";
 import { followLink } from "./navigate";
 import { pushUndo } from "./undo";
 
@@ -176,6 +178,7 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
     }
   };
   const endRight = () => {
+    if (rightFrom) editor.holdCamera(false);
     rightFrom = null;
   };
   const onMove = (event: PointerEvent) => {
@@ -188,6 +191,7 @@ function controlFrame(frame: HTMLIFrameElement, key: string, editor: Editor): ((
     rightPanned = true;
     rightFrom = { x: event.screenX, y: event.screenY };
     const camera = editor.getCamera();
+    editor.holdCamera(true);
     editor.setCamera({ x: camera.x + dx / camera.z, y: camera.y + dy / camera.z, z: camera.z }, { immediate: true });
   };
   const onUp = (event: PointerEvent) => {
@@ -405,7 +409,9 @@ function HtmlFrame({ src, card, onHeight, bound, page, onLoaded }: { src: string
   };
   const sharpenNow = useRef(sharpen);
   sharpenNow.current = sharpen;
-  useEffect(sharpen, [zoom, view]);
+  const sharpening = useRef({}).current;
+  useEffect(() => quietly(sharpening, () => sharpenNow.current()), [zoom, view]);
+  useEffect(() => () => dropQuiet(sharpening), []);
   useEffect(() => {
     const ready = (event: MessageEvent) => {
       if (event.source && event.source === frame.current?.contentWindow && (event.data as { board?: unknown } | null)?.board === "snapshots") {
@@ -474,6 +480,9 @@ const APPROACH = 120;
 /** How many frames may be live at once, the ones in use counted first (4 on a touch or small screen, 6 otherwise; a page set to warm every card is not held to it), and how often (ms) the warm-up wakes the next one. */
 const LIVE_FRAMES_MAX = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 800 ? 4 : 6;
 const WARM_EVERY = 80;
+/** How long (ms) the camera must have been still before a frame loads that nobody clicked: a viewer's page loads on the board's own thread, and between two strokes of a pan it would stop the next one. */
+const FRAME_REST = 700;
+const frameWait = () => Math.max(0, editor.movedAt + FRAME_REST - performance.now());
 const IDLE_AFTER_MEASURE = 400;
 const MEASURE_STEADY = 600;
 const SNAPSHOT_WAIT = 250;
@@ -483,12 +492,6 @@ const LAST_VIEW_EVERY = 1000;
 /** Whether the board is moving under the pointer: a card dragged or resized, or the camera panning or zooming. Frames are not mounted, put to sleep or copied then, since each of those holds the main thread the drag needs. */
 function boardMoving(editor: Editor): boolean {
   return editor.getCameraState() === "moving" || editor.isInAny("select.translating", "select.resizing");
-}
-
-/** Run when the board is still and the browser has a spare moment. */
-function whenIdle(run: () => void): void {
-  if ("requestIdleCallback" in window) requestIdleCallback(run, { timeout: 500 });
-  else setTimeout(run, 0);
 }
 
 /**
@@ -522,6 +525,7 @@ function pumpWarm(): void {
   if (warmTimer !== undefined) return;
   warmTimer = setTimeout(() => {
     warmTimer = undefined;
+    if (boardMoving(editor) || frameWait() > 0) return pumpWarm();
     const ranked: { key: string; warm: Warm; distance: number }[] = [];
     for (const [key, warm] of warmAsking) if (!inUse.has(key)) ranked.push({ key, warm, distance: warm.distance() });
     ranked.sort((a, b) => a.distance - b.distance);
@@ -538,7 +542,7 @@ function pumpWarm(): void {
       }
     }
     if (woke) pumpWarm();
-  }, WARM_EVERY);
+  }, Math.max(WARM_EVERY, frameWait()));
 }
 
 /** Fetch a frame's page ahead of its mount, once, so the mount reads it from the browser's cache. */
@@ -666,12 +670,15 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
   useEffect(() => {
     if (!mounted) return;
     const timer = setInterval(() => {
-      if (boardMoving(editor) || answersSnapshot(liveFrame())) return;
-      whenIdle(() => {
-        if (!boardMoving(editor)) lastView.current = captureFrame(liveFrame(), posterShown()) ?? lastView.current;
+      if (boardMoving(editor) || answersSnapshot(liveFrame()) || (lastView.current && !touched.current && !card.bind.length)) return;
+      quietly(lastView, () => {
+        lastView.current = captureFrame(liveFrame(), posterShown()) ?? lastView.current;
       });
     }, LAST_VIEW_EVERY);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      dropQuiet(lastView);
+    };
   }, [mounted]);
   const active = useValue("active", () => activeCard.get() === key, [key]);
   const near = useValue("near the viewport", () => nearView(editor, card), [card.page, card.id]);
@@ -753,32 +760,36 @@ function PosterFrame({ src, card, cover, onHeight }: { src: string; card: Card; 
   useEffect(() => {
     if (moving && !SETTLE) return;
     if (wanted) {
-      const timer = setTimeout(() => setMounted(true), forcedLive || active || unmeasured || broken ? 0 : HOVER_DELAY);
+      const timer = setTimeout(() => setMounted(true), forcedLive || active || unmeasured || broken ? 0 : Math.max(HOVER_DELAY, frameWait()));
       return () => clearTimeout(timer);
     }
     if (!mounted || granted || warmAll) return;
     const leaving = !near || small || far;
-    const timer = setTimeout(
-      () => {
-        const frame = liveFrame();
-        void askSnapshot(frame).then((answered) => {
-          const png = answered ?? (captureFrame(frame, posterShown()) ?? lastView.current)?.toDataURL("image/png");
-          lastView.current = null;
-          if (png) snapshots.set(key, { src, png });
-          touched.current = false;
-          setLoaded(false);
-          setMounted(false);
-        });
-      },
-      leaving ? 0 : touched.current ? IDLE_AFTER_TOUCH : IDLE_AFTER_MEASURE,
-    );
-    return () => clearTimeout(timer);
+    const sleep = () => {
+      const frame = liveFrame();
+      return askSnapshot(frame).then((answered) => {
+        const png = answered ?? (captureFrame(frame, posterShown()) ?? lastView.current)?.toDataURL("image/png");
+        lastView.current = null;
+        if (png) snapshots.set(key, { src, png });
+        touched.current = false;
+        setLoaded(false);
+        setMounted(false);
+      });
+    };
+    const timer = setTimeout(() => quietly(host, sleep), leaving ? 0 : touched.current ? IDLE_AFTER_TOUCH : IDLE_AFTER_MEASURE);
+    return () => {
+      clearTimeout(timer);
+      dropQuiet(host);
+    };
   }, [wanted, mounted, near, small, far, active, unmeasured, broken, moving, granted, warmAll]);
   const kept = snapshots.get(key);
   const picture = kept?.src === src ? kept.png : (cover ?? posterOf(card, src));
   const showPoster = !forcedLive && !broken;
   const pictureWidth = usePictureWidth(editor, card);
-  const posterSrc = useSteadySrc(narrowed(picture, pictureWidth));
+  const { src: posterSrc, missing } = usePosterSrc(narrowed(picture, pictureWidth), near && !forcedLive);
+  useEffect(() => {
+    if (missing) setBroken(true);
+  }, [missing]);
   return (
     <div ref={host} className="poster-host">
       {mounted ? (
@@ -818,8 +829,8 @@ function CoverFrame({ src, cover, card, onRatio }: { src: string; cover: string;
   const key = cardKey(card.page, card.id);
   const [live, setLive] = useState(false);
   const pictureWidth = usePictureWidth(editor, card);
-  const coverSrc = useSteadySrc(narrowed(cover, pictureWidth));
   const near = useValue("near the viewport", () => nearView(editor, card), [card.page, card.id]);
+  const { src: coverSrc } = usePosterSrc(narrowed(cover, pictureWidth), near);
   const far = useValue(zoomedOut);
   useEffect(() => {
     if (!near || far) setLive(false);
@@ -876,7 +887,8 @@ function usePictureWidth(editor: Editor, card: Card): number | null {
     [editor, card.page, card.id, card.w],
   );
   last.current = width;
-  return SHOT || SETTLE ? null : width;
+  const applied = useQuiet(width);
+  return SHOT || SETTLE ? null : applied;
 }
 
 /** A picture's address asking the server for its copy `width` device pixels wide; the address itself for the whole picture or a picture held in the page. */
@@ -1057,7 +1069,7 @@ function TableView({ output, card, room, onHeight }: { output: TableOutput; card
 }
 
 /** What the card body shows, and the height it needs (or null when its height is its own: charts, PDFs). */
-/** A card far off the screen (past cullCards' margin) drops its chart and its images, the memory they hold with them, once the camera rests, and keeps its size; they come back as it nears the screen. Nothing is dropped while the server measures or photographs the board. */
+/** A card far off the screen (past cullCards' margin) drops its live chart, keeping a compressed picture of it (chartStage.ts), and its images, the memory they hold with them, once the camera rests, and keeps its size; they come back as it nears the screen. Nothing is dropped while the server measures or photographs the board. */
 function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: (h: number | null) => void }) {
   const editor = useEditor();
   const key = cardKey(card.page, card.id);
@@ -1111,7 +1123,7 @@ function Body({ card, width, onHeight }: { card: Card; width: number; onHeight: 
       {frame && card.trigger ? <CoverFrame src={frame} cover={cover ?? posterOf(card, frame)} card={card} onRatio={ratio} /> : null}
       {frame && !card.trigger ? <PosterFrame src={frame} card={card} cover={cover} onHeight={onHeight} /> : null}
       {output && base && "image" in output && near ? <Picture src={`${base}${output.image}?run=${state.run ?? 0}`} card={card} onRatio={ratio} /> : null}
-      {output && "chart" in output && near ? <ChartView spec={output.chart} page={card.page} /> : null}
+      {output && "chart" in output ? <ChartView spec={output.chart} page={card.page} name={key} near={near} /> : null}
       {output && "table" in output ? (
         <div className="card-table-wrap">
           <TableView output={output} card={card} room={width} onHeight={onHeight} />
@@ -1214,41 +1226,46 @@ function useRestingView(editor: Editor): string {
   return view;
 }
 
-/** A text block: its Markdown, or, while the board has it in editing (double-click), a box to type in. What was typed is saved when editing ends (Escape, or a click elsewhere), into the source file when the block shows one. */
+/** A text block: its Markdown, or, while the board has it in editing (double-click), a box to type in. What was typed is saved when editing ends (Escape, Ctrl/Cmd+Enter, a click elsewhere, or another page opened), into the source file when the block shows one (textEditing.ts). */
 function TextView({ shape, card }: { shape: CardShape; card: Card }) {
   const editor = useEditor();
   const editing = useValue("editing", () => editor.getEditingShapeId() === shape.id, [editor, shape.id]);
-  const zoom = useRestingZoom(editor);
+  const zoom = useQuiet(useRestingZoom(editor));
   const filled = useValue("filled", () => (card?.text ? fillValues(card.text, (ref) => cardStates.get()[ref.includes("/") ? ref : cardKey(card.page, ref)]?.values).text : ""), [card?.text, card?.page]);
   const box = useRef<HTMLTextAreaElement>(null);
   const laidOut = useRef<HTMLDivElement>(null);
   const zoomNow = useRef(zoom);
   zoomNow.current = zoom;
   const draft = useRef(card.text ?? "");
+  /** The block being typed in, to be saved when typing ends or the block leaves the screen with its page. */
+  const typedIn = useRef<Card | null>(null);
+  const finish = () => {
+    const block = typedIn.current;
+    typedIn.current = null;
+    if (block) endText(block, draft.current);
+  };
   const [shown, setShown] = useState(card.text ?? "");
   const [height, setHeight] = useState<number | null>(null);
   useFit(card, () => height, 0, [height]);
-  useEffect(() => {
-    if (editing) {
-      draft.current = card.text ?? "";
-      setShown(draft.current);
-      const frame = requestAnimationFrame(() => {
-        box.current?.focus();
-        box.current?.setSelectionRange(draft.current.length, draft.current.length);
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-    if (draft.current !== (card.text ?? "")) {
-      const text = draft.current;
-      const before = card.text ?? "";
-      const current = board.get();
-      if (current)
-        board.set({ ...current, pages: current.pages.map((p) => (p.id === card.page ? { ...p, cards: p.cards.map((c) => (c.id === card.id ? { ...c, text } : c)) } : p)) });
-      void saveCard(card.page, card.id, { text });
-      pushUndo({ undo: () => void saveCard(card.page, card.id, { text: before, from: "undo" }), redo: () => void saveCard(card.page, card.id, { text, from: "undo" }) });
-    }
-    return undefined;
+  useLayoutEffect(() => {
+    if (!editing) return finish();
+    typedIn.current = card;
+    draft.current = card.text ?? "";
+    setShown(draft.current);
+    const at = takeCaret(shape.id) ?? draft.current.length;
+    if (!box.current) return;
+    box.current.value = draft.current;
+    box.current.focus({ preventScroll: true });
+    box.current.setSelectionRange(at, at);
   }, [editing]);
+  useEffect(() => finish, []);
+  /** The box grows with the words, so nothing typed is ever scrolled out of sight. */
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    element.style.height = "0";
+    element.style.height = `${Math.max(shape.props.h, element.scrollHeight)}px`;
+  }, [editing, shown, shape.props.w, shape.props.h]);
   const measure = () => {
     if (laidOut.current) setHeight(laidOut.current.offsetHeight / zoomNow.current);
   };
@@ -1258,8 +1275,8 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
       {editing ? (
         <textarea
           ref={box}
-          autoFocus
           aria-label="Text"
+          placeholder="Write here"
           className="text-edit nowheel"
           value={shown}
           onChange={(e) => {
@@ -1268,7 +1285,11 @@ function TextView({ shape, card }: { shape: CardShape; card: Card }) {
           }}
           onKeyDown={(e) => {
             e.stopPropagation();
-            if (e.key === "Escape") editor.setEditingShape(null);
+            if (e.nativeEvent.isComposing) return;
+            const command = e.ctrlKey || e.metaKey;
+            if (e.key === "Escape" || (command && e.key === "Enter")) return (e.preventDefault(), editor.setEditingShape(null));
+            const mark = command && !e.shiftKey && card.code === undefined ? { b: "**", i: "*" }[e.key.toLowerCase()] : undefined;
+            if (mark) return (e.preventDefault(), toggleMark(e.currentTarget, mark));
           }}
           onPointerDown={(e) => e.stopPropagation()}
         />

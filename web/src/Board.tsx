@@ -17,14 +17,15 @@
  *
  * For speed while the board moves, as in tldraw: the camera moves once per animation frame, a card off the screen is not
  * drawn (`visibility: hidden`, and `content-visibility: hidden` past half a viewport; never while the server measures or photographs the board), and nothing under the
- * pointer is hit-tested while the camera moves. A chart shows a picture of itself while the camera moves, since the
- * browser lays SVG text out again at every scale, and the zoom level shows once the camera rests.
+ * pointer is hit-tested while the camera moves: a clear shield lies over the cards then, which costs one element's style
+ * where turning off the cards' own hit-testing cost every element's. A chart shows a picture of itself while the camera
+ * moves (chartStage.ts), and whatever else a new place or zoom asks for waits in the quiet queue (quiet.ts).
  */
 import { atom, computed } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
 import { NodeResizer, ReactFlow, useReactFlow, useStore, useStoreApi, ViewportPortal, type Node, type NodeChange, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
 import { frameSpacing, sectionDepth, sectionOutsets, sectionParents, SECTION_MARGIN, SECTION_NEST_STEP } from "../../src/core/sections";
 import { cameraGestures, cullCards, placeLayer } from "./camera";
@@ -33,6 +34,7 @@ import { canEdit, CardView, findCard, gridFor } from "./CardShape";
 import { Box, boxOf, CARD, editor, type CardShape, type Shape, type ShapeId, type ShapePatch, type ThreadShape } from "./editor";
 import { enterGroup, groupFrames, unitOfCard } from "./groups";
 import { board, cardKey, enteredGroup, openPopouts, READ_ONLY, saveCard, shapeIdOf, viewOnly } from "./model";
+import { editText } from "./textEditing";
 import { ThreadView } from "./ThreadShape";
 import { pushUndo, together, type Step } from "./undo";
 
@@ -46,6 +48,8 @@ const SNAP_BLUE = "#0a84ff";
 
 const snapLines = atom<Line[]>("snap lines", []);
 const brush = atom<Box | null>("brush", null);
+/** Whether a button is down to pan, moved yet or not: a live frame under the pointer must not take the moves. */
+const panning = atom<boolean>("panning", false);
 
 const editable = () => !READ_ONLY && !viewOnly.get() && editor.tool.get() === "select";
 
@@ -72,11 +76,12 @@ const nodes = computed("nodes", () => {
   const selected = new Set(editor.selected.get());
   const { layers, outsets } = sectionLayers(editor.getCurrentPageId().slice("page:".length));
   const open = new Set(openPopouts.get());
+  const editing = editor.editing.get();
   const draggable = editable();
   const out: ShapeNode[] = [];
   for (const shape of editor.pageShapes.get()) {
     const isSelected = selected.has(shape.id);
-    const lifted = shape.type === CARD && open.has(cardKey(shape.props.page, shape.props.card));
+    const lifted = shape.type === CARD && (open.has(cardKey(shape.props.page, shape.props.card)) || editing === shape.id);
     const before = kept.get(shape.id);
     const section = shape.type === CARD && shape.props.section;
     const layer = section ? (layers[shape.props.card] ?? 0) : SECTION_LAYERS;
@@ -133,18 +138,15 @@ function pressShape(event: ReactPointerEvent, shape: Shape): void {
   addEventListener("pointerup", onUp, true);
 }
 
-function doubleClickShape(shape: Shape): void {
+function doubleClickShape(event: ReactMouseEvent, shape: Shape): void {
   if (shape.type !== CARD || editor.tool.get() !== "select") return;
   if (enterGroup(editor, shape)) return;
-  if (editable() && canEdit(shape)) {
-    editor.select(shape.id);
-    editor.setEditingShape(shape.id);
-  }
+  if (editable() && canEdit(shape) && editor.getEditingShapeId() !== shape.id) editText(shape, { x: event.clientX, y: event.clientY });
 }
 
 function Shell({ shape, children }: { shape: Shape; children: ReactNode }) {
   return (
-    <div className="shape-shell" data-shape-id={shape.id} onPointerDown={(event) => pressShape(event, shape)} onDoubleClick={() => doubleClickShape(shape)}>
+    <div className="shape-shell" data-shape-id={shape.id} onPointerDown={(event) => pressShape(event, shape)} onDoubleClick={(event) => doubleClickShape(event, shape)}>
       {children}
     </div>
   );
@@ -294,7 +296,7 @@ function applyChanges(changes: NodeChange<ShapeNode>[]): void {
 }
 
 function Resizer({ shape }: { shape: CardShape }) {
-  const shown = useValue("resizable", () => editable() && editor.selected.get().length === 1 && editor.selected.get()[0] === shape.id, [shape.id]);
+  const shown = useValue("resizable", () => editable() && editor.selected.get().length === 1 && editor.selected.get()[0] === shape.id && editor.editing.get() !== shape.id, [shape.id]);
   if (!shown) return null;
   return (
     <NodeResizer
@@ -458,6 +460,12 @@ function Brush() {
   return <div className="brush" style={{ left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y }} />;
 }
 
+/** The clear shield over the cards while the board moves, so the browser finds it at once under the pointer and looks at no card. */
+function Shield() {
+  const up = useValue("shield", () => panning.get() || editor.cameraTouched.get(), []);
+  return <div className="board-shield" hidden={!up} />;
+}
+
 /** The board's columns, drawn faintly only while a card is moved or resized on a grid board. */
 function GridGuides() {
   const grid = useValue("grid", () => board.get()?.grid ?? null, []);
@@ -479,6 +487,9 @@ function GridGuides() {
 
 // the canvas's own gestures
 
+/** Whether an element is a box being typed in, which keeps the browser's own menu (paste, spelling) on a right-click. */
+const inField = (element: Element | null): boolean => !!element?.closest?.("textarea, input, [contenteditable=true]");
+
 /**
  * The gestures the canvas takes from the window: a press an element inside a card took keeps React Flow from dragging
  * that card; a press elsewhere ends text editing; the right and middle buttons pan; a drag on empty canvas selects.
@@ -487,7 +498,8 @@ function canvasGestures(container: HTMLElement): () => void {
   let pan: { x: number; y: number; moved: boolean; buttons: number } | null = null;
   const endPan = () => {
     pan = null;
-    document.documentElement.classList.remove("board-panning");
+    panning.set(false);
+    editor.holdCamera(false);
   };
   let panned = false;
   const onDownFirst = (event: PointerEvent) => {
@@ -504,10 +516,11 @@ function canvasGestures(container: HTMLElement): () => void {
   };
   const onDown = (event: PointerEvent) => {
     const target = event.target as Element;
+    if (event.button === 2 && inField(target)) return;
     if (event.button === 1 || event.button === 2 || (event.button === 0 && editor.tool.get() === "hand")) {
       pan = { x: event.clientX, y: event.clientY, moved: false, buttons: 1 << [0, 2, 1][event.button]! };
       panned = false;
-      document.documentElement.classList.add("board-panning");
+      panning.set(true);
       return;
     }
     if (event.button !== 0 || !target.classList?.contains("react-flow__pane") || editor.tool.get() !== "select") return;
@@ -522,12 +535,14 @@ function canvasGestures(container: HTMLElement): () => void {
     const dy = event.clientY - pan.y;
     if (!pan.moved && Math.hypot(dx, dy) < CLICK_PX) return;
     pan = { ...pan, x: event.clientX, y: event.clientY, moved: true };
+    editor.holdCamera(true);
     panned = true;
     const camera = editor.getCamera();
     editor.setCamera({ x: camera.x + dx / camera.z, y: camera.y + dy / camera.z, z: camera.z }, { immediate: true });
   };
   const onUp = () => endPan();
   const onMenu = (event: MouseEvent) => {
+    if (inField(event.target as Element | null)) return;
     event.preventDefault();
     panned = false;
   };
@@ -674,6 +689,7 @@ export function Board({ shot, children }: { shot: boolean; children?: ReactNode 
           <SnapGuides />
         </ViewportPortal>
       </ReactFlow>
+      <Shield />
       <Brush />
       {children}
     </div>

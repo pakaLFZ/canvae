@@ -48,6 +48,7 @@ function moveCamera(): void {
       z = next;
     }
   }
+  editor.touchCamera();
   editor.setCamera({ x, y, z }, { immediate: true });
 }
 

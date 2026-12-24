@@ -11,7 +11,6 @@ import { react } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
 import { useEffect, useState } from "react";
 import { Board } from "./Board";
-import { zoomedOut } from "./camera";
 import { freeId, SETTLING } from "./CardShape";
 import { copyAndPasteCards } from "./clipboard";
 import { CommentLayer } from "./Comments";
@@ -54,7 +53,8 @@ import { Panel } from "./Panel";
 import { Rail } from "./Rail";
 import { SearchDialog } from "./Search";
 import { startThreadDrag } from "./threads";
-import { fitCards, TextPlacer, Toolbar } from "./Toolbar";
+import { TextTool } from "./TextTool";
+import { fitCards, Toolbar } from "./Toolbar";
 import { pushUndo } from "./undo";
 
 export { pageIdOf, shapeIdOf };
@@ -251,14 +251,6 @@ function noteBoardWheel(): () => void {
   return () => removeEventListener("wheel", onWheel, { capture: true });
 }
 
-/** While the camera moves, the root carries `board-moving`, and while it rests zoomed out below FAR_ZOOM, `board-far`; the stylesheet uses both to show pictures instead of live content. */
-function markMoving(): () => void {
-  return react("board moving", () => {
-    document.documentElement.classList.toggle("board-moving", editor.getCameraState() === "moving");
-    document.documentElement.classList.toggle("board-far", zoomedOut.get());
-  });
-}
-
 /** Keep the page and camera for this tab, and the page in the address, so a reload or a shared address comes back here. */
 function keepView(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -366,7 +358,7 @@ export function App() {
   }, [locked]);
   useEffect(() => {
     let stopped = false;
-    const stops = [keepGroupsSelected(editor), startThreadDrag(editor, () => void reloadBoard()), listen(), releaseActiveCard(), noteBoardWheel(), markMoving(), trackPointer(), ...(READ_ONLY ? [] : [takeContent(), copyAndPasteCards()])];
+    const stops = [keepGroupsSelected(editor), startThreadDrag(editor, () => void reloadBoard()), listen(), releaseActiveCard(), noteBoardWheel(), trackPointer(), ...(READ_ONLY ? [] : [takeContent(), copyAndPasteCards()])];
     void loadBoard(firstPage()).then((loaded) => {
       if (stopped) return;
       if (SHOT_PAGE) void shoot();
@@ -392,7 +384,7 @@ export function App() {
         {SHOT_PAGE ? null : (
           <>
             <CommentLayer />
-            <TextPlacer />
+            <TextTool />
             <InvitationHighlight />
           </>
         )}

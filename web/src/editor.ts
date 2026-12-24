@@ -8,6 +8,9 @@
  * Each page keeps its own camera.
  */
 import { atom, computed, react, transact } from "@tldraw/state";
+import { MAX_ZOOM, MIN_ZOOM } from "./fit";
+
+export { MAX_ZOOM, MIN_ZOOM };
 
 export type PageId = `page:${string}`;
 export type ShapeId = `shape:${string}`;
@@ -60,11 +63,11 @@ export interface Viewport {
   getViewport(): { x: number; y: number; zoom: number };
 }
 
-export const MIN_ZOOM = 0.1;
-export const MAX_ZOOM = 8;
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 1, 2, 4, 8];
 /** How long (ms) after the camera's last change it counts as still moving. */
-const MOVING_FOR = 64;
+const TOUCHED_FOR = 64;
+/** How long (ms) the camera must be still, and no pan held, before it counts as at rest and the work that waits for that may start (quiet.ts): longer than the gap between two notches of a mouse wheel or two strokes of a pan, so one gesture is one move. */
+const REST_AFTER = 260;
 /** The margin (screen px) zoomToBounds leaves around what it fits when given none, tldraw's. */
 const DEFAULT_INSET = 256;
 
@@ -131,6 +134,10 @@ export class Editor {
   readonly instance = atom<{ isReadonly: boolean }>("instance", { isReadonly: false });
   readonly camera = atom<Camera>("camera", { x: 0, y: 0, z: 1 });
   readonly cameraState = atom<"idle" | "moving">("camera state", "idle");
+  /** Whether a hand moved the camera within the last TOUCHED_FOR ms or holds a pan: nothing on the board is hit-tested then. A camera the app places (a page opened, a fit) leaves the cards open to a click at once. */
+  readonly cameraTouched = atom<boolean>("camera touched", false);
+  /** When the camera last moved (performance.now()). */
+  movedAt = -Infinity;
   /** The canvas element's box on the screen, in client px. */
   readonly screen = atom<Box>("screen", new Box(0, 0, innerWidth, innerHeight));
   /** The pointer's last place on the screen, in client px. */
@@ -140,6 +147,8 @@ export class Editor {
   private viewport: Viewport | null = null;
   private container: HTMLElement | null = null;
   private movingTimer: ReturnType<typeof setTimeout> | undefined;
+  private touchedTimer: ReturnType<typeof setTimeout> | undefined;
+  private held = false;
   private flight = 0;
   private readonly selectionHandlers: ((before: ShapeId[], after: ShapeId[]) => void)[] = [];
 
@@ -214,8 +223,30 @@ export class Editor {
     this.camera.set(camera);
     this.cameras.set(this.currentPage.get(), camera);
     this.cameraState.set("moving");
+    this.restSoon();
+  }
+
+  /** A gesture moves the camera now. */
+  touchCamera(): void {
+    this.cameraTouched.set(true);
+    clearTimeout(this.touchedTimer);
+    if (!this.held) this.touchedTimer = setTimeout(() => this.cameraTouched.set(false), TOUCHED_FOR);
+  }
+
+  /** Start the wait for the camera's rest over; while a pan is held there is no rest. */
+  private restSoon(): void {
+    this.movedAt = performance.now();
     clearTimeout(this.movingTimer);
-    this.movingTimer = setTimeout(() => this.cameraState.set("idle"), MOVING_FOR);
+    if (this.held) return;
+    this.movingTimer = setTimeout(() => this.cameraState.set("idle"), REST_AFTER);
+  }
+
+  /** A pan by a held button begins (`true`) or ends: a hand that pauses with the button down is still moving the board. */
+  holdCamera(held: boolean): void {
+    if (held === this.held) return;
+    this.held = held;
+    this.touchCamera();
+    if (this.cameraState.get() === "moving") this.restSoon();
   }
 
   /** Move the camera at once, or fly it there over `duration` ms: the zoom eases on a log scale and the point at the middle of the screen moves in a straight line. */

@@ -6,6 +6,7 @@ import type { Editor } from "./editor";
 import { parseLink } from "../../src/core/refs";
 import { board, BASE, cardKey, pageIdOf, PREFIX, problem, shapeIdOf, TOKEN } from "./model";
 import { ensurePage, hasCards, placeCamera } from "./pages";
+import { fitCards } from "./Toolbar";
 
 const ZOOM_MS = 220;
 
@@ -15,7 +16,7 @@ export function addressOf(page: string, card?: string | null): string {
   return `${location.origin}${BASE}/?${query}`;
 }
 
-/** Show a page of this board and, given one, a card on it, fitted with a margin. */
+/** Show a page of this board, fitted as the Fit button does, or, given one, a card on it with a margin. */
 export function goTo(editor: Editor, page: string, card: string | null, remember = true): void {
   if (!board.get()?.pages.some((p) => p.id === page)) return void problem.set(`this board has no page ${page}`);
   if (remember) history.pushState({ page, card }, "", `?${new URLSearchParams({ page, ...(card ? { card } : {}) })}`);
@@ -30,8 +31,9 @@ export function goTo(editor: Editor, page: string, card: string | null, remember
 function land(editor: Editor, page: string, card: string | null): void {
   const bounds = card ? editor.getShapePageBounds(shapeIdOf(page, card)) : editor.getCurrentPageBounds();
   if (!bounds) return void (card && problem.set(`page ${page} has no card ${card}`));
+  if (!card) return fitCards(editor);
   editor.zoomToBounds(bounds, { inset: 96, animation: { duration: ZOOM_MS }, targetZoom: 1 });
-  if (card) flash(cardKey(page, card));
+  flash(cardKey(page, card));
 }
 
 /** Mark the card a jump landed on for a moment, so the eye finds it. */

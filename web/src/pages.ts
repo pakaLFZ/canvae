@@ -13,7 +13,7 @@ import { fitCards } from "./Toolbar";
 const SHOT = new URLSearchParams(location.search).has("shot");
 const stale = new Set<string>();
 const fetching = new Map<string, Promise<void>>();
-/** The newest fetch asked for each page: an older answer arriving after it is dropped. */
+/** The newest fetch of each page whose answer is in: an older answer arriving after it is dropped. A newer fetch still under way drops nothing, or a board edited faster than its page loads would never show a change. */
 const newest = new Map<string, number>();
 let asks = 0;
 /** Pages whose camera has been placed, by a fit when first opened or by a jump to a card, a comment or a kept view. */
@@ -86,11 +86,12 @@ export function ensurePage(id: string): Promise<void> {
 
 function refetch(id: string): Promise<void> {
   const ask = ++asks;
-  newest.set(id, ask);
   stale.delete(id);
   const done = fetchPage(id)
     .then((page) => {
-      if (newest.get(id) === ask) put(page);
+      if ((newest.get(id) ?? 0) > ask) return;
+      newest.set(id, ask);
+      put(page);
     })
     .finally(() => {
       if (fetching.get(id) === done) fetching.delete(id);
@@ -107,8 +108,25 @@ export async function loadBoard(first: string | null): Promise<Board> {
   return board.get()!;
 }
 
-/** A change on the server: the board again, the page in view fetched again, every other fetched page marked stale. */
-export async function reloadBoard(): Promise<void> {
+let reloading: Promise<void> | null = null;
+let changedSince = false;
+
+/** A change on the server: read the board again. Changes that arrive during a reload are read together by one more after it. */
+export function reloadBoard(): Promise<void> {
+  if (reloading) changedSince = true;
+  reloading ??= readAgain().finally(() => (reloading = null));
+  return reloading;
+}
+
+async function readAgain(): Promise<void> {
+  do {
+    changedSince = false;
+    await readOnce();
+  } while (changedSince);
+}
+
+/** The board again, the page in view fetched again, every other fetched page marked stale. */
+async function readOnce(): Promise<void> {
   const shell = await loadShell();
   if (shell) mirrorPages(shell);
   const now = currentPage();

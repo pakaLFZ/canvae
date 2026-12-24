@@ -1,5 +1,5 @@
 /**
- * The tools: Select (V) picks and drags cards, Hand (H) pans, Text (T) places a text block where you click,
+ * The tools: Select (V) picks and drags cards, Hand (H) pans, Text (T) opens the text block you click or starts one there (TextTool.tsx), Enter opens the selected one,
  * Comment (C) draws a comment box, the pencil (P) is the pen: it opens drawing mode with the pen and the other drawing tools beside it (Draw.tsx), Delete (Delete or Backspace) moves the selected cards to the board's trash, and
  * Cmd/Ctrl+Z brings them back; Cmd/Ctrl+C and Cmd/Ctrl+V copy and paste them (clipboard.ts). Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards have steps, the
  * arrow keys and the step buttons walk through them in order. With cards selected, a bar offers to stack them in a
@@ -11,10 +11,14 @@ import { useValue } from "@tldraw/state-react";
 import { choice, choose as chooseDrawTool, drawMenu, DrawTools } from "./Draw";
 import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
-import { groupsOn, groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
-import { addArrow, addTextCard, arrangeCards, board, copyText, deleteCard, READ_ONLY, replaceGroups, restoreCard, say, searching, stackCards, TOKEN, tool, type Tool } from "./model";
+import { groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
+import { addArrow, arrangeCards, board, copyText, READ_ONLY, say, searching, stackCards, TOKEN, tool, type Tool } from "./model";
+import { canEdit } from "./CardShape";
+import { fitCamera } from "./fit";
 import { goTo } from "./navigate";
-import { pushUndo, redo, undo } from "./undo";
+import { removeCards } from "./removal";
+import { editText } from "./textEditing";
+import { redo, undo } from "./undo";
 
 const ALL_TOOLS: { tool: Tool; label: string; key: string; icon: LucideIcon }[] = [
   { tool: "select", label: "Select", key: "v", icon: MousePointer2 },
@@ -34,7 +38,7 @@ const typing = () => {
   return !!active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || (active as HTMLElement).isContentEditable || !!active.closest("[data-control]"));
 };
 
-/** Fit every card on the page, but never past 100%: a few small cards should not fill the screen at 400%. */
+/** Fit every card on the page, but never past 100%: a few small cards should not fill the screen at 400%. A page too large to fit opens at its top (fit.ts). */
 export function fitCards(editor: Editor, animate = true): void {
   const bounds = editor.getCurrentPageBounds();
   if (!bounds) return;
@@ -42,11 +46,8 @@ export function fitCards(editor: Editor, animate = true): void {
   const style = getComputedStyle(document.documentElement);
   const rail = parseFloat(style.getPropertyValue("--rail-w")) || 0;
   const panel = parseFloat(style.getPropertyValue("--panel-w")) || 0;
-  const left = rail ? rail + 24 : 0;
-  const width = viewport.w - left - (panel ? panel + 24 : 0);
-  const zoom = Math.min(1, (width - 120) / bounds.w, (viewport.h - 160) / bounds.h);
-  const centreX = left + width / 2;
-  editor.setCamera({ x: centreX / zoom - bounds.midX, y: viewport.h / 2 / zoom - bounds.midY, z: zoom }, animate ? { animation: { duration: ZOOM_MS } } : { immediate: true });
+  const camera = fitCamera(bounds, viewport, rail ? rail + 24 : 0, panel ? panel + 24 : 0);
+  editor.setCamera(camera, animate ? { animation: { duration: ZOOM_MS } } : { immediate: true });
 }
 
 export function choose(editor: Editor, next: Tool): void {
@@ -67,23 +68,8 @@ function removeSelected(editor: Editor): void {
   const cards = selectedCards(editor);
   if (!cards.length) return;
   const page = cards[0]!.props.page;
-  const gone = new Set<string>();
-  for (const card of cards) gone.add(card.props.card);
-  const groupsBefore = groupsOn(page);
-  let affected = false;
-  for (const group of Object.values(groupsBefore)) if (group.cards.some((id) => gone.has(id))) affected = true;
   editor.selectNone();
-  const removeAll = () => Promise.all(cards.map((card) => deleteCard(card.props.page, card.props.card)));
-  let removal = removeAll();
-  pushUndo({
-    undo: () =>
-      void removal
-        .then((answers) => Promise.all(answers.map((answer) => restoreCard(answer.kept))))
-        .then(async () => {
-          if (affected) await replaceGroups(page, groupsBefore);
-        }),
-    redo: () => (removal = removal.then(() => removeAll())),
-  });
+  removeCards(page, cards.map((card) => card.props.card));
 }
 
 const pageOf = (editor: Editor) => editor.getCurrentPageId().slice("page:".length);
@@ -137,6 +123,12 @@ export function Toolbar({ editor }: { editor: Editor }) {
         event.preventDefault();
         removeSelected(editor);
         return;
+      }
+      if (event.key === "Enter" && !event.shiftKey && !document.activeElement?.closest("button, a, [role=button]")) {
+        const [only, ...others] = selectedCards(editor);
+        if (!only || others.length || !canEdit(only)) return;
+        event.preventDefault();
+        return editText(only);
       }
       if (event.key === "Escape") {
         if (drawMenu.get()) return void drawMenu.set(null);
@@ -281,29 +273,4 @@ function Zoom({ editor }: { editor: Editor }) {
       </button>
     </div>
   );
-}
-
-/** While the Text tool is on, a click on the canvas places a new text block there and opens it for typing. */
-export function TextPlacer() {
-  const editor = useEditor();
-  const active = useValue("placing text", () => tool.get() === "text", []);
-  if (!active) return null;
-  const place = async (event: React.PointerEvent) => {
-    event.stopPropagation();
-    const at = editor.screenToPage({ x: event.clientX, y: event.clientY });
-    const page = editor.getCurrentPageId().slice("page:".length);
-    const taken = new Set(board.get()?.pages.find((p) => p.id === page)?.cards.map((c) => c.id) ?? []);
-    let n = 1;
-    while (taken.has(`text-${n}`)) n += 1;
-    const id = `text-${n}`;
-    choose(editor, "select");
-    await addTextCard(page, id, Math.round(at.x), Math.round(at.y), "");
-    const shapeId = `shape:${page}__${id}` as never;
-    for (let i = 0; i < 50 && !editor.getShape(shapeId); i++) await new Promise((r) => setTimeout(r, 50));
-    if (editor.getShape(shapeId)) {
-      editor.select(shapeId);
-      editor.setEditingShape(shapeId);
-    }
-  };
-  return <div className="comment-capture text-capture" onPointerDown={(event) => void place(event)} />;
 }

@@ -385,9 +385,18 @@ export async function fetchPage(id: string): Promise<Page | null> {
   return res?.ok ? ((await res.json()) as Page) : null;
 }
 
+/** Cards shown here before the server has answered for them (a text block just made), by card key: a page fetched meanwhile keeps them. */
+export const arriving = new Map<string, Card>();
+
 /** Put a fetched page in the board, with its cards' states and its variables' values. */
 export function putPage(fetched: Page): Page {
-  const page = { ...fetched, loaded: true };
+  const page = { ...fetched, cards: [...fetched.cards], loaded: true };
+  const known = new Set(fetched.cards.map((card) => card.id));
+  for (const [key, card] of arriving) {
+    if (card.page !== page.id) continue;
+    if (known.has(card.id)) arriving.delete(key);
+    else page.cards.push(card);
+  }
   const states: Record<string, CardState> = { ...cardStates.get() };
   for (const card of page.cards) states[cardKey(page.id, card.id)] = card.state;
   const held: Record<string, Value> = {};
@@ -498,9 +507,6 @@ export async function uploadFile(page: string, file: File, at: { x: number; y: n
 }
 
 export const saveVariable = (page: string, name: string, value: Value) => call("PUT", `/api/pages/${page}/variables/${name}`, { value, from: TAB });
-
-export const addTextCard = (page: string, id: string, x: number, y: number, text: string) =>
-  call("POST", `/api/pages/${page}/cards`, { id, x, y, w: 260, h: 90, text, from: TAB });
 
 export function addControl(page: string, name: string, at: { x: number; y: number }) {
   const taken = new Set(board.get()?.pages.find((p) => p.id === page)?.cards.map((c) => c.id) ?? []);

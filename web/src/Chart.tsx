@@ -4,8 +4,10 @@
 import * as Plot from "@observablehq/plot";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useValue } from "@tldraw/state-react";
+import { dotsPicture, DOTS_AS_ELEMENTS } from "./chartDots";
+import { ChartStage } from "./chartStage";
 import { values } from "./model";
 
 type Position = number | { $var: string };
@@ -149,6 +151,9 @@ function buildPlot(spec: ChartSpec, width: number, height: number, at: (p: Posit
   const xs = spec.x?.data;
   const categorical = spec.kind === "bar" || (xs !== undefined && xs.some((v) => typeof v === "string"));
   const marks: Plot.Markish[] = [];
+  /** A series with many points has its dots painted as one picture (chartDots.ts). */
+  const painted = (rows: Row[], s: ChartSpec["series"][number], name: string, style: { fill: string; fillOpacity: number; stroke?: string; strokeWidth?: number }) =>
+    categorical || rows.length <= DOTS_AS_ELEMENTS ? {} : { render: dotsPicture(s, { radius: s.size ?? MARKER_RADIUS, ...style }, (row) => `${name}\n${rows[row]!.x}, ${rows[row]!.y}`) };
   const bars: Row[] = [];
   let barColors: string[] = [];
   const names: string[] = [];
@@ -172,10 +177,10 @@ function buildPlot(spec: ChartSpec, width: number, height: number, at: (p: Posit
       const z = s.points ? undefined : segmentsOf(s, xs);
       marks.push(Plot.line(rows, { x: "x", y: "y", z: z ? (_: Row, j: number) => z[j] : undefined, stroke: color, strokeWidth: s.width ?? LINE_WIDTH, strokeDasharray: s.dash ? "4 3" : undefined, strokeOpacity: opacity }));
       const showMarker = s.marker ?? rows.length <= 60;
-      if (showMarker) marks.push(Plot.dot(rows, { x: "x", y: "y", r: s.size ?? MARKER_RADIUS, fill: "white", stroke: color, strokeWidth: 1, title: (r: Row) => `${name}\n${r.x}, ${r.y}` }));
+      if (showMarker) marks.push(Plot.dot(rows, { x: "x", y: "y", r: s.size ?? MARKER_RADIUS, fill: "white", stroke: color, strokeWidth: 1, title: (r: Row) => `${name}\n${r.x}, ${r.y}`, ...painted(rows, s, name, { fill: "white", fillOpacity: 1, stroke: color, strokeWidth: 1 }) }));
     } else {
       if (rows.some((r) => r.lo !== undefined)) marks.push(Plot.ruleX(rows.filter((r) => r.lo !== undefined), { x: "x", y1: "lo", y2: "hi", stroke: color, strokeWidth: 0.8, marker: "tick", strokeOpacity: opacity }));
-      marks.push(Plot.dot(rows, { x: "x", y: "y", r: s.size ?? MARKER_RADIUS, fill: color, fillOpacity: s.opacity ?? 0.85, stroke: "none", title: (r: Row) => `${name}\n${r.x}, ${r.y}` }));
+      marks.push(Plot.dot(rows, { x: "x", y: "y", r: s.size ?? MARKER_RADIUS, fill: color, fillOpacity: s.opacity ?? 0.85, stroke: "none", title: (r: Row) => `${name}\n${r.x}, ${r.y}`, ...painted(rows, s, name, { fill: color, fillOpacity: s.opacity ?? 0.85 }) }));
     }
   }
   if (bars.length) {
@@ -247,151 +252,26 @@ function buildPlot(spec: ChartSpec, width: number, height: number, at: (p: Posit
   });
 }
 
-/** The picture shown while the board moves is drawn at the screen's pixel density, up to this cap. */
-const STILL_DENSITY_MAX = 2;
-/** How far past the screen's edges, as a share of its size, a chart gets its picture before the camera reaches it, and how far it may go before the picture is let go. */
-const STILL_AHEAD = "50%";
-const STILL_KEPT = "100%";
-
-function whenIdle(run: () => void): void {
-  if ("requestIdleCallback" in window) requestIdleCallback(() => run(), { timeout: 500 });
-  else setTimeout(run, 50);
-}
-
-/** Pictures wanted by charts on or near the screen, drawn one per idle moment, oldest first. */
-const stillsWaiting = new Set<() => Promise<void>>();
-let stillDrawing = false;
-
-function drawNextStill(): void {
-  if (stillDrawing || !stillsWaiting.size) return;
-  stillDrawing = true;
-  whenIdle(() => {
-    const next = stillsWaiting.values().next().value;
-    if (!next) {
-      stillDrawing = false;
-      return;
-    }
-    stillsWaiting.delete(next);
-    void next().catch(() => undefined).then(() => {
-      stillDrawing = false;
-      drawNextStill();
-    });
-  });
-}
-
-type ScreenWatch = { observer: IntersectionObserver; watchers: Map<Element, (inside: boolean) => void> };
-const screenWatches = new WeakMap<Element, Map<string, ScreenWatch>>();
-
-/** Tells whether an element lies within the board's box grown by a margin (a CSS rootMargin), now and whenever that changes. The board clips its cards, so the window grown by a margin would still be cut at the board's edge. */
-function watchScreen(element: Element, margin: string, onChange: (inside: boolean) => void): () => void {
-  const board = element.closest(".react-flow");
-  const key = board ?? document.documentElement;
-  let byMargin = screenWatches.get(key);
-  if (!byMargin) {
-    byMargin = new Map();
-    screenWatches.set(key, byMargin);
-  }
-  let watch = byMargin.get(margin);
-  if (!watch) {
-    const watchers = new Map<Element, (inside: boolean) => void>();
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) watchers.get(entry.target)?.(entry.isIntersecting);
-    }, { root: board, rootMargin: margin });
-    watch = { observer, watchers };
-    byMargin.set(margin, watch);
-  }
-  const { observer, watchers } = watch;
-  watchers.set(element, onChange);
-  observer.observe(element);
-  return () => {
-    watchers.delete(element);
-    observer.unobserve(element);
-  };
-}
-
-export function ChartView({ spec, page }: { spec: ChartSpec; page: string }) {
+/** One chart: its axes titles and legend, and its plot, which chartStage.ts draws and swaps for a picture while the board moves. `near` says whether the card is on or near the screen, `name` is the card's own, under which its picture is kept. */
+export function ChartView({ spec, page, name, near }: { spec: ChartSpec; page: string; name: string; near: boolean }) {
   const held = useValue("chart values", () => values.get()[page] ?? {}, [page]);
   const frame = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const stage = useRef<ChartStage | null>(null);
   useEffect(() => {
-    const el = frame.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    stage.current = new ChartStage(frame.current!, name);
+    return () => stage.current?.close();
+  }, [name]);
   useEffect(() => {
-    const el = frame.current;
-    if (!el || !size || size.w < 40 || size.h < 40) return;
     const at = (position: Position | undefined): number | undefined => {
       if (position === undefined) return undefined;
       if (typeof position === "number") return position;
       const value = held[position.$var];
       return typeof value === "number" ? value : undefined;
     };
-    let drawn: Element;
-    try {
-      drawn = buildPlot(spec, size.w, size.h, at);
-    } catch (error) {
-      const message = document.createElement("div");
-      message.className = "card-error";
-      message.textContent = `chart: ${(error as Error).message}`;
-      drawn = message;
-    }
-    if (!(drawn instanceof SVGSVGElement)) return el.replaceChildren(drawn);
-    const width = drawn.width.baseVal.value;
-    const height = drawn.height.baseVal.value;
-    el.replaceChildren(drawn);
-    let gone = false;
-    let near = false;
-    let still: HTMLCanvasElement | null = null;
-    const dropStill = () => {
-      stillsWaiting.delete(drawStill);
-      if (!still) return;
-      still.width = 0;
-      still.height = 0;
-      still.remove();
-      still = null;
-    };
-    const drawStill = async () => {
-      const vector = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(drawn)], { type: "image/svg+xml" }));
-      try {
-        const drawing = new Image();
-        drawing.src = vector;
-        await drawing.decode();
-        await new Promise<void>((done) => whenIdle(done));
-        if (gone || !near || still) return;
-        const picture = document.createElement("canvas");
-        const density = Math.min(STILL_DENSITY_MAX, devicePixelRatio || 1);
-        picture.className = "chart-still";
-        picture.setAttribute("aria-hidden", "true");
-        picture.width = Math.ceil(width * density);
-        picture.height = Math.ceil(height * density);
-        picture.style.width = `${width}px`;
-        picture.getContext("2d")?.drawImage(drawing, 0, 0, picture.width, picture.height);
-        el.append(picture);
-        still = picture;
-      } finally {
-        URL.revokeObjectURL(vector);
-      }
-    };
-    const stopWatchingNear = watchScreen(el, STILL_AHEAD, (inside) => {
-      near = inside;
-      if (!near) return void stillsWaiting.delete(drawStill);
-      if (still) return;
-      stillsWaiting.add(drawStill);
-      drawNextStill();
-    });
-    const stopWatchingFar = watchScreen(el, STILL_KEPT, (inside) => {
-      if (!inside) dropStill();
-    });
-    return () => {
-      gone = true;
-      dropStill();
-      stopWatchingNear();
-      stopWatchingFar();
-    };
-  }, [spec, size, held]);
+    const lines = spec.lines.map((line) => [at(line.x), at(line.y)]);
+    stage.current?.show(spec, JSON.stringify(lines), (width, height) => buildPlot(spec, width, height, at));
+  }, [spec, held, name]);
+  useEffect(() => stage.current?.setNear(near), [near, name]);
 
   const font = spec.font ?? FONT_SIZE;
   const legend = spec.legend ?? (spec.series.length > 1 ? "bottom" : "none");
