@@ -135,7 +135,9 @@ plan (`script`, `html`, `file`, `source`) are relative to the plan file.
 ```
 
 ```bash
-canvae apply plan.json             # prints what was made, changed, removed; pages are made first and take the plan's order
+canvae apply plan.json --wait      # prints what was made, changed, removed, then waits until every script is over and names the failed cards
+canvae wait [--page P] [--timeout S]   # the same wait on its own: exit 1 if a card failed, 3 if S seconds passed first
+canvae refresh --stale [--wait]    # run again only the cards whose recorded inputs changed
 canvae settle                      # load every page headless so each card takes the height of its content
 canvae outline                     # one line per card: id, kind, box, stack, step, link, state
 canvae check                       # overlaps, cut-off content, the page past the screen, cards or sections across a section (never one nested wholly inside), near-miss edges, uneven gaps, off-grid boxes, non-standard spans, broken links, failed or stale cards, unresolved values, missing files, citations, PNG covers narrower than twice the card (low-res-cover); each with its fix; exit 1 if any (the user's own overlaps are listed apart and do not count)
@@ -145,7 +147,8 @@ canvae shot --page bands [--card energy]   # a PNG of the page or one card, as t
 ```
 
 The plan is the board's single source: change the plan and re-apply it, so a re-apply never brings back what was
-removed by hand. After an apply with no browser open, run `canvae settle` before `canvae check`: text heights are only
+removed by hand. Wait for the scripts with `--wait` or `canvae wait`, never by a loop of your own: only cards with a
+script report a finished run. Then, with no browser open, run `canvae settle` before `canvae check`: text heights are only
 measured when a browser loads a page. Read `outline` and `check`, not `show`, unless you need the full JSON. Look at a
 `shot` of every page before telling the user a board is done. `canvae page move <id> --before <id> | --last` reorders
 pages. Folders group pages in the rail (one level): `canvae folder add <id> --title T`, `folder set | move | rm` (its pages
@@ -284,6 +287,7 @@ Two optional keys go beside the output on the same line:
 
 - `"inputs": ["/abs/path/data.csv", ...]`: the files the script read. The runner keeps the sha256 of the script and of
   each input, `canvae trace` lists them, and `canvae check` names a card whose input changed after it ran (`stale`).
+  `canvae refresh --stale` reruns exactly those cards, so after changing a data file never rerun cards one by one.
   List every file a number on the card comes from: a board must be traceable to stored scripts and hashed inputs.
 - `"values": {"zr_gain": 217, "unit": "meV/fu"}`: numbers and words that text cards and titles of the same page show
   as `{{card.zr_gain}}` (`{{page/card.zr_gain}}` for a card of another page). Never type a computed number into a text card; print it as a value and reference it, so the
@@ -342,6 +346,7 @@ canvae text set note --text "..."
 canvae card rm note                                 # any card; it goes to the trash (canvae card restore note)
 canvae card copy energy --to-page other --x 12 --y 0   # a full copy: folder, every field; id energy_copy (or --as)
 canvae card run energy                              # rerun, ignoring the cache
+canvae refresh --stale --wait                       # rerun the cards whose inputs changed, and wait
 canvae show                                         # the whole board as JSON (prefer canvae outline)
 canvae search "barrier"                             # cards of every board by their words
 ```

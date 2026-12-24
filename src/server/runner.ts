@@ -12,11 +12,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { cardOutput, chartVariables, COVER_FILE, dependedValues, runs, tableOutput, type Card, type CardOutput } from "../core/board.js";
+import type { RunPool } from "./runpool.js";
 import type { BoardStore } from "./store.js";
 import { writeAtomic } from "./store.js";
 import { stateDir } from "../core/names.js";
 
-export const RUNS_AT_ONCE = 4;
 const STDERR_KEPT = 4000;
 
 export interface CardState {
@@ -57,7 +57,13 @@ export class Runner {
     private readonly store: BoardStore,
     private readonly python: string,
     private readonly changed: (page: string, card: string, state: CardState) => void,
+    private readonly pool: RunPool,
   ) {}
+
+  /** How many of this board's scripts may run at once: the server's limit, or the board's own when that is lower. */
+  get atOnce(): number {
+    return Math.min(this.pool.limit, this.store.board.runsAtOnce ?? Infinity);
+  }
 
   cacheDir(key: string): string {
     return join(stateDir(this.store.root), "cache", key);
@@ -86,11 +92,21 @@ export class Runner {
     return slot;
   }
 
-  /** The inputs of the card's last run whose bytes differ now (or that are gone). */
-  changedInputs(card: Card): string[] {
+  /** Where a card stands: its script running, waiting to run, or neither. */
+  stage(card: Card): "running" | "queued" | "idle" {
+    const slot = this.slots.get(`${card.page}/${card.id}`);
+    if (slot?.state.running) return "running";
+    return slot && slot.wanted !== null ? "queued" : "idle";
+  }
+
+  /** The inputs of the card's last run whose bytes differ now (or that are gone). `hashes` keeps the files already read, for a caller that asks about many cards with the same inputs. */
+  changedInputs(card: Card, hashes: Map<string, string | null> = new Map()): string[] {
     const trace = this.slots.get(`${card.page}/${card.id}`)?.state.trace;
     const changed: string[] = [];
-    for (const input of trace?.inputs ?? []) if (fileHash(input.path) !== input.sha256) changed.push(input.path);
+    for (const { path, sha256: before } of trace?.inputs ?? []) {
+      if (!hashes.has(path)) hashes.set(path, fileHash(path));
+      if (hashes.get(path) !== before) changed.push(path);
+    }
     return changed;
   }
 
@@ -129,22 +145,36 @@ export class Runner {
     }
   }
 
-  private pump(): void {
-    while (this.active < RUNS_AT_ONCE && this.queue.length) {
-      const name = this.queue.shift()!;
+  /** The first queued card that still wants a run, left at the head of the queue; those that no longer do are dropped. */
+  private next(): { card: Card; slot: Slot } | null {
+    while (this.queue.length) {
+      const name = this.queue[0]!;
       const [page, id] = name.split("/") as [string, string];
       const card = this.store.cards.get(page)?.get(id);
       const slot = this.slots.get(name);
-      if (!card || !slot || slot.wanted === null) continue;
+      if (card && slot && slot.wanted !== null) return { card, slot };
+      this.queue.shift();
+    }
+    return null;
+  }
+
+  /** Start queued runs while the board and the server have room for them. */
+  private readonly pump = (): void => {
+    while (this.active < this.atOnce) {
+      const next = this.next();
+      if (!next || !this.pool.take(this.pump)) return;
+      const { card, slot } = next;
+      this.queue.shift();
       this.active += 1;
       void this.run(card, slot).finally(() => {
         this.active -= 1;
-        const latest = this.store.cards.get(page)?.get(id);
-        if (latest && slot.wanted !== null) this.refresh(latest);
+        const latest = this.store.cards.get(card.page)?.get(card.id);
+        if (latest && slot.wanted !== null) this.refresh(latest, slot.force);
+        this.pool.give();
         this.pump();
       });
     }
-  }
+  };
 
   private async run(card: Card, slot: Slot): Promise<void> {
     const key = this.keyOf(card);

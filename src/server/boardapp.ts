@@ -27,6 +27,8 @@ import { Posters } from "./posters.js";
 import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendPicture, sendSharedFile, text, type Body } from "./http.js";
 import { isResizable } from "./variants.js";
 import { Runner, type CardState } from "./runner.js";
+import { defaultRuns, RunPool } from "./runpool.js";
+import { refreshStale, runsView } from "./runs.js";
 import { BoardStore, writeAtomic } from "./store.js";
 import { stateDir, setting } from "../core/names.js";
 
@@ -40,6 +42,8 @@ export interface BoardAppOptions {
   citations: Citations | null;
   /** BibTeX files whose keys citations may use, besides the board's own references.bib. */
   bibFiles: string[];
+  /** The server's places for card runs, shared by its boards. */
+  pool: RunPool;
   /** The netron checkout whose `source/` folder shows model embeds, or null when none is configured. */
   netron: string | null;
 }
@@ -142,7 +146,7 @@ export class BoardApp {
   constructor(
     root: string,
     origin: () => string,
-    private readonly options: BoardAppOptions = { boards: () => [], app: () => null, citations: null, bibFiles: [], netron: null },
+    private readonly options: BoardAppOptions = { boards: () => [], app: () => null, citations: null, bibFiles: [], netron: null, pool: new RunPool(defaultRuns()) },
   ) {
     this.store = new BoardStore(root);
     this.numbers = new NumberBook(this.store);
@@ -150,7 +154,7 @@ export class BoardApp {
     this.runner = new Runner(this.store, this.store.board.python ?? setting("PYTHON") ?? "python3", (page, card, state) => {
       this.emit({ type: "card-state", page, card, state: this.publicState(state) });
       if (!state.running && state.output && "html" in state.output) this.posters.refresh(page, card);
-    });
+    }, this.options.pool);
     this.comments = new CommentStore(this.store, () => `${origin()}/${this.token}`, (comment, message) => this.emit({ type: "comment", comment, message }));
     this.invitations = new InvitationStore(this.store);
     this.posters = new Posters(this.store, this.runner, this.comments, () => `${origin()}/${this.token}`);
@@ -1193,6 +1197,7 @@ export class BoardApp {
   /** Every problem an agent should fix before showing the board: overlaps, cut-off content, broken links, failed cards, missing files, citations that do not resolve. */
   async check(): Promise<Problem[]> {
     const problems: Problem[] = [];
+    const hashes = new Map<string, string | null>();
     for (const pageId of this.store.board.pages) {
       const cards = this.store.cardsOf(pageId);
       const grid = this.grid();
@@ -1219,7 +1224,7 @@ export class BoardApp {
         for (const words of texts)
           for (const name of fillValues(words, (ref) => { const [where, id] = ref.includes("/") ? ref.split("/") : [pageId, ref]; const other = this.store.cards.get(where!)?.get(id!); return other && runs(other) ? this.runner.state(other).values : undefined; }).missing)
             problems.push({ kind: "unresolved", page: pageId, card: card.id, message: `{{${name}}} names no value: card ${name.split(".")[0]} has not printed it`, fix: `print it from that card's script ("values": {"${name.split(".").slice(1).join(".")}": ...}), or fix the reference` });
-        for (const input of state ? this.runner.changedInputs(card) : [])
+        for (const input of state ? this.runner.changedInputs(card, hashes) : [])
           problems.push({ kind: "stale", page: pageId, card: card.id, message: `${input} changed since the card ran`, fix: `canvae card run ${card.id} --page ${pageId}` });
         const cover = this.coverFile(card);
         const coverWidth = cover ? pngWidth(cover) : null;
@@ -1395,13 +1400,17 @@ export class BoardApp {
       this.emit({ type: "board" });
       return this.store.tree();
     });
+    this.routes.on("GET", "/api/runs", () => runsView(this.store, this.runner));
+    this.routes.on("GET", "/api/runs/([^/]+)", ([page]) => runsView(this.store, this.runner, page));
+    this.routes.on("POST", "/api/refresh-stale", (_p, body) => ({ rerun: refreshStale(this.store, this.runner, typeof body.page === "string" ? body.page : undefined) }));
     this.routes.on("GET", "/api/trace", () => {
       const cards: Record<string, unknown>[] = [];
+      const hashes = new Map<string, string | null>();
       for (const pageId of this.store.board.pages)
         for (const card of this.store.cardsOf(pageId)) {
           if (!runs(card)) continue;
           const trace = this.runner.state(card).trace;
-          const changed = this.runner.changedInputs(card);
+          const changed = this.runner.changedInputs(card, hashes);
           cards.push({ page: pageId, card: card.id, script: join(this.store.cardDir(pageId, card.id), card.script), ...(trace ?? { traced: false }), changed });
         }
       return cards;

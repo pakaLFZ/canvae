@@ -33,10 +33,27 @@ import { reflowThreads, slotOf, withItemAt, withThreadAt } from "../core/layout.
 import { chainOf, dissolve, groupProblems, withGroup, withoutCards } from "../core/groups.js";
 import { stateDir } from "../core/names.js";
 
+/** The errors Windows gives for a file another program (a virus scanner, a reader) holds open for a moment, and how long (ms) to keep trying. */
+const HELD = new Set(["EPERM", "EACCES", "EBUSY"]);
+const HELD_FOR = 1000;
+const HELD_STEP = 15;
+
+/** Rename over a file, trying again while another program holds it, so an edit is not lost to a scan. Elsewhere than on Windows the first error stands. */
+function renamePatiently(from: string, to: string): void {
+  for (const end = Date.now() + HELD_FOR; ; ) {
+    try {
+      return renameSync(from, to);
+    } catch (error) {
+      if (process.platform !== "win32" || !HELD.has((error as NodeJS.ErrnoException).code ?? "") || Date.now() > end) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HELD_STEP);
+    }
+  }
+}
+
 export function writeAtomic(path: string, text: string | Uint8Array): void {
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, text);
-  renameSync(temporary, path);
+  renamePatiently(temporary, path);
 }
 
 function readJson(path: string): unknown {

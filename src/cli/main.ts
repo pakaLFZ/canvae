@@ -11,6 +11,8 @@ import { Refused, tableStyle } from "../core/board.js";
 import { parseLink } from "../core/refs.js";
 import { initWorkspace, workspaceOf, WorkspaceServer } from "../server/workspace.js";
 import { BoardStore, writeAtomic } from "../server/store.js";
+import type { RunsView } from "../server/runs.js";
+import { waitForRuns } from "./runs.js";
 import { openOnDevice } from "./vscode.js";
 import { homedir, hostname } from "node:os";
 import { COMPILED, setting, shipped, stateDir, workspaceFile } from "../core/names.js";
@@ -127,10 +129,15 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae card restore <id> [--page P]          bring the last trashed card of that id back
   canvae trash | trash restore <name>          what is in the trash, and bring one back
   canvae card run <id> [--page P]              run again, ignoring the cache
+  canvae refresh --stale [--page P] [--wait [--timeout S]]   run again only the cards whose inputs ("inputs" in their output) changed
+                                               since they ran, the cards canvae check calls stale
+  canvae wait [--page P] [--timeout S] [--json]   return once no card's script is queued or running, and name the failed cards;
+                                               exit 1 if any failed, 3 if S seconds passed first
   Placing: --below <card> | --right-of <card> | --stack <name> [--gap G] | --x X --y Y; without any, below every card.
   --step N gives a reading order (the arrow keys walk it); --html <file.html> makes a static card that follows its file.
 
-  canvae apply plan.json [--prune]             make or change pages, variables, stacks, cards and arrows in one call
+  canvae apply plan.json [--prune] [--wait [--timeout S]]   make or change pages, variables, stacks, cards and arrows in one
+                                               call; with --wait, then wait as canvae wait does
   canvae outline                               one line per card: id, kind, box, stack, step, link, state
   canvae trace [--json]                        each script card's script and inputs with their sha256, and the inputs
                                                changed since it ran (a script lists its inputs as "inputs": [paths])
@@ -187,6 +194,9 @@ const HELP = `canvae: a canvas of live cards driven by page variables
 
   canvae manual                                the agent manual (the skill), printed
   canvae skill install [--claude|--agents|--dir DIR]   the manual as the skill \`canvae\` (default ~/.claude/skills/canvae)
+
+Scripts run several at once: a quarter of the machine's cores, 4 to 12, for all boards of a server together. Set another number (1 to 64)
+with $CANVAE_RUNS_AT_ONCE or "runsAtOnce" in canvae.json; "runsAtOnce" in a board.json lowers it for that board. Read when the server starts.
 
 The board is --board <dir>, else $CANVAE_BOARD, else the nearest folder above the working directory holding board.json.
 A card script reads {"variables", "page", "card", "out_dir", "board_dir"} on stdin (a copy also "copy": its own id, "card" being its original's; "variables" holds the values of the variables it depends on, a multi's as the list of its chosen options), writes files into out_dir and prints
@@ -273,6 +283,7 @@ const OPTIONS = {
   from: { type: "string" },
   wait: { type: "boolean" },
   pending: { type: "boolean" },
+  stale: { type: "boolean" },
 } as const;
 
 type Values = ReturnType<typeof parse>["values"];
@@ -720,6 +731,12 @@ async function invite(board: string, values: Values): Promise<void> {
   process.exit(0);
 }
 
+/** Wait for the board's runs (or one page's) and leave their exit code. */
+async function wait(board: string, values: Values): Promise<void> {
+  const url = `${await base(servedRoot(board))}/${await tokenOf(board)}/api/runs${values.page ? `/${encodeURIComponent(values.page)}` : ""}`;
+  process.exitCode = await waitForRuns(async () => (await request(url, "GET")) as RunsView, { timeout: numberOf(values.timeout, "timeout"), json: values.json });
+}
+
 async function watch(board: string, once: boolean): Promise<void> {
   await events(board, (event) => {
     let line: Record<string, unknown> | null = null;
@@ -1058,6 +1075,14 @@ async function main(argv: string[]): Promise<void> {
     }
     return;
   }
+  if (verb === "wait") return wait(board, values);
+  if (verb === "refresh") {
+    if (!values.stale) throw new Refused("canvae refresh reruns the cards whose inputs changed, and says so", "canvae refresh --stale [--page P] [--wait], or canvae card run <id> for one card");
+    const { rerun } = (await call(board, "POST", "/api/refresh-stale", values.page ? { page: values.page } : {})) as { rerun: string[] };
+    if (!values.json) process.stdout.write(rerun.length ? `rerunning ${rerun.length}: ${rerun.join(", ")}\n` : "no card's inputs changed since it ran\n");
+    else if (!values.wait) print({ rerun });
+    return values.wait ? wait(board, values) : undefined;
+  }
   if (verb === "check") {
     const problems = (await call(board, "GET", "/api/check")) as { kind: string; page: string; card: string; message: string; fix: string }[];
     if (values.json) return print(problems);
@@ -1112,7 +1137,9 @@ async function main(argv: string[]): Promise<void> {
         }
         if (card.source !== undefined && card.text === undefined) card.text = "";
       }
-    return print(await call(board, "POST", "/api/apply", { ...plan, prune: values.prune ?? plan.prune ?? false }));
+    const applied = await call(board, "POST", "/api/apply", { ...plan, prune: values.prune ?? plan.prune ?? false });
+    if (!values.wait || !values.json) print(applied);
+    return values.wait ? wait(board, values) : undefined;
   }
   if (verb === "control" && sub === "add") {
     const id = need(rest[0], "the control id", "canvae control add <id> --var <name> ...");

@@ -38,6 +38,9 @@ export const TOKEN = /^[0-9a-f]{8}$/;
 /** The image files a cover may be. */
 export const COVER_FILE = /\.(png|jpe?g|webp|gif|svg)$/i;
 
+/** The most card scripts a server may be told to run at once. */
+export const RUNS_AT_ONCE_MAX = 64;
+
 export const boardFile = z
   .object({
     title: z.string().min(1),
@@ -47,6 +50,8 @@ export const boardFile = z
     /** Folders of pages by id, each with its title and its pages in order. */
     folders: z.record(id, z.object({ title: z.string().min(1), pages: z.array(id) }).strict()).optional(),
     python: z.string().min(1).optional(),
+    /** The most of this board's scripts to run at once, within the server's own limit (src/server/runpool.ts). */
+    runsAtOnce: z.number().int().min(1).max(RUNS_AT_ONCE_MAX).optional(),
     /** The board's address, `/<token>/`: 8 hex digits made once, kept when the board moves between projects. */
     token: z.string().regex(TOKEN).optional(),
     archived: z.boolean().optional(),

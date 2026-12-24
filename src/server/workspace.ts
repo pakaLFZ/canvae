@@ -20,6 +20,7 @@ import { BoardApp, searchIn, type SearchEntry } from "./boardapp.js";
 import { Citations } from "./citations.js";
 import { Events, forbidden, notFound, Routes, sendFile, text } from "./http.js";
 import { BoardStore, writeAtomic } from "./store.js";
+import { RunPool, runsAtOnce } from "./runpool.js";
 import { setting, shipped, STATE_DIRS, workspaceFile } from "../core/names.js";
 
 const WEB_DIST = shipped("web", "dist");
@@ -85,11 +86,13 @@ export class WorkspaceServer {
     if (this.single && !existsSync(join(root, "board.json")))
       throw new Refused(`${root} is neither a workspace (canvae.json) nor a board (board.json)`, `canvae init ${root}, or canvae new ${root} --title "<title>"`);
     this.citations = new Citations(root, this.config());
+    this.pool = new RunPool(runsAtOnce(setting("RUNS_AT_ONCE"), this.config().runsAtOnce), false);
     this.scan();
     this.defineRoutes();
   }
 
   readonly citations: Citations;
+  private readonly pool: RunPool;
 
   /** The workspace's canvae.json (a lone board: its board.json), for settings such as `paperbank`. */
   private config(): Record<string, any> {
@@ -154,7 +157,7 @@ export class WorkspaceServer {
         seen.add(token);
         continue;
       }
-      const app = new BoardApp(dir, this.origin, { boards: () => [...this.boards.keys()], app: (token) => this.boards.get(token)?.app ?? null, citations: this.citations, bibFiles: [join(this.root, "references.bib")], netron: this.config().netron ?? setting("NETRON") ?? null });
+      const app = new BoardApp(dir, this.origin, { boards: () => [...this.boards.keys()], app: (token) => this.boards.get(token)?.app ?? null, citations: this.citations, bibFiles: [join(this.root, "references.bib")], netron: this.config().netron ?? setting("NETRON") ?? null, pool: this.pool });
       const clash = this.boards.get(app.token);
       if (clash) throw new Refused(`${dir} and ${clash.dir} carry the same token ${app.token}`, `delete "token" from one of their board.json files`);
       this.boards.set(app.token, { app, dir, project });
@@ -392,6 +395,7 @@ export class WorkspaceServer {
     this.http?.close();
   }
 
+  /** Take requests on the loopback address, and start the card scripts that have no output yet. Returns the port. */
   listen(port: number): Promise<number> {
     return new Promise((done, fail) => {
       this.http = createServer((req, res) => void this.handle(req, res));
@@ -399,6 +403,7 @@ export class WorkspaceServer {
       this.http.listen(port, "127.0.0.1", () => {
         const address = this.http!.address();
         this.port = typeof address === "object" && address ? address.port : port;
+        this.pool.open();
         done(this.port);
       });
     });
