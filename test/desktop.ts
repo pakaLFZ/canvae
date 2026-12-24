@@ -161,7 +161,7 @@ try {
     let items = await row();
     const names = items.map((i) => i.name).join(" | ");
     check(`at ${width} px every control is in the top row and none overlap`, fits(items), names);
-    check(`at ${width} px Settings and Read only are in the row with the right panel shut`, names.includes("Settings | Read only"), names);
+    check(`at ${width} px Read only follows the left toggle, and Copy, when it is not folded, stands left of Settings`, items[4]?.name === "Read only" && (names.includes(" | Settings") && (!names.includes("Copy") || /Copy[^|]* \| Settings/.test(names))), names);
     check(`at ${width} px the row has no Delete button`, !names.includes("Delete"));
     check(`at ${width} px the left toggle is at the left and the right toggle beside the window buttons`, items[3]?.name.endsWith("pages") === true && items[items.length - 4]?.name.endsWith("comments") === true, names);
     await shot(app, `row-${width}`);

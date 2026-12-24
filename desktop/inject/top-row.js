@@ -1,5 +1,5 @@
 // A board's controls in the Windows app's top row (inject/titlebar.js draws the row), arranged as folio's: Back, Forward and
-// All boards, then the left panel's toggle and Copy page reference; the tools centred when there is room; Settings, Read only,
+// All boards, then the left panel's toggle and Read only; the tools centred when there is room; Copy page reference, Settings,
 // "..." and the right panel's toggle beside the window buttons. When the row is short of room, controls fold into "..." a step at
 // a time, by measured width. canvae's own elements stay where React put them; only their place and look change.
 (() => {
@@ -22,10 +22,10 @@ body { overflow: visible !important; z-index: 1 !important; }
 .cvt-bar { z-index: 0 !important; }
 :is(${CORNERS}, .toolbar) { top: ${TOP}px !important; bottom: auto !important; }
 .rail-toggle { left: ${LEFT_EDGE}px !important; }
-.panel-copy { left: ${LEFT_EDGE + SLOT}px !important; right: auto !important; }
+.panel-lock { left: ${LEFT_EDGE + SLOT}px !important; right: auto !important; }
 .panel-toggle { right: ${CAPTION + 8}px !important; }
-.panel-lock { right: var(--cvr-lock, ${CAPTION + 8 + SLOT}px) !important; }
-.panel-settings { display: block !important; right: calc(var(--cvr-lock, ${CAPTION + 8 + SLOT}px) + ${SLOT}px) !important; }
+.panel-settings { display: block !important; right: var(--cvr-settings, ${CAPTION + 8 + SLOT}px) !important; }
+.panel-copy { right: calc(var(--cvr-settings, ${CAPTION + 8 + SLOT}px) + ${SLOT}px) !important; }
 .settings-popover { top: 4px !important; right: 8px !important; width: 340px !important; max-width: calc(100vw - 16px); max-height: calc(100vh - ${ROW + 8}px); overflow-y: auto; border: 1px solid var(--color-line-soft) !important; border-radius: 10px !important; background: #fff !important; box-shadow: rgb(0 0 0 / .1) 0 12px 32px -14px !important; }
 :root:has(.draw-tools.open) .settings-popover { top: ${ROW + 4}px !important; }
 .cvr-more { position: fixed; z-index: 401; top: ${TOP}px; right: ${CAPTION + 8 + SLOT}px; }
@@ -61,7 +61,7 @@ html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden], .toolbar > .ico
   /** The first element matching a selector's box on the screen, or null. */
   const box = (selector) => { const node = document.querySelector(selector); return node ? node.getBoundingClientRect() : null; };
 
-  /** Folds the first `steps` steps of STEPS, shows "..." when any control is folded, and places the Read only button beside it. */
+  /** Folds the first `steps` steps of STEPS, shows "..." when any control is folded, and places Settings and Copy beside it. */
   function fold(steps, more) {
     let folded = false;
     STEPS.forEach((step, i) => step.forEach((selector) => document.querySelectorAll(selector).forEach((node) => {
@@ -69,7 +69,7 @@ html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden], .toolbar > .ico
       folded = folded || i < steps;
     })));
     more.hidden = !folded;
-    document.documentElement.style.setProperty("--cvr-lock", `${CAPTION + 8 + SLOT * (folded ? 2 : 1)}px`);
+    document.documentElement.style.setProperty("--cvr-settings", `${CAPTION + 8 + SLOT * (folded ? 2 : 1)}px`);
   }
 
   /** Lays the row out with the fewest folds that fit: the tools in the middle when they can be, else as near it as the groups at the ends allow. */
@@ -78,9 +78,9 @@ html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden], .toolbar > .ico
       fold(steps, more);
       const tools = box(".toolbar");
       if (!tools) return;
-      const copy = box(".panel-copy");
-      const lowest = (copy && copy.width ? copy.right : LEFT_EDGE + 32) + GROUP;
-      const ends = [".panel-toggle", ".panel-lock", ".panel-settings", ".cvr-more"].map(box).filter((b) => b && b.width).map((b) => b.left);
+      const lock = box(".panel-lock");
+      const lowest = (lock && lock.width ? lock.right : LEFT_EDGE + 32) + GROUP;
+      const ends = [".panel-toggle", ".panel-copy", ".panel-settings", ".cvr-more"].map(box).filter((b) => b && b.width).map((b) => b.left);
       const highest = Math.min(innerWidth - CAPTION, ...ends) - GROUP - tools.width;
       const left = Math.max(lowest, Math.min(innerWidth / 2 - tools.width / 2, highest));
       document.documentElement.style.setProperty("--cvr-left", `${Math.round(left)}px`);

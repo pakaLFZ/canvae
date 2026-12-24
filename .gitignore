@@ -8,6 +8,7 @@ dist-pypi/
 .build-pypi/
 __pycache__/
 desktop/app/
+desktop/beside/
 desktop/node_modules/
 desktop/src-tauri/target/
 desktop/icon.png
