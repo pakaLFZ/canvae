@@ -1,9 +1,12 @@
 /**
  * Copy and paste of cards, as in a slide editor: Cmd/Ctrl+C copies the selected cards, Cmd/Ctrl+V pastes full copies of them where the pointer is (or, with the pointer off the board, beside the originals on their own page and in the middle of the view on another), on any page of this board or of another board of the workspace. The server copies each card's folder and every field (`POST /api/pages/<page>/copy`), a section with the cards inside it, the arrows between copied cards, the groups wholly copied and the strokes drawn inside a copied card. A paste is the user's placing, so it may overlap and is marked user-placed, like a drag; Cmd/Ctrl+Z takes the copies off again.
  *
- * The clipboard holds which cards were copied, not the cards: a private type for the board, and as plain text one `canvae card <board>/<page>/<card>` line per card, which reads well pasted into a prompt. The copy is kept in this browser too, so a paste whose plain text is that same copy still pastes cards where the private type does not survive (Safari).
+ * On this workspace the clipboard holds which cards were copied, not the cards: a private type for the board, and as plain text one `canvae card <board>/<page>/<card>` line per card, which reads well pasted into a prompt. The copy is kept in this browser too, so a paste whose plain text is that same copy still pastes cards where the private type does not survive (Safari).
  */
 import { pitch } from "../../src/core/grid";
+import { pasteClips } from "./clipPaste";
+import { clipsIn, loneTable } from "./clipFormat";
+import { offerCards, wordsHtml } from "./clipOffer";
 import { editor } from "./editor";
 import { selectedCards } from "./groups";
 import { board, copyCards, copyText, deleteCard, pointerAt, say, sendStrokeRemoval, shapeIdOf, TOKEN, viewOnly, type CopiedCards } from "./model";
@@ -56,6 +59,14 @@ function copiedIn(data: DataTransfer | null): CopiedCards | null {
   }
 }
 
+/** Where a paste from another program goes: the pointer when it is over the board, else the middle of the view. */
+function pastePoint(): { x: number; y: number } {
+  const view = editor.getViewportPageBounds();
+  const pointer = pointerAt.get();
+  const over = pointer && pointer.x >= view.minX && pointer.x <= view.maxX && pointer.y >= view.minY && pointer.y <= view.maxY;
+  return over ? pointer : { x: view.center.x, y: view.center.y };
+}
+
 /** Where the copy's top-left corner goes: the pointer when it is over the board, else one column right of the originals on their own page, else the middle of the view. */
 function landing(copied: CopiedCards, page: string): { x: number; y: number } {
   const view = editor.getViewportPageBounds();
@@ -87,7 +98,7 @@ async function paste(copied: CopiedCards): Promise<void> {
   editor.setSelectedShapes(shapes.filter((id) => editor.getShape(id)));
 }
 
-/** Copy the selected cards on Cmd/Ctrl+C and paste copies of them on Cmd/Ctrl+V; a paste of anything else is left to the board's other paste handling. */
+/** Copy the selected cards on Cmd/Ctrl+C, also as pictures, tables and words any program takes (clipOffer.ts), and paste copies of them on Cmd/Ctrl+V. A paste of another program's cards or of its one table becomes cards (clipPaste.ts); a paste of anything else is left to the board's other paste handling. */
 export function copyAndPasteCards(): () => void {
   let pending: Kept | null = null;
   const onKey = (event: KeyboardEvent) => {
@@ -98,7 +109,7 @@ export function copyAndPasteCards(): () => void {
       const copied = pending;
       pending = null;
       if (!copied) return;
-      void copyText(copied.words);
+      void copyText(copied.words).then(() => offerCards(copied));
       keep(copied);
     });
   };
@@ -110,20 +121,39 @@ export function copyAndPasteCards(): () => void {
     const { words, ...cards } = copied;
     event.clipboardData.setData(TYPE, JSON.stringify(cards));
     event.clipboardData.setData("text/plain", words);
+    const html = wordsHtml(copied);
+    // Safari refuses a write begun before this event's own copy has landed.
+    if (html) event.clipboardData.setData("text/html", html);
+    else setTimeout(() => offerCards(copied));
     keep(copied);
   };
   const onPaste = (event: ClipboardEvent) => {
     if (typing() || viewOnly.get()) return;
     const copied = copiedIn(event.clipboardData);
-    if (!copied) return;
+    const html = event.clipboardData?.getData("text/html") ?? "";
+    const clips = copied ? [] : clipsIn(html);
+    if (!copied && !clips.length && !event.clipboardData?.files.length) {
+      const table = loneTable(html);
+      if (table) clips.push(table);
+    }
+    if (!copied && !clips.length) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    void paste(copied);
+    if (copied) void paste(copied);
+    else void pasteClips(clips, currentPage(), pastePoint());
   };
+  /** Safari offers a copy or a paste outside a text field only to a page that asks for it here. */
+  const allow = (event: Event) => {
+    if (!typing() && !selectingText()) event.preventDefault();
+  };
+  addEventListener("beforecopy", allow);
+  addEventListener("beforepaste", allow);
   addEventListener("keydown", onKey, true);
   addEventListener("copy", onCopy);
   addEventListener("paste", onPaste, true);
   return () => {
+    removeEventListener("beforecopy", allow);
+    removeEventListener("beforepaste", allow);
     removeEventListener("keydown", onKey, true);
     removeEventListener("copy", onCopy);
     removeEventListener("paste", onPaste, true);

@@ -17,7 +17,7 @@ import { numberLabel } from "../core/numbers.js";
 import { cardsIn, chainOf, topGroups, topOf } from "../core/groups.js";
 import { carries, clashFix, clashMessage, frameClashes, frameSpacing, innermostSection, outsetBox, sectionOutsets, sectionParents, FRAME_GAP, SECTION_MARGIN, type FrameClash } from "../core/sections.js";
 import { layoutProblems, type LayoutCard, type LayoutProblem } from "../core/tidy.js";
-import { citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, parseRecord, Refused, runs, sameDeclaration, SCREEN, variable as variableSchema, type Arrow, type Card, type Group, type Page, type Region, type Stroke, type Thread, type Variable } from "../core/board.js";
+import { cardOutput, citationsIn, fillValues, footprint, isModel, LINK_TARGETS, parseLink, parseRecord, Refused, runs, sameDeclaration, SCREEN, variable as variableSchema, type Arrow, type Card, type Group, type Page, type Region, type Stroke, type Thread, type Variable } from "../core/board.js";
 import { queueOrder, USER, whereOf } from "../core/comments.js";
 import type { Citations } from "./citations.js";
 import { CommentStore } from "./comments.js";
@@ -88,6 +88,15 @@ const sharesWidth = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w;
 const boxOf = (card: Card): Box => ({ x: card.x, y: card.y, w: card.w, h: footprint(card) });
 /** A change that comes from a browser tab (its tab id, or "undo") rather than an agent's command or plan. */
 const byUser = (from: unknown) => typeof from === "string" && from !== "cli";
+const PASTED_DATA_SCRIPT = `"""Shows data.json, pasted here from another program."""
+import json
+from pathlib import Path
+
+source = Path(__file__).with_name("data.json")
+output = json.loads(source.read_text())
+output["inputs"] = [str(source)]
+print(json.dumps(output))
+`;
 const inside = (card: Card, box: Card) => card.x >= box.x && card.y >= box.y && card.x + card.w <= box.x + box.w && card.y + footprint(card) <= box.y + box.h;
 
 function stripTags(html: string): string {
@@ -859,6 +868,18 @@ export class BoardApp {
     return card;
   }
 
+  /** A chart or table card made of data pasted from another program: the data in `data.json` beside a script that prints it, so the card is edited, run and traced as any other. */
+  private addData(page: string, body: Body): Card {
+    const { chart, table, ...rest } = body;
+    const data = parseRecord(cardOutput, table === undefined ? { chart } : { table }, "the pasted data", 'give "chart" or "table" in the form a card script prints (docs/reference.md)');
+    const id = text(rest.id, "id", "a card id");
+    const folder = this.store.cardDir(page, id);
+    if (this.store.cardsOf(page).some((card) => card.id === id)) throw new Refused(`page ${page} already has card ${id}`, "paste again");
+    mkdirSync(folder, { recursive: true });
+    writeAtomic(join(folder, "data.json"), `${JSON.stringify(data, null, 1)}\n`);
+    return this.addCard(page, { ...rest, script: PASTED_DATA_SCRIPT });
+  }
+
   /**
    * What copying the named cards takes: each card, and every card and section inside a named section; the arrows whose two ends are copied; the groups whose every member is copied; the strokes lying wholly inside a copied card's box; and the page's declarations of the variables the cards use. A link to a page of this board is written with this board's token when the copy goes to another board, so it still leads where it led.
    */
@@ -1604,6 +1625,11 @@ export class BoardApp {
       this.emit({ type: "board" });
       return this.cardView(card);
     });
+    this.routes.on("POST", "/api/pages/([^/]+)/data", ([page], body) => {
+      const card = this.addData(page!, body);
+      this.emit({ type: "board" });
+      return this.cardView(card);
+    });
     this.routes.on("POST", "/api/pages/([^/]+)/copy", ([page], body) => {
       const cards = Array.isArray(body.cards) ? body.cards.map(String) : [];
       if (!cards.length) throw new Refused("a copy names the cards to copy", `canvae card copy <id>[,<id>...] --page ${page}`);
@@ -1818,7 +1844,7 @@ export class BoardApp {
       this.emit({ type: "board" });
       return notes;
     }
-    const card = this.addCard(page, { id, title: original, embed: join(dir, name), ...(Number.isFinite(x) && Number.isFinite(y) ? { x, y } : {}), w, h: pdf ? Math.round(w * 1.3) + 28 : 240, ...(pdf ? { fixed: true } : {}), from: "drop" });
+    const card = this.addCard(page, { id, title: query.get("title") ?? original, embed: join(dir, name), ...(Number.isFinite(x) && Number.isFinite(y) ? { x, y } : {}), w, h: pdf ? Math.round(w * 1.3) + 28 : 240, ...(pdf ? { fixed: true } : {}), from: "drop" });
     this.emit({ type: "board" });
     return card;
   }

@@ -48,7 +48,7 @@ const PICTURE_DENSITY_MAX = 2;
 const OUTLINE = "#ff2d55";
 
 let library: Promise<typeof import("@zumer/snapdom")> | null = null;
-const loadCapture = () => (library ??= import("@zumer/snapdom"));
+export const loadCapture = () => (library ??= import("@zumer/snapdom"));
 
 /** Fetch the capture code once a comment is being written, so its capture starts at once when it is sent and a board nobody comments on never loads it. */
 export function preloadCapture(): void {

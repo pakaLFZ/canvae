@@ -501,9 +501,12 @@ export interface Preview {
 
 export const preview = (url: string) => call("POST", "/api/preview", { url }) as Promise<Preview>;
 
-export async function uploadFile(page: string, file: File, at: { x: number; y: number }): Promise<void> {
-  const res = await fetch(`${BASE}/api/pages/${page}/upload?name=${encodeURIComponent(file.name)}&x=${Math.round(at.x)}&y=${Math.round(at.y)}`, { method: "POST", body: file });
-  if (!res.ok) problem.set(((await res.json()) as { error: string }).error);
+export async function uploadFile(page: string, file: File, at: { x: number; y: number }, shown?: { w: number; title: string }): Promise<Card | null> {
+  const res = await fetch(`${BASE}/api/pages/${page}/upload?name=${encodeURIComponent(file.name)}&x=${Math.round(at.x)}&y=${Math.round(at.y)}${shown ? `&w=${Math.round(shown.w)}&title=${encodeURIComponent(shown.title)}` : ""}`, { method: "POST", body: file });
+  const answer = (await res.json()) as Card & { error: string };
+  if (res.ok) return answer;
+  problem.set(answer.error);
+  return null;
 }
 
 export const saveVariable = (page: string, name: string, value: Value) => call("PUT", `/api/pages/${page}/variables/${name}`, { value, from: TAB });
@@ -520,6 +523,12 @@ export const deletePage = (id: string) => call("DELETE", `/api/pages/${id}`);
 export const deleteCard = (page: string, card: string) => call("DELETE", `/api/pages/${page}/cards/${card}`) as Promise<{ removed: string; kept: string }>;
 
 export const addCard = (page: string, fields: Record<string, unknown>) => call("POST", `/api/pages/${page}/cards`, fields) as Promise<Card>;
+
+/** Make a chart or table card of pasted data (its numbers beside a script that prints them). */
+export const addData = (page: string, fields: Record<string, unknown>) => call("POST", `/api/pages/${page}/data`, { ...fields, from: TAB }) as Promise<Card>;
+
+/** Each card's script and inputs with their sha256, as `canvae trace` lists them. */
+export const traces = () => call("GET", "/api/trace") as Promise<{ page: string; card: string; script: string; script_sha256?: string; inputs?: { path: string; sha256: string | null }[] }[]>;
 
 /** Cards copied in some tab of the workspace: their board, page and ids. */
 export interface CopiedCards {
