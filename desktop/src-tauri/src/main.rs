@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod devices;
 mod front;
 mod ssh;
 mod ssh_hosts;
+mod devices;
 
 use devices::{Config, Device, Live, Outcome, Shown, Wish};
 use front::Front;
