@@ -102,7 +102,7 @@ export class CommentStore {
   /** `cards`, when given, names the cards the comment is about (a click on one card); otherwise they are the cards the region overlaps, or none for a comment on the whole page. */
   private async create(page: string, region: Region | null, text: string, author: string, cards?: string[], where?: Where | null): Promise<BoardComment> {
     this.store.page(page);
-    if (!text.trim()) throw new Refused("a comment needs a message", 'canvae comment add --page <page> --region x,y,w,h --text "<message>"');
+    if (!text.trim() && !region) throw new Refused("a comment needs a message or a region", 'canvae comment add --page <page> --region x,y,w,h --text "<message>"');
     if (region !== null && (!Array.isArray(region) || region.length !== 4 || region.some((v) => !Number.isFinite(v)) || region[2] <= 0 || region[3] <= 0))
       throw new Refused(`a region is x,y,w,h with positive w and h; got ${JSON.stringify(region)}`, "--region 0,0,400,300, or no --region for the whole page");
     for (const card of cards ?? []) this.store.card(page, card);

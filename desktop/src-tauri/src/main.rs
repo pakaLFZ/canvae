@@ -393,7 +393,15 @@ fn main() {
             let window = window
                 .decorations(false)
                 .transparent(true)
-                .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::MicaLight).build())
+                .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::MicaLight).build());
+            // macOS: the title bar is laid over the page, and the traffic lights stand on the centre line of the page's own 40 px top row.
+            #[cfg(target_os = "macos")]
+            let window = window
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(13.0, 22.0));
+            #[cfg(any(windows, target_os = "macos"))]
+            let window = window
                 .initialization_script(include_str!("../../inject/titlebar.js"))
                 .initialization_script(include_str!("../../inject/top-row.js"))
                 .initialization_script(include_str!("../../inject/panels.js"));
