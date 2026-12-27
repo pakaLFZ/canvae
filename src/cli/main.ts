@@ -262,6 +262,10 @@ const OPTIONS = {
   look: { type: "string" },
   "figure-numbers": { type: "boolean" },
   "no-figure-numbers": { type: "boolean" },
+  "no-collapsed": { type: "boolean" },
+  "no-fixed": { type: "boolean" },
+  "no-trigger": { type: "boolean" },
+  "no-clear": { type: "boolean" },
   last: { type: "boolean" },
   thread: { type: "string" },
   after: { type: "string" },
@@ -310,7 +314,7 @@ function joinNegatives(args: string[]): string[] {
 }
 
 function parse(args: string[]) {
-  return parseArgs({ args: joinNegatives(args), options: OPTIONS, allowPositionals: true, allowNegative: true, strict: true });
+  return parseArgs({ args: joinNegatives(args), options: OPTIONS, allowPositionals: true, strict: true });
 }
 
 /** The board folder at or above `from`, or null. */
@@ -491,14 +495,14 @@ function cardFields(values: Values): Record<string, unknown> {
     if (!existsSync(values.cover)) throw new Refused(`no file ${values.cover}`, "--cover <path to an existing .png, .jpg, .webp, .gif or .svg file> (or --cover none)");
     fields.cover = resolve(values.cover);
   }
-  if (values.trigger !== undefined) fields.trigger = values.trigger;
-  if (values.clear !== undefined) fields.clear = values.clear;
+  for (const name of ["collapsed", "fixed", "trigger", "clear"] as const) {
+    if (values[name]) fields[name] = true;
+    if (values[`no-${name}`]) fields[name] = false;
+  }
   if (values.fill !== undefined) fields.fill = values.fill;
   if (values.border !== undefined) fields.border = values.border;
   const borderWidth = numberOf(values["border-width"], "border-width");
   if (borderWidth !== undefined) fields.borderWidth = borderWidth;
-  if (values.collapsed !== undefined) fields.collapsed = values.collapsed;
-  if (values.fixed !== undefined) fields.fixed = values.fixed;
   if (values.label !== undefined) fields.button = values.label;
   if (values.url !== undefined && values.file !== undefined) throw new Refused("an embed is --url or --file, not both", "--url https://... or --file <path>");
   if (values.url !== undefined) fields.embed = values.url;

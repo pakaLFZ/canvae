@@ -78,8 +78,20 @@ try {
   canvae("board", "set", "--figure-numbers");
   const outline = canvae("outline").split("\n");
   check("the outline prints the figure numbers the board shows", outline.some((line) => line.includes("figure ") && line.endsWith('"Fig. 1. Energy"')) && !outline.some((line) => line.includes("words ") && line.includes("Fig.")), outline);
-  await fetch(`${origin}/api/boards/${token}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ figureNumbers: false }) });
-  check("and none again once they are turned off", !canvae("outline").includes("Fig."));
+  const unnumbered = run(["board", "set", "--no-figure-numbers"]);
+  check("and none again once --no-figure-numbers turns them off", unnumbered.status === 0 && !canvae("outline").includes("Fig."), unnumbered.stderr);
+
+  const cardFile = join(boardDir, "pages", "main", "cards", "figure", "card.json");
+  const styled = () => JSON.parse(readFileSync(cardFile, "utf8")) as { tableStyle?: object; columnWidths?: number[] };
+  canvae("card", "set", "figure", "--page", "main", "--table-style", '{"border": "grid"}', "--column-widths", "120,auto");
+  const wasStyled = !!styled().tableStyle && !!styled().columnWidths;
+  const plain = run(["card", "set", "figure", "--page", "main", "--no-table-style", "--no-column-widths"]);
+  check("--no-table-style and --no-column-widths clear what was set", wasStyled && plain.status === 0 && !styled().tableStyle && !styled().columnWidths, [plain.stderr, styled()]);
+  const bare = run(["var", "add", "alone", "--number", "0,9", "--value", "1", "--page", "main", "--no-control"]);
+  check("var add --no-control makes the variable and no card for it", bare.status === 0 && canvae("outline").includes("alone=1") && !/ control /.test(canvae("outline")), bare.stderr);
+  canvae("card", "set", "figure", "--page", "main", "--no-fixed");
+  check("--no-fixed still takes a switch off", !(JSON.parse(readFileSync(cardFile, "utf8")) as { fixed?: boolean }).fixed);
+  canvae("card", "set", "figure", "--page", "main", "--fixed");
 
   const elsewhere = run(["outline", "--board", token, "--page", "main"], dir);
   check("a copied page's command reads it from any folder", elsewhere.stdout.includes('page main "Main"'), elsewhere.stderr);
