@@ -1307,7 +1307,7 @@ export class BoardApp {
   outline(): string {
     const grid = this.grid();
     const lines = [`board ${this.token} "${this.store.board.title}"${grid ? `  grid ${grid.columns} columns of ${grid.column}, gutter ${grid.gutter}, margin ${grid.margin}, row ${grid.row}` : ""}`];
-    const numbers = this.numbers.current().groups;
+    const { groups: numbers, figures } = this.numbers.current();
     const tree = this.store.tree();
     const steps: string[] = [];
     for (const item of tree.rail) {
@@ -1332,7 +1332,8 @@ export class BoardApp {
         const extras = [card.stack ? `stack ${card.stack}` : "", chain.length ? `group ${chain.join(" in ")}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", card.fill ? `fill ${card.fill}` : "", card.border ? `border ${card.border}` : "", card.borderWidth ? `border-width ${card.borderWidth}` : "", status];
         const label = (card.title || card.button || (card.source ? basename(card.source) : card.text?.split("\n")[0]) || card.cite || card.embed || "").slice(0, 60);
         const number = numbers[`${pageId}/${card.id}`];
-        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${label}"`;
+        const figure = this.store.board.figureNumbers && figures[`${pageId}/${card.id}`];
+        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${figure ? `Fig. ${figure}. ` : ""}${label}"`;
       };
       const groupLines = (name: string, indent: string, seen = new Set<string>()) => {
         if (seen.has(name)) return;

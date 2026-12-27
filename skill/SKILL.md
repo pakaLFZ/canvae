@@ -139,7 +139,7 @@ canvae apply plan.json --wait      # prints what was made, changed, removed, the
 canvae wait [--page P] [--timeout S]   # the same wait on its own: exit 1 if a card failed, 3 if S seconds passed first
 canvae refresh --stale [--wait]    # run again only the cards whose recorded inputs changed
 canvae settle                      # load every page headless so each card takes the height of its content
-canvae outline                     # one line per card: id, kind, box, stack, step, link, state
+canvae outline                     # one line per card: id, kind, box, stack, step, link, state, figure number ("Fig. 3.") as the board shows it
 canvae check                       # overlaps, cut-off content, the page past the screen, cards or sections across a section (never one nested wholly inside), near-miss edges, uneven gaps, off-grid boxes, non-standard spans, broken links, failed or stale cards, unresolved values, missing files, citations, PNG covers narrower than twice the card (low-res-cover); each with its fix; exit 1 if any (the user's own overlaps are listed apart and do not count)
 canvae space --at <card> --right N | --down N   # make room (below)
 canvae trace                       # each script card's script and inputs with their sha256, and the inputs changed since it ran
