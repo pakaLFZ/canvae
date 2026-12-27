@@ -13,7 +13,7 @@ Pages are listed on the left. The bar at the bottom selects, pans, writes text, 
 Copy this line into a coding agent (Claude Code, Codex or another):
 
 ```text
-Install canvae: install bun from https://bun.sh if it is missing, clone https://github.com/pakaLFZ/canvae, run `bun install && (cd web && bun install && bunx vite build)` inside it, link its bin/canvae into ~/.local/bin (on PATH), run `canvae skill install`, check that `canvae --help` works, then tell me to run `canvae home`.
+Install canvae: install bun from https://bun.sh if it is missing, clone https://github.com/pakaLFZ/canvae, run `bun install && (cd web && bun install && bunx vite build)` inside it, link its bin/canvae into ~/.local/bin (on PATH), run `canvae skill` and follow it, then tell me to run `canvae home`.
 ```
 
 ## Set up by hand
@@ -41,10 +41,11 @@ Then, inside the workspace:
 ```bash
 cd ~/canvae-boards
 canvae new --title "NEB bands"     # a board in the workspace
-canvae skill install               # teach your agent canvae; ask it to build the board and answer your comments
 canvae stop                        # stop the server
 ```
 
-`canvae --help` lists every command, and `canvae manual` is the full guide for agents. Boards made under the earlier name, tabula, keep working.
+Tell your agent: use canvae, run `canvae skill` first. The guide comes with the command, so there is no skill to install (`canvae skill install` still writes it as one).
+
+`canvae --help` lists every command. Boards made under the earlier name, tabula, keep working.
 
 Details: [docs/reference.md](docs/reference.md).

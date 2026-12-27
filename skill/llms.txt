@@ -14,5 +14,6 @@
 
 ## Docs
 
-- [skill/SKILL.md](SKILL.md): for an AI agent: build a board, the card script contract, charts, controls, comments
+- `canvae skill` prints the start of the agent guide, `canvae skill TOPIC` one topic, `canvae skill all` everything.
+- [skill/SKILL.md](SKILL.md): the same text, for an AI agent: build a board, the card script contract, charts, controls, comments
 - [README.md](../README.md): install, use, the board on disk, the browser's tools, the check
