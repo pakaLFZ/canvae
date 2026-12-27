@@ -5,17 +5,17 @@
  */
 :root {
   /* Cavitas tokens (docs/design-from-cavitas.md), from ~/cavitas/web/src/styles.css. */
-  --color-ink: #000000;
-  --color-ink-muted: #666666;
-  --color-ink-faint: #767676;
+  --color-ink: var(--an-ink);
+  --color-ink-muted: var(--an-ink-muted);
+  --color-ink-faint: var(--an-ink-faint);
   --color-icon: #1d1d1f;
-  --color-surface: #ffffff;
+  --color-surface: var(--an-sheet);
   --color-raised: #ffffff;
   --color-ash: #f1f1f1;
   --color-sunken: #f1f1f1;
-  --color-whisper: rgb(0 0 0 / 0.04);
-  --color-line: rgb(0 0 0 / 0.12);
-  --color-line-soft: rgb(0 0 0 / 0.07);
+  --color-whisper: var(--an-field);
+  --color-line: var(--an-line);
+  --color-line-soft: var(--an-line-soft);
   --color-line-strong: rgb(0 0 0 / 0.24);
   --line-input: rgb(0 0 0 / 0.45);
   --color-focus: #000000;
@@ -52,7 +52,7 @@
   --danger: var(--color-danger);
   --danger-wash: #fdf1ef;
   --ok: #1f7a4a;
-  --canvas: #f6f6f4;
+  --canvas: var(--an-ground);
   --sans: var(--font-sans);
   --mono: var(--font-mono);
   /* The board's content cards keep their own corner; cards inside the panels take --radius-sm. */
@@ -240,14 +240,16 @@ button { font: inherit; color: inherit; }
 .drawing-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; pointer-events: none; }
 .drawing-layer * { pointer-events: none; }
 .drawing-layer.active { pointer-events: all; cursor: crosshair; touch-action: none; }
-.draw-tools { display: grid; grid-template-columns: 0fr; margin-left: -2px; opacity: 0; transition: grid-template-columns var(--dur-slow) var(--ease), margin-left var(--dur-slow) var(--ease), opacity var(--dur) var(--ease); }
-.draw-tools.open { grid-template-columns: 1fr; margin-left: 0; opacity: 1; }
-.draw-tools-inner { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
-.draw-tools.settled .draw-tools-inner { overflow: visible; }
-@media (prefers-reduced-motion: reduce) { .draw-tools { transition: none; } }
+/* The tools: the one in use on a soft blue ground, its icon filled, as in folio and narro. */
+.shared-tools { display: flex; align-items: center; gap: 4px; }
+.shared-tools .icon-button { border-radius: 6px; }
+.shared-tools .icon-button[aria-pressed="true"], .shared-tools .icon-button[aria-pressed="true"]:hover { background: var(--an-chosen); color: var(--an-chosen-ink); }
+.shared-tools [aria-pressed="true"] :is(.lucide-mouse-pointer-2, .lucide-pencil) { fill: currentColor; }
+.shared-tools [aria-pressed="true"] :is(.lucide-square, .lucide-shapes, .lucide-highlighter, .lucide-eraser, .lucide-hand) { fill: currentColor; fill-opacity: 0.22; }
+/* The drawing tools' options: over the bar in a browser, the second row under the top one in the desktop app (desktop/inject/top-row.js). */
+.toolbar > adnotae-options:not([hidden]) { top: auto; right: auto; bottom: calc(100% + 8px); left: 50%; width: max-content; padding: 0 8px; container-type: normal; transform: translateX(-50%); border-radius: 8px; box-shadow: var(--an-lift); }
 .swatch-face { width: 16px; height: 16px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14); }
 .width-face { display: block; border-radius: 9999px; background: currentColor; }
-.draw-menu { position: absolute; bottom: calc(100% + 8px); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; white-space: nowrap; border-radius: 9999px; animation: draw-menu-in var(--dur) var(--ease) both; }
 @keyframes draw-menu-in { from { opacity: 0; transform: translateX(-50%) translateY(4px); } }
 .swatch { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 2px; background: transparent; cursor: pointer; }
 .swatch:hover { background: var(--whisper); }
@@ -351,20 +353,27 @@ button { font: inherit; color: inherit; }
 .comments-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .comments-tab .thread-list { flex: 1; min-height: 0; overflow-y: auto; }
 .comments-foot { flex: none; padding: var(--header-pad); }
-.thread { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: rgb(255 255 255 / 0.55); }
-.thread.open { border-color: var(--line-strong); background: var(--raised); }
+.thread { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; }
+.thread:hover { background: var(--an-field); }
+.thread.open { background: var(--an-on); }
 .thread-press { display: flex; flex-direction: column; gap: 8px; cursor: pointer; outline: 0; }
 .thread-press:focus-visible { box-shadow: 0 0 0 2px var(--ink); border-radius: 6px; }
-.thread-head { display: flex; gap: 8px; align-items: center; padding-left: 30px; min-height: 22px; }
-.thread-status { color: var(--ink-muted); font-size: 12px; }
-.thread[data-status="answered"] .thread-status { color: var(--ok); }
+/* Who has the turn shows as a dot for an answer not looked at; only a comment that is held says so. */
+.thread-head { position: absolute; top: 14px; left: 12px; display: flex; gap: 8px; align-items: center; }
+.thread-status { color: var(--ink-faint); font-size: 12px; }
+.thread:not([data-status="held"]) .thread-status { width: 6px; height: 6px; overflow: hidden; border-radius: 50%; color: transparent; }
+.thread[data-status="answered"]:not(.open) .thread-status { background: var(--an-chosen-ink); }
+.thread:hover .thread-head, .thread:focus-within .thread-head { visibility: hidden; }
 .thread-age { color: var(--ink-faint); font-size: 11px; margin-left: auto; font-family: var(--mono); }
 .thread-resolve { position: absolute; top: 8px; left: 8px; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .thread:hover .thread-resolve, .thread:focus-within .thread-resolve { opacity: 1; }
-.message { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--whisper); }
-.message.mine { background: var(--raised); border: 1px solid var(--line-soft); }
+.message { align-self: flex-start; max-width: 88%; padding: 6px 12px; border-radius: 10px 10px 10px 4px; background: var(--an-on); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread.open .message { background: var(--an-sheet); }
+.thread .message.mine { align-self: flex-end; border-radius: 10px 10px 4px; background: var(--an-ink); color: var(--an-on-ink); }
+.message svg { display: block; }
 .message-author { font-size: 11px; color: var(--ink-faint); margin-bottom: 2px; }
-.message-shot { display: block; max-width: 100%; border-radius: 6px; border: 1px solid var(--line-soft); }
+.thread .message-author { align-self: flex-start; margin: 0 4px -6px; }
+.message-shot { display: block; align-self: flex-end; max-width: 100%; border-radius: 6px; }
 .empty-note { color: var(--ink-muted); padding: 16px; max-width: 40ch; }
 /* A designed empty state: a quiet whisper block with a glyph and a hint line. */
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 20px; text-align: center; }
@@ -379,8 +388,8 @@ button { font: inherit; color: inherit; }
 .column-chevron { color: var(--ink-faint); transition: transform var(--dur-fast) var(--ease); }
 .column-head[aria-expanded="true"] .column-chevron { transform: rotate(90deg); }
 /* The comment input, shared by the canvas composer, the page comment bar and the reply bar. */
-.comment-input { display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--raised); transition: border-color var(--dur-fast) var(--ease); }
-.comment-input:focus-within { border-color: var(--ink); }
+.comment-input { display: flex; align-items: flex-end; gap: 6px; padding: 3px 3px 3px 12px; border-radius: 8px; background: var(--an-field); }
+.composer .comment-input, .thread .comment-input { background: var(--an-sheet); }
 .comment-input textarea { flex: 1; min-width: 0; box-sizing: border-box; min-height: 28px; padding: 4px 0; border: 0; outline: 0; resize: none; background: transparent; font: inherit; line-height: 20px; color: var(--ink); caret-color: var(--ink); overflow-y: auto; }
 .comment-input textarea::placeholder { color: var(--ink-faint); }
 .comment-input textarea:disabled { color: var(--ink-muted); }
@@ -402,14 +411,16 @@ button { font: inherit; color: inherit; }
 /* The block a click of the Text tool opens, and the width a drag gives a new one. */
 .text-target { position: absolute; border-radius: 8px; box-shadow: 0 0 0 1.5px #0a84ff; pointer-events: none; }
 .text-width { position: absolute; border-radius: 4px; background: rgb(10 132 255 / 0.06); box-shadow: 0 0 0 1px rgb(10 132 255 / 0.55); pointer-events: none; }
-.comment-box { position: absolute; border: 1.5px solid var(--ink); border-radius: 6px; background: rgb(22 22 26 / 0.03); }
+.comment-box { position: absolute; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: 6px; background: rgb(22 22 26 / 0.03); }
 .comment-box.answered { border-color: var(--ok); }
 .comment-box.drawing { border-style: dashed; }
 .comment-tag { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 9999px; background: var(--ink); color: var(--paper); font-family: var(--mono); font-size: 11px; }
 .comment-box .comment-tag { position: absolute; top: -10px; left: -10px; }
 .comment-box.answered .comment-tag { background: var(--ok); }
-.composer { position: absolute; pointer-events: all; width: 320px; }
-.composer .comment-input { box-shadow: var(--pane-shadow); }
+/* It stands where it is put (MarkBar.tsx), with no motion of its own, so it is never behind the pointer. */
+.composer { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: all; width: 320px; }
+.composer.following { pointer-events: none; }
+.composer .comment-input { box-shadow: var(--an-lift); }
 
 /* Cards: the content. One border, no shadow inside the canvas, titles quiet. */
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; transition: box-shadow var(--dur-fast) var(--ease); }

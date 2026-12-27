@@ -1,16 +1,20 @@
-// Windows title bar for the frameless desktop window: a 40 px matte glass row across the top of every page, the window's
-// drag handle, with the minimise, maximise (restore) and close buttons drawn as Windows 11 draws its own caption buttons.
+// The desktop window's own top row: a 40 px matte glass row across the top of every page, the window's drag handle. On the
+// Mac the traffic lights stand at its left end, drawn by macOS, and the row keeps their place free. On Windows it has the minimise, maximise (restore) and close buttons drawn as Windows 11 draws its own caption buttons.
 // The window has no frame and a Mica backdrop (src-tauri/src/main.rs), so the row's translucent tint shows the blurred
 // desktop through it. The page is moved below the row by making <body> the containing block of its fixed layers.
 (() => {
-  if (window.top !== window || window.__canvaeTitlebar || !/Windows/.test(navigator.userAgent)) return;
+  if (window.top !== window || window.__canvaeTitlebar || !/Windows|Macintosh/.test(navigator.userAgent)) return;
   window.__canvaeTitlebar = true;
   const HEIGHT = 40;
+  const MAC = /Macintosh/.test(navigator.userAgent);
+  /** The room the traffic lights take, as in folio, narro and paperbank; none in full screen, where macOS hides them. */
+  const LIGHTS = 82;
   const GLYPH = { minimise: "\uE921", maximise: "\uE922", restore: "\uE923", close: "\uE8BB" };
   const CSS = `
-html { background: rgb(0 0 0 / .002) !important; height: 100% !important; }
+:root { --cvt-left: ${MAC ? LIGHTS : 8}px; }
+html { background: ${MAC ? "#f6f6f5" : "rgb(0 0 0 / .002)"} !important; height: 100% !important; }
 body { position: relative !important; box-sizing: border-box !important; height: calc(100% - ${HEIGHT}px) !important; margin: ${HEIGHT}px 0 0 0 !important; transform: translateZ(0); overflow: hidden; background: #f6f6f4; }
-.cvt-bar { position: fixed; top: 0; left: 0; right: 0; height: ${HEIGHT}px; z-index: 2147483000; display: flex; align-items: stretch; background: rgb(246 246 244 / .58); -webkit-backdrop-filter: blur(30px) saturate(1.2); backdrop-filter: blur(30px) saturate(1.2); -webkit-user-select: none; user-select: none; font: 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #1d1d1f; }
+.cvt-bar { position: fixed; top: 0; left: 0; right: 0; height: ${HEIGHT}px; z-index: 2147483000; display: flex; align-items: stretch; background: rgb(249 249 248 / .88); -webkit-backdrop-filter: blur(30px) saturate(1.2); backdrop-filter: blur(30px) saturate(1.2); -webkit-user-select: none; user-select: none; font: 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #1d1d1f; }
 .cvt-title { flex: 1; }
 .cvt-bar.inactive .cvt-btn { color: rgb(0 0 0 / .36); }
 .cvt-btn { width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: #000; font: 10px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; display: grid; place-items: center; cursor: default; transition: background-color 80ms linear; }
@@ -19,7 +23,7 @@ body { position: relative !important; box-sizing: border-box !important; height:
 .cvt-btn.close:hover { background: #c42b1c; color: #fff; }
 .cvt-btn.close:active { background: rgb(196 43 28 / .9); color: rgb(255 255 255 / .7); }
 .cvt-btn:focus-visible, .cvt-nav:focus-visible { outline: 2px solid #000; outline-offset: -2px; }
-.cvt-navs { display: flex; align-items: center; gap: 2px; padding-left: 8px; }
+.cvt-navs { display: flex; align-items: center; gap: 2px; padding-left: var(--cvt-left); }
 .cvt-nav { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: rgb(77 77 77); display: grid; place-items: center; cursor: default; transition: background-color 80ms linear, color 80ms linear; }
 .cvt-nav[hidden] { display: none; }
 .cvt-nav.home { margin-left: 10px; }
@@ -38,7 +42,6 @@ body { position: relative !important; box-sizing: border-box !important; height:
     node.type = "button";
     node.className = `cvt-btn ${kind}`;
     node.textContent = glyph;
-    node.title = label;
     node.setAttribute("aria-label", label);
     node.addEventListener("click", (e) => { e.stopPropagation(); action(); });
     return node;
@@ -83,13 +86,18 @@ body { position: relative !important; box-sizing: border-box !important; height:
     title.className = "cvt-title";
     title.setAttribute("data-tauri-drag-region", "");
     const maximise = button("maximise", GLYPH.maximise, "Maximise", () => call("toggle_maximize"));
-    bar.append(navigation(), title, button("minimise", GLYPH.minimise, "Minimise", () => call("minimize")), maximise, button("close", GLYPH.close, "Close", () => call("close")));
+    bar.append(navigation(), title);
+    if (!MAC) bar.append(button("minimise", GLYPH.minimise, "Minimise", () => call("minimize")), maximise, button("close", GLYPH.close, "Close", () => call("close")));
     document.documentElement.append(bar);
     const sync = async () => {
+      if (MAC) {
+        const full = await call("is_fullscreen").catch(() => false);
+        document.documentElement.style.setProperty("--cvt-left", `${full ? 8 : LIGHTS}px`);
+        return;
+      }
       const big = await call("is_maximized").catch(() => false);
       maximise.textContent = big ? GLYPH.restore : GLYPH.maximise;
-      maximise.title = big ? "Restore down" : "Maximise";
-      maximise.setAttribute("aria-label", maximise.title);
+      maximise.setAttribute("aria-label", big ? "Restore down" : "Maximise");
     };
     window.addEventListener("resize", sync);
     window.addEventListener("focus", () => bar.classList.remove("inactive"));

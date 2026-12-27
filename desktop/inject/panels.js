@@ -1,7 +1,7 @@
-// The two side panels in the Windows app, styled as folio's (folio-desktop/inject/look.js): flush with the window's edges,
+// The two side panels in the desktop app, styled as folio's (folio-desktop/inject/look.js): flush with the window's edges,
 // square, one hairline on the inner edge, no lift; tabs as plain words; soft fills for chosen and hovered rows. CSS only.
 (() => {
-  if (window.top !== window || window.__canvaePanels || !/Windows/.test(navigator.userAgent)) return;
+  if (window.top !== window || window.__canvaePanels || !/Windows|Macintosh/.test(navigator.userAgent)) return;
   window.__canvaePanels = true;
   const PANES = ":is(.rail, .side-panel)";
   const CSS = `
@@ -37,6 +37,7 @@ ${PANES} .icon-button:active { transform: none; }
 .panel-tabs .pill svg { display: none; }
 .side-panel .comment-input { border-color: transparent; border-radius: 8px; background: var(--cvp-field); }
 .side-panel .comment-input:focus-within { border-color: transparent; background: var(--cvp-on); }
+.side-panel .thread.open .comment-input { background: var(--an-sheet, #fff); }
 `;
   function start() {
     const style = document.createElement("style");

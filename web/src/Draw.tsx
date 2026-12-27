@@ -17,12 +17,14 @@
  */
 import { atom, react } from "@tldraw/state";
 import { useValue } from "@tldraw/state-react";
-import { Circle, Eraser, Highlighter, MoveUpRight, Redo2, Slash, Square, Undo2, type LucideIcon } from "lucide-react";
 import { getStroke } from "perfect-freehand";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import type { Stroke } from "../../src/core/board";
 import { editor } from "./editor";
 import { drawings, READ_ONLY, sendStrokeRemoval, sendStrokes, setPageStrokes, tool, viewOnly } from "./model";
+import { markBar } from "./MarkBar";
+import type { AdnotaeOption } from "./shared-window/adnotae-ui";
+import "./shared-window/elements";
 import { pushUndo, redo, undo, undoDepth } from "./undo";
 
 export type DrawTool = Stroke["tool"] | "eraser";
@@ -72,10 +74,9 @@ export function choose(patch: Partial<Choice>): void {
   }
 }
 
-/** The stroke being drawn, the strokes the eraser has touched so far, and the open menu of the bar (shapes, colour, width). */
+/** The stroke being drawn, and the strokes the eraser has touched so far. */
 const draft = atom<Stroke | null>("draft stroke", null);
 const erasing = atom<string[]>("erasing", []);
-export const drawMenu = atom<"shape" | "color" | "width" | null>("draw menu", null);
 
 const pageNow = () => editor.getCurrentPageId().slice("page:".length);
 const byId = (a: Stroke, b: Stroke) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -219,6 +220,7 @@ function drawGestures(surface: SVGSVGElement): () => void {
     if (SHAPES.has(stroke.tool) && Math.hypot(last[0] - first[0], last[1] - first[1]) * editor.getZoomLevel() < SHAPE_MIN) return;
     const page = pageNow();
     addStrokes(page, [stroke]);
+    markStroke(page, stroke.id);
     pushUndo({ undo: () => removeStrokes(page, [stroke.id]), redo: () => addStrokes(page, [stroke]) });
   };
   const finishErasing = () => {
@@ -238,7 +240,6 @@ function drawGestures(surface: SVGSVGElement): () => void {
     }
     event.preventDefault();
     event.stopPropagation();
-    drawMenu.set(null);
     try {
       surface.setPointerCapture(event.pointerId);
     } catch {
@@ -344,160 +345,86 @@ export function DrawingLayer() {
   );
 }
 
-// the tool bar's extension
+// the marks a comment takes
 
-const SHAPE_TOOLS: { tool: ShapeTool; label: string; icon: LucideIcon }[] = [
-  { tool: "line", label: "Line", icon: Slash },
-  { tool: "arrow", label: "Arrow", icon: MoveUpRight },
-  { tool: "rect", label: "Rectangle", icon: Square },
-  { tool: "ellipse", label: "Ellipse", icon: Circle },
-];
+/** The strokes drawn on a page since the last comment on them was sent: what Send to agent sends. */
+const marked = atom<{ page: string; ids: string[] }>("strokes not sent", { page: "", ids: [] });
 
-/** A menu over the tool bar, centred on the button that opened it. */
-function Menu({ anchor, label, children }: { anchor: RefObject<HTMLButtonElement | null>; label: string; children: React.ReactNode }) {
-  const [left, setLeft] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const button = anchor.current;
-    const bar = button?.closest(".toolbar");
-    if (!button || !bar) return;
-    const a = button.getBoundingClientRect();
-    setLeft(a.left + a.width / 2 - bar.getBoundingClientRect().left);
-  }, [anchor]);
-  return (
-    <div className="draw-menu pane" role="group" aria-label={label} style={{ left: left ?? 0, visibility: left === null ? "hidden" : undefined }}>
-      {children}
-    </div>
-  );
+export function markedStrokes(page: string): Stroke[] {
+  const { page: on, ids } = marked.get();
+  if (on !== page) return NONE;
+  const wanted = new Set(ids);
+  const found: Stroke[] = [];
+  for (const stroke of drawings.get()[page] ?? []) if (wanted.has(stroke.id)) found.push(stroke);
+  return found.length ? found : NONE;
+}
+const NONE: Stroke[] = [];
+
+export function forgetMarked(): void {
+  if (marked.get().ids.length) marked.set({ page: "", ids: [] });
 }
 
-/** The drawing tools, folded into the tool bar until drawing mode opens them. */
-export function DrawTools({ open }: { open: boolean }) {
-  const { tool: current, shape, color, width } = useValue(choice);
-  const steps = useValue(undoDepth);
-  const menu = useValue(drawMenu);
-  const [settled, setSettled] = useState(false);
-  const shapeButton = useRef<HTMLButtonElement>(null);
-  const colorButton = useRef<HTMLButtonElement>(null);
-  const widthButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) {
-      drawMenu.set(null);
-      setSettled(false);
-      return;
+function markStroke(page: string, id: string): void {
+  const { page: on, ids } = marked.get();
+  marked.set({ page, ids: on === page ? [...ids, id] : [id] });
+}
+
+/** The box round some strokes, their thickness included, in page coordinates. */
+export function boundsOf(strokes: Stroke[]): [number, number, number, number] {
+  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const stroke of strokes) {
+    const half = sizeOf(stroke) / 2;
+    for (const [x, y] of polylineOf(stroke)) {
+      left = Math.min(left, x - half);
+      top = Math.min(top, y - half);
+      right = Math.max(right, x + half);
+      bottom = Math.max(bottom, y + half);
     }
-    const timer = setTimeout(() => setSettled(true), 320);
-    return () => clearTimeout(timer);
-  }, [open]);
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (event: PointerEvent) => {
-      if (!(event.target as Element | null)?.closest?.(".draw-menu, .draw-anchor")) drawMenu.set(null);
-    };
-    addEventListener("pointerdown", onDown, true);
-    return () => removeEventListener("pointerdown", onDown, true);
-  }, [menu]);
-  const toggle = (name: "shape" | "color" | "width") => drawMenu.set(drawMenu.get() === name ? null : name);
-  const ShapeIcon = SHAPE_TOOLS.find((entry) => entry.tool === shape)?.icon ?? Square;
-  const dot = (w: number) => Math.min(18, 3 + w);
+  }
+  return [left, top, right - left, bottom - top];
+}
+
+// the second row
+
+const REDO = '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.500 5.500 0 0 0 4 14.500 5.500 5.500 0 0 0 9.500 20H13"/>';
+
+/**
+ * Colour, thickness, undo, redo, Send to agent and ×, in the row canvae shares with folio and narro. In a browser it
+ * stands over the tool bar; in the desktop app it is the second row under the top one.
+ */
+export function DrawOptions() {
+  const { tool: current, color, width } = useValue(choice);
+  const on = useValue("drawing", () => tool.get() === "draw", []);
+  const steps = useValue(undoDepth);
+  const page = useValue("page", () => editor.getCurrentPageId(), []);
+  const ready = useValue("ready", () => markedStrokes(page.slice("page:".length)).length > 0, [page]);
+  const other = useRef<HTMLInputElement>(null);
+  const colours = PALETTE.map((entry) => ({ value: entry.color, label: entry.name, colour: entry.color }));
+  if (!PALETTE.some((entry) => entry.color === color.toLowerCase())) colours.push({ value: color, label: "Any colour", colour: color });
+  const items: AdnotaeOption[] = current === "eraser" ? [] : [
+    { kind: "choice", name: "color", label: "Colour", value: color, choices: colours },
+    { kind: "button", name: "other-colour", label: "Any colour", icon: "plus" },
+    { kind: "choice", name: "width", label: "Thickness", value: width, choices: WIDTHS.map((w) => ({ value: w, label: `Stroke width ${w}`, thick: Math.min(12, w) })) },
+  ];
+  if (LINES.has(current)) items.unshift({ kind: "choice", name: "tool", label: "Shape", value: current, choices: [{ value: "line", label: "Line", icon: "line" }, { value: "ellipse", label: "Ellipse", icon: "ellipse" }] });
+  if (steps.undo) items.push({ kind: "button", name: "undo", label: "Undo", icon: "undo" });
+  if (steps.redo) items.push({ kind: "button", name: "redo", label: "Redo", icon: REDO });
+  const press = ({ detail }: CustomEvent<{ name: string }>) => {
+    if (detail.name === "undo") void undo();
+    if (detail.name === "redo") void redo();
+    if (detail.name === "other-colour") other.current?.click();
+  };
   return (
     <>
-      <div className={`draw-tools${open ? " open" : ""}${settled ? " settled" : ""}`} role="group" aria-label="Drawing tools" aria-hidden={!open} inert={!open}>
-        <div className="draw-tools-inner">
-          <span className="rule vertical" />
-          <button className="icon-button" aria-pressed={current === "highlighter"} aria-label="Highlighter" data-tip="Highlighter" onClick={() => choose({ tool: "highlighter" })}>
-            <Highlighter size={16} strokeWidth={1.75} />
-          </button>
-          <button
-            ref={shapeButton}
-            className="icon-button draw-anchor"
-            aria-pressed={SHAPES.has(current as Stroke["tool"])}
-            aria-expanded={menu === "shape"}
-            aria-label="Shapes"
-            data-tip="Shapes"
-            onClick={() => {
-              choose({ tool: shape });
-              toggle("shape");
-            }}
-          >
-            <ShapeIcon size={16} strokeWidth={1.75} />
-          </button>
-          <button className="icon-button" aria-pressed={current === "eraser"} aria-label="Eraser" data-tip="Eraser" onClick={() => choose({ tool: "eraser" })}>
-            <Eraser size={16} strokeWidth={1.75} />
-          </button>
-          <span className="rule vertical" />
-          <button ref={colorButton} className="icon-button draw-anchor" aria-expanded={menu === "color"} aria-label="Colour" data-tip="Colour" onClick={() => toggle("color")}>
-            <span className="swatch-face" style={{ background: color }} />
-          </button>
-          <button ref={widthButton} className="icon-button draw-anchor" aria-expanded={menu === "width"} aria-label={`Stroke width ${width}`} data-tip="Width" onClick={() => toggle("width")}>
-            <span className="width-face" style={{ width: dot(width), height: dot(width) }} />
-          </button>
-          <span className="rule vertical" />
-          <button className="icon-button" disabled={!steps.undo} aria-label="Undo" data-tip="Undo  ⌘Z" onClick={() => void undo()}>
-            <Undo2 size={16} strokeWidth={1.75} />
-          </button>
-          <button className="icon-button" disabled={!steps.redo} aria-label="Redo" data-tip="Redo  ⇧⌘Z" onClick={() => void redo()}>
-            <Redo2 size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-      </div>
-      {open && menu === "shape" ? (
-        <Menu anchor={shapeButton} label="Shapes">
-          {SHAPE_TOOLS.map((entry) => (
-            <button
-              key={entry.tool}
-              className="icon-button"
-              aria-pressed={current === entry.tool}
-              aria-label={entry.label}
-              onClick={() => {
-                choose({ tool: entry.tool, shape: entry.tool });
-                drawMenu.set(null);
-              }}
-            >
-              <entry.icon size={16} strokeWidth={1.75} />
-            </button>
-          ))}
-        </Menu>
-      ) : null}
-      {open && menu === "color" ? (
-        <Menu anchor={colorButton} label="Colour">
-          {PALETTE.map((entry) => (
-            <button
-              key={entry.color}
-              className="swatch"
-              aria-pressed={color.toLowerCase() === entry.color}
-              aria-label={entry.name}
-              onClick={() => {
-                choose({ color: entry.color, ...(current === "eraser" ? { tool: "pen" as const } : {}) });
-                drawMenu.set(null);
-              }}
-            >
-              <span style={{ background: entry.color }} />
-            </button>
-          ))}
-          <label className="swatch custom">
-            <span style={{ background: PALETTE.some((entry) => entry.color === color.toLowerCase()) ? undefined : color }} />
-            <input type="color" aria-label="Any colour" value={color} onChange={(event) => choose({ color: event.target.value })} />
-          </label>
-        </Menu>
-      ) : null}
-      {open && menu === "width" ? (
-        <Menu anchor={widthButton} label="Stroke width">
-          {WIDTHS.map((w) => (
-            <button
-              key={w}
-              className="icon-button"
-              aria-pressed={width === w}
-              aria-label={`Stroke width ${w}`}
-              onClick={() => {
-                choose({ width: w });
-                drawMenu.set(null);
-              }}
-            >
-              <span className="width-face" style={{ width: dot(w), height: dot(w) }} />
-            </button>
-          ))}
-        </Menu>
-      ) : null}
+      <adnotae-options
+        shown={on ? { label: "Drawing options", items, send: ready } : null}
+        onadnotae-option={({ detail }) => choose(detail.name === "tool" ? { tool: detail.value as DrawTool, shape: detail.value as ShapeTool } : { [detail.name]: detail.value })}
+        onadnotae-press={press}
+        onadnotae-send-now={() => markBar.send()}
+        onadnotae-finish={() => (forgetMarked(), tool.set("select"))}
+      />
+      <input ref={other} type="color" hidden aria-label="Any colour" value={color} onChange={(event) => choose({ color: event.target.value })} />
     </>
   );
 }
+const LINES = new Set<DrawTool>(["line", "ellipse"]);
