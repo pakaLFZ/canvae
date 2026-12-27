@@ -28,7 +28,7 @@ export function runsView(store: BoardStore, runner: Runner, page?: string): Runs
     const stage = runner.stage(card);
     view.cards += 1;
     if (stage !== "idle") view[stage].push(name);
-    else if (error) view.failed.push({ page: card.page, card: card.id, error: error.split("\n")[0]! });
+    else if (error) view.failed.push({ page: card.page, card: card.id, error: told(error) });
   }
   return view;
 }
@@ -39,4 +39,10 @@ export function refreshStale(store: BoardStore, runner: Runner, page?: string): 
   const stale = scriptCards(store, page).filter((card) => runner.changedInputs(card, hashes).length);
   for (const card of stale) runner.refresh(card, true);
   return stale.map((card) => `${card.page}/${card.id}`);
+}
+
+/** How a script failed and the last thing it said, which names the reason. */
+function told(error: string): string {
+  const lines = error.split("\n").filter((line) => line.trim());
+  return lines.length > 1 ? `${lines[0]}: ${lines.at(-1)!.trim()}` : lines[0]!;
 }

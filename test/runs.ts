@@ -101,7 +101,7 @@ try {
 
   input("shared.txt", "broken");
   const failed = canvae(["refresh", "--stale", "--wait"], first);
-  check("wait names the failed cards and exits 1", failed.code === 1 && failed.out.includes("2 failed") && failed.out.includes("one/c0: exited with code 1"), failed);
+  check("wait names the failed cards with what their scripts said last, and exits 1", failed.code === 1 && failed.out.includes("2 failed") && failed.out.includes("one/c0: exited with code 1: no such molecule"), failed);
   const listed = canvae(["wait", "--json"], first);
   check("wait --json gives the same as JSON", listed.code === 1 && (JSON.parse(listed.out) as { over: boolean; failed: unknown[]; atOnce: number }).failed.length === 2 && JSON.parse(listed.out).atOnce === 6, listed.out);
   input("shared.txt", "delta");
