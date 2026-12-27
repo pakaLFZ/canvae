@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { chromium, type Locator } from "playwright";
 import { commentViewChecks } from "./commentview";
 
 const CANVAE = fileURLToPath(new URL("../bin/canvae", import.meta.url));
@@ -29,6 +29,18 @@ async function until(test: () => boolean, ms = 8000): Promise<boolean> {
     await new Promise((r) => setTimeout(r, 100));
   }
   return test();
+}
+
+/** An element's box once the board has stopped moving to its opening view. */
+async function standing(element: Locator) {
+  let box = (await element.boundingBox())!;
+  for (let still = 0; still < 5; ) {
+    await new Promise((r) => setTimeout(r, 100));
+    const now = (await element.boundingBox())!;
+    still = now.x === box.x && now.y === box.y ? still + 1 : 0;
+    box = now;
+  }
+  return box;
 }
 
 function canvae(...args: string[]): string {
@@ -862,7 +874,7 @@ try {
   const firstHeader = tp.locator("[data-card=styled] th").first();
   const headerSize = () => firstHeader.evaluate((th: HTMLElement) => ({ width: th.offsetWidth, scale: th.getBoundingClientRect().width / th.offsetWidth }));
   const handleCentre = async () => {
-    const box = (await tp.locator("[data-card=styled] th .column-handle").first().boundingBox())!;
+    const box = await standing(tp.locator("[data-card=styled] th .column-handle").first());
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
   const placedBefore = styledCard();
@@ -1513,14 +1525,7 @@ try {
   sp.on("pageerror", (error) => errors.push(String(error)));
   await sp.goto(`${base}/?page=src`);
   await sp.waitForSelector(".markdown h1", { timeout: 15_000 });
-  const keptPlace = () => sp.locator(".markdown h1").boundingBox();
-  let keptWords = (await keptPlace())!;
-  for (let still = 0; still < 5; ) {
-    await sp.waitForTimeout(100);
-    const now = (await keptPlace())!;
-    still = now.x === keptWords.x && now.y === keptWords.y ? still + 1 : 0;
-    keptWords = now;
-  }
+  const keptWords = await standing(sp.locator(".markdown h1"));
   await sp.mouse.dblclick(keptWords.x + 20, keptWords.y + 10);
   const keptEditing = await sp.waitForFunction(() => document.activeElement?.classList.contains("text-edit"), null, { timeout: 10_000 }).then(() => true, () => false);
   await sp.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
