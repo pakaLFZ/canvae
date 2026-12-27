@@ -782,7 +782,6 @@ function commentLine(board: string, comment: BoardComment, message: CommentMessa
 
 /** Print what waits for an agent (with `since`, what the user changed after it), then each thing the user does; a comment whose pictures are still being made is printed when they are in. */
 async function watch(board: string, once: boolean, since?: string): Promise<void> {
-  process.stderr.write(COMMENTS_GUIDE);
   const after = since === undefined ? null : Date.parse(since);
   if (Number.isNaN(after)) throw new Refused(`--since takes a time; got ${since}`, "canvae watch --since <the last line's at>");
   const printed = new Set<string>();
