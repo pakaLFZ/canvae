@@ -1,11 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod front;
+mod ssh;
+mod ssh_hosts;
 mod devices;
+#[cfg(windows)]
+mod portable;
 
-use devices::{Config, Device, HostKey, Live, Shown};
+use devices::{Config, Device, Live, Outcome, Shown, Wish};
+use front::Front;
+use ssh::HostKey;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 #[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
 use tauri::webview::NewWindowResponse;
@@ -18,6 +26,8 @@ struct Shell {
     config: Mutex<Config>,
     lives: Mutex<HashMap<String, Live>>,
     shown: Arc<Mutex<Option<Url>>>,
+    /// The host keys shown to the user last, with the way to their host: exactly these are trusted.
+    keys: Mutex<Option<(ssh::Route, Vec<HostKey>)>>,
 }
 
 fn loading_url() -> Url {
@@ -35,7 +45,7 @@ fn show_if_chosen(app: &AppHandle, id: &str) {
     if shell.config.lock().unwrap().chosen != id {
         return;
     }
-    let url = shell.lives.lock().unwrap().get(id).and_then(|l| if l.state == "connected" { l.url.clone() } else { None });
+    let url = shell.lives.lock().unwrap().get(id).filter(|l| l.state == "connected").and_then(|l| l.front.as_ref()).and_then(|f| Url::parse(&format!("http://127.0.0.1:{}/", f.port)).ok());
     let (Some(url), Some(window)) = (url, app.get_webview_window("main")) else { return };
     let title = match device(&shell, id) {
         Ok(d) if d.kind == "ssh" => format!("canvae — {}", devices::label(&d)),
@@ -51,10 +61,10 @@ fn show_if_chosen(app: &AppHandle, id: &str) {
 }
 
 /// Connects a device in the background; a device already connecting is left to finish.
-fn start(app: &AppHandle, id: &str) {
+fn start(app: &AppHandle, id: &str, wish: Wish) {
     let shell = app.state::<Shell>();
     let Ok(chosen) = device(&shell, id) else { return };
-    let port = {
+    let link = {
         let mut lives = shell.lives.lock().unwrap();
         devices::refresh(&mut lives);
         let live = lives.entry(id.to_string()).or_default();
@@ -66,36 +76,71 @@ fn start(app: &AppHandle, id: &str) {
             show_if_chosen(app, id);
             return;
         }
+        let link = live.link.take().and_then(|mut link| if link.ended().is_none() { Some(link) } else { None });
         devices::stop(live);
         live.state = "connecting".into();
-        live.error.clear();
-        live.port
+        live.step.clear();
+        live.again = None;
+        if live.front.is_none() {
+            live.front = Front::open(id, shell.bundled.join("web").join("dist")).ok();
+        }
+        link
     };
     let app = app.clone();
     let id = id.to_string();
     std::thread::spawn(move || {
         let shell = app.state::<Shell>();
-        let result = devices::connect(&shell.bundled, &chosen, port);
+        let step = |text: &str| {
+            if let Some(live) = shell.lives.lock().unwrap().get_mut(&id) {
+                live.step = text.into();
+            }
+        };
+        let result = devices::connect(&shell.bundled, &chosen, &wish, link, &step);
         {
             let mut lives = shell.lives.lock().unwrap();
             let live = lives.entry(id.clone()).or_default();
+            live.step.clear();
             match result {
-                Ok(connected) => {
+                Ok(Outcome::Connected { behind, link, own }) => {
                     live.state = "connected".into();
-                    live.url = Some(connected.url);
-                    live.tunnel = connected.tunnel;
-                    live.own = connected.own;
-                    if connected.port.is_some() {
-                        live.port = connected.port;
+                    live.error.clear();
+                    live.since = Some(Instant::now());
+                    live.link = link;
+                    live.own = own;
+                    if let Some(front) = &live.front {
+                        front.set(Some(behind));
                     }
                 }
+                Ok(Outcome::Asks { question, link }) => {
+                    live.state = "asks".into();
+                    live.error.clear();
+                    live.question = Some(question);
+                    live.link = Some(link);
+                }
                 Err(message) => {
-                    live.state = "failed".into();
-                    live.error = message;
+                    let away = ssh::passes(&message);
+                    live.fail(message, away);
                 }
             }
         }
         show_if_chosen(&app, &id);
+    });
+}
+
+/// Notices a lost connection and tries the device in use again when its pause is over. Devices not in use are left alone.
+fn watch(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let shell = app.state::<Shell>();
+        let chosen = shell.config.lock().unwrap().chosen.clone();
+        let due = {
+            let mut lives = shell.lives.lock().unwrap();
+            devices::refresh(&mut lives);
+            lives.get(&chosen).is_some_and(|live| live.state == "failed" && live.again.is_some_and(|at| at <= Instant::now()))
+        };
+        if due {
+            start(&app, &chosen, Wish::Look);
+        }
     });
 }
 
@@ -126,6 +171,9 @@ fn device_states(shell: State<Shell>) -> States {
             place: devices::place(d),
             state: live.map(|l| l.state.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "idle".into()),
             error: live.map(|l| l.error.clone()).unwrap_or_default(),
+            step: live.map(|l| l.step.clone()).unwrap_or_default(),
+            question: live.and_then(|l| l.question.clone()),
+            again: live.is_some_and(|l| l.again.is_some()),
         });
     }
     States { chosen: config.chosen, devices: shown }
@@ -165,7 +213,6 @@ fn devices_set(app: AppHandle, shell: State<Shell>, devices: Vec<Device>) -> Res
                 devices::stop(live);
                 live.state.clear();
                 live.error.clear();
-                live.url = None;
             }
         }
     }
@@ -196,7 +243,7 @@ fn device_open(app: AppHandle, id: String) -> Result<(), String> {
             let _ = window.navigate(loading_url());
         }
     }
-    start(&app, &id);
+    start(&app, &id, Wish::Look);
     Ok(())
 }
 
@@ -210,11 +257,52 @@ fn device_retry(app: AppHandle, id: String) -> Result<(), String> {
             if live.state != "connecting" {
                 devices::stop(live);
                 live.state.clear();
+                live.tries = 0;
             }
         }
     }
-    start(&app, &id);
+    start(&app, &id, Wish::Look);
     Ok(())
+}
+
+/// The user's answer to the question about canvae on a host: put it there, or go on with the older one it has.
+#[tauri::command]
+fn device_setup(app: AppHandle, id: String, yes: bool) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let question = shell.lives.lock().unwrap().get(&id).and_then(|live| live.question.clone()).ok_or("nothing was asked")?;
+    start(&app, &id, if yes { Wish::SetUp(question.system) } else { Wish::AsItIs });
+    Ok(())
+}
+
+/// The hosts of the user's ssh settings that are not devices yet, read anew each time. Contacts nothing.
+#[tauri::command]
+fn hosts_found(shell: State<Shell>) -> Vec<String> {
+    let devices = shell.config.lock().unwrap().devices.clone();
+    let mut found = ssh::found();
+    found.retain(|alias| !devices.iter().any(|d| &d.alias == alias || (d.alias.is_empty() && &d.host == alias)));
+    found
+}
+
+/// Makes a host of the ssh settings a device and opens it.
+#[tauri::command]
+fn host_open(app: AppHandle, alias: String) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    if !hosts_found(app.state()).contains(&alias) {
+        return Err(format!("{alias} is not in the ssh settings"));
+    }
+    let id = {
+        let mut config = shell.config.lock().unwrap();
+        let mut id = alias.clone();
+        for n in 2.. {
+            if !config.devices.iter().any(|d| d.id == id) {
+                break;
+            }
+            id = format!("{alias}-{n}");
+        }
+        config.devices.push(devices::from_settings(&id, &alias));
+        id
+    };
+    device_open(app, id)
 }
 
 #[tauri::command]
@@ -222,19 +310,21 @@ fn settings_open(app: AppHandle) -> Result<(), String> {
     open_settings(&app)
 }
 
+/// The key of a device's host, or of the host it is reached through when that one is not known yet, for the user to compare.
 #[tauri::command]
-fn host_key_known(host: String) -> Result<bool, String> {
-    devices::host_key_known(&host)
+async fn host_key_scan(app: AppHandle, id: String) -> Result<Vec<HostKey>, String> {
+    let shell = app.state::<Shell>();
+    let route = ssh::route(&device(&shell, &id)?)?.unknown()?;
+    let keys = route.host_key()?;
+    *shell.keys.lock().unwrap() = Some((route, keys.clone()));
+    Ok(keys)
 }
 
 #[tauri::command]
-async fn host_key_scan(host: String) -> Result<Vec<HostKey>, String> {
-    devices::host_key_scan(&host)
-}
-
-#[tauri::command]
-async fn host_key_trust(host: String, lines: Vec<String>) -> Result<(), String> {
-    devices::host_key_trust(&host, &lines)
+async fn host_key_trust(app: AppHandle) -> Result<(), String> {
+    let shell = app.state::<Shell>();
+    let (route, keys) = shell.keys.lock().unwrap().take().ok_or("fetch the host key first")?;
+    route.trust(&keys)
 }
 
 #[cfg(target_os = "macos")]
@@ -249,10 +339,15 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn main() {
+    // Windows: the folder the app runs on is inside the exe; elsewhere, and in a development build, it is the bundle's.
+    #[cfg(windows)]
+    let carried = portable::folder("canvae");
+    #[cfg(not(windows))]
+    let carried: Option<PathBuf> = None;
     let shown: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, settings_open, host_key_known, host_key_scan, host_key_trust]);
+        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, device_setup, hosts_found, host_open, settings_open, host_key_scan, host_key_trust]);
     // macOS keeps its menu bar with Settings (Cmd+,); Windows has no menu row, and the page's title bar takes Ctrl+, instead.
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu).on_menu_event(|app, event| {
@@ -267,10 +362,11 @@ fn main() {
             let chosen = config.chosen.clone();
             app.manage(Shell {
                 file,
-                bundled: app.path().resource_dir()?.join("app"),
+                bundled: carried.map_or_else(|| app.path().resource_dir().map(|place| place.join("app")), Ok)?,
                 config: Mutex::new(config),
                 lives: Mutex::new(HashMap::new()),
                 shown: shown.clone(),
+                keys: Mutex::new(None),
             });
             let allowed = shown.clone();
             let opener = app.handle().clone();
@@ -317,7 +413,8 @@ fn main() {
                 .initialization_script(include_str!("../../inject/top-row.js"))
                 .initialization_script(include_str!("../../inject/panels.js"));
             window.build()?;
-            start(app.handle(), &chosen);
+            start(app.handle(), &chosen, Wish::Look);
+            watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -329,6 +426,7 @@ fn main() {
             for live in lives.values_mut() {
                 devices::stop(live);
             }
+            ssh::clean();
         }
     });
 }

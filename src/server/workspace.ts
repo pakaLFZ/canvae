@@ -21,6 +21,7 @@ import { Citations } from "./citations.js";
 import { Events, forbidden, notFound, Routes, sendFile, text } from "./http.js";
 import { BoardStore, writeAtomic } from "./store.js";
 import { RunPool, runsAtOnce } from "./runpool.js";
+import canvae from "../../package.json" with { type: "json" };
 import { setting, shipped, STATE_DIRS, workspaceFile } from "../core/names.js";
 
 const WEB_DIST = shipped("web", "dist");
@@ -271,7 +272,7 @@ export class WorkspaceServer {
   }
 
   private defineRoutes(): void {
-    this.routes.on("GET", "/api/workspace", () => ({ name: this.name, root: this.root, single: this.single }));
+    this.routes.on("GET", "/api/workspace", () => ({ name: this.name, root: this.root, single: this.single, version: canvae.version }));
     this.routes.on("GET", "/api/boards", () => this.rows());
     this.routes.on("POST", "/api/search", (_p, body) => this.search(text(body.query, "query", 'canvae search "<words>"')));
     this.routes.on("GET", "/api/projects", () => this.projects());

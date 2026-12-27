@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-hosts-found"
+description = "Enables the hosts_found command without any pre-configured scope."
+commands.allow = ["hosts_found"]
+
+[[permission]]
+identifier = "deny-hosts-found"
+description = "Denies the hosts_found command without any pre-configured scope."
+commands.deny = ["hosts_found"]

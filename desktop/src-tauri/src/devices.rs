@@ -1,15 +1,18 @@
-//! The devices a window can show: this computer's canvae workspace, and canvae workspaces on ssh hosts reached through one `ssh -L` forward each. Kept in `devices.json` of the app's config folder.
+//! The devices a window can show: this computer's canvae workspace, and canvae workspaces on ssh hosts, typed in by hand or found in the user's ssh settings. Kept in `devices.json` of the app's config folder.
 
 use serde::{Deserialize, Serialize};
+use crate::front::{self, Behind, Front};
+use crate::ssh::{self, Link, Started};
 use std::collections::HashMap;
-use std::io::Read;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use url::Url;
 
 pub const LOCAL: &str = "local";
+/// The version of this app, and of the canvae inside it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Device {
@@ -27,6 +30,9 @@ pub struct Device {
     pub key: String,
     #[serde(default)]
     pub ssh: String,
+    /// The host's name in the user's ssh settings; its user, address and keys are then read there at each connect.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub alias: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -35,15 +41,51 @@ pub struct Config {
     pub chosen: String,
 }
 
+/// What the app asks before it puts canvae on a host.
+#[derive(Clone, Serialize)]
+pub struct Question {
+    /// "setup" or "update".
+    pub what: String,
+    #[serde(skip)]
+    pub system: String,
+}
+
 #[derive(Default)]
 pub struct Live {
+    /// "", "connecting", "connected", "asks" or "failed".
     pub state: String,
     pub error: String,
-    pub url: Option<Url>,
-    pub port: Option<u16>,
-    pub tunnel: Option<Child>,
+    pub step: String,
+    pub question: Option<Question>,
+    pub front: Option<Front>,
+    pub link: Option<Link>,
     /// The local server this app started; None when it found one running, which is someone else's to stop.
     pub own: Option<OwnServer>,
+    /// When the app tries again by itself, and how often it has.
+    pub again: Option<Instant>,
+    pub tries: usize,
+    pub since: Option<Instant>,
+}
+
+/// The pauses before the app tries again by itself, in seconds; the last one goes on. Long on purpose: some hosts shut out an address that connects too often.
+const PAUSES: [u64; 6] = [3, 10, 30, 60, 120, 300];
+/// A connection that held this long starts the pauses anew.
+const HELD: Duration = Duration::from_secs(120);
+
+impl Live {
+    pub fn fail(&mut self, message: String, away: bool) {
+        self.state = "failed".into();
+        self.error = message;
+        self.step.clear();
+        if self.since.take().is_some_and(|since| since.elapsed() > HELD) {
+            self.tries = 0;
+        }
+        self.again = away.then(|| Instant::now() + Duration::from_secs(PAUSES[self.tries.min(PAUSES.len() - 1)]));
+        self.tries += 1;
+        if let Some(front) = &self.front {
+            front.set(None);
+        }
+    }
 }
 
 /// A server on this computer that the app started, and stops again.
@@ -53,12 +95,19 @@ pub struct OwnServer {
     pid: u32,
 }
 
-/// What connecting a device gives: the address its board is served at here, and what has to end with the app.
-pub struct Connected {
-    pub url: Url,
-    pub tunnel: Option<Child>,
-    pub port: Option<u16>,
-    pub own: Option<OwnServer>,
+/// What connecting a device came to.
+pub enum Outcome {
+    Connected { behind: Behind, link: Option<Link>, own: Option<OwnServer> },
+    Asks { question: Question, link: Link },
+}
+
+/// What the user has said about canvae on a host.
+#[derive(Clone, Default)]
+pub enum Wish {
+    #[default]
+    Look,
+    SetUp(String),
+    AsItIs,
 }
 
 #[derive(Serialize)]
@@ -69,6 +118,9 @@ pub struct Shown {
     pub place: String,
     pub state: String,
     pub error: String,
+    pub step: String,
+    pub question: Option<Question>,
+    pub again: bool,
 }
 
 pub fn home() -> PathBuf {
@@ -104,15 +156,31 @@ fn default_local_root() -> String {
 pub fn default_config() -> Config {
     let local = Device {
         id: LOCAL.into(),
-        name: "This device".into(),
+        name: "This computer".into(),
         kind: "local".into(),
         root: default_local_root(),
         host: String::new(),
         user: String::new(),
         key: String::new(),
         ssh: String::new(),
+        alias: String::new(),
     };
     Config { devices: vec![local], chosen: LOCAL.into() }
+}
+
+/// A device for a host of the ssh settings.
+pub fn from_settings(id: &str, alias: &str) -> Device {
+    Device {
+        id: id.into(),
+        name: String::new(),
+        kind: "ssh".into(),
+        root: String::new(),
+        host: String::new(),
+        user: String::new(),
+        key: String::new(),
+        ssh: String::new(),
+        alias: alias.into(),
+    }
 }
 
 pub fn load(file: &Path) -> Config {
@@ -141,7 +209,11 @@ pub fn check(devices: &[Device]) -> Result<(), String> {
         if !seen.insert(device.id.clone()) {
             return Err(format!("two devices share the id {}", device.id));
         }
-        if device.kind == "ssh" {
+        if device.kind == "ssh" && !device.alias.is_empty() {
+            if device.alias.starts_with('-') || device.alias.contains(char::is_whitespace) {
+                return Err(format!("{} is not a host name", device.alias));
+            }
+        } else if device.kind == "ssh" {
             if device.host.trim().is_empty() || device.user.trim().is_empty() {
                 return Err(format!("{} needs a host and a user", device.name));
             }
@@ -153,22 +225,26 @@ pub fn check(devices: &[Device]) -> Result<(), String> {
         }
     }
     if !devices.iter().any(|d| d.id == LOCAL) {
-        return Err("This device cannot be removed".into());
+        return Err("This computer cannot be removed".into());
     }
     Ok(())
 }
 
 pub fn label(device: &Device) -> String {
-    if !device.name.trim().is_empty() {
+    let unnamed = device.name.trim().is_empty() || (device.id == LOCAL && device.name == "This device");
+    if !unnamed {
         return device.name.clone();
     }
     if device.kind == "ssh" {
-        return device.host.clone();
+        return if device.alias.is_empty() { device.host.clone() } else { device.alias.clone() };
     }
-    "This device".into()
+    "This computer".into()
 }
 
 pub fn place(device: &Device) -> String {
+    if !device.alias.is_empty() {
+        return format!("{}:{}", device.alias, remote_root(device));
+    }
     if device.kind == "ssh" {
         return format!("{}@{}:{}", device.user, device.host, remote_root(device));
     }
@@ -182,43 +258,7 @@ fn remote_root(device: &Device) -> String {
     device.root.trim().to_string()
 }
 
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
-}
-
-fn remote_path(path: &str) -> String {
-    if path == "~" {
-        return "~".into();
-    }
-    if let Some(rest) = path.strip_prefix("~/") {
-        return format!("~/{}", quote(rest));
-    }
-    quote(path)
-}
-
-fn ssh_program(device: &Device) -> String {
-    if device.ssh.trim().is_empty() {
-        return "ssh".into();
-    }
-    expand(device.ssh.trim()).to_string_lossy().to_string()
-}
-
-fn ssh_base(device: &Device) -> Result<Command, String> {
-    let mut command = Command::new(ssh_program(device));
-    windowless(&mut command);
-    command.args(["-F", "none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]);
-    if !device.key.trim().is_empty() {
-        let key = expand(device.key.trim());
-        if !key.exists() {
-            return Err(format!("No key file at {}", key.display()));
-        }
-        command.arg("-i").arg(key).args(["-o", "IdentitiesOnly=yes"]);
-    }
-    command.stdin(Stdio::null());
-    Ok(command)
-}
-
-fn served_port(stdout: &str) -> Option<u16> {
+pub fn served_port(stdout: &str) -> Option<u16> {
     for word in stdout.split_whitespace() {
         if word.starts_with("http://") {
             if let Ok(url) = Url::parse(word) {
@@ -283,7 +323,7 @@ fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
     Ok(printed)
 }
 
-fn start_local(app: &Path, device: &Device) -> Result<Connected, String> {
+fn start_local(app: &Path, device: &Device) -> Result<Outcome, String> {
     let root = expand(device.root.trim());
     let root_text = root.to_string_lossy().to_string();
     if !root.join("canvae.json").exists() && !root.join("tabula.json").exists() {
@@ -291,9 +331,8 @@ fn start_local(app: &Path, device: &Device) -> Result<Connected, String> {
     }
     let stdout = canvae(app, &["serve", &root_text])?;
     let port = served_port(&stdout).ok_or_else(|| format!("canvae serve printed no address:\n{stdout}"))?;
-    let url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     let own = started_pid(&stdout).map(|pid| OwnServer { app: app.to_path_buf(), root: root_text, pid });
-    Ok(Connected { url, tunnel: None, port: None, own })
+    Ok(Outcome::Connected { behind: behind(port)?, link: None, own })
 }
 
 pub fn free_port() -> Result<u16, String> {
@@ -301,177 +340,66 @@ pub fn free_port() -> Result<u16, String> {
     listener.local_addr().map(|a| a.port()).map_err(|e| e.to_string())
 }
 
-/// Starts (or finds) `canvae serve <root>` on the host, then forwards `port` here to it. Returns the forward's ssh process, whose stdin the app holds open: when the app ends in any way, the remote `cat` reads end of file and the forward closes with it.
-fn start_ssh(device: &Device, port: u16) -> Result<Child, String> {
-    let target = format!("{}@{}", device.user.trim(), device.host.trim());
-    let serve = format!("canvae serve {}", remote_path(&remote_root(device)));
-    let output = ssh_base(device)?
-        .arg(&target)
-        .arg(format!("bash -lc {}", quote(&serve)))
-        .output()
-        .map_err(|e| format!("cannot run ssh ({}): {e}", ssh_program(device)))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    if !output.status.success() {
-        return Err(format!("{}{}", stderr.trim(), if stdout.trim().is_empty() { String::new() } else { format!("\n{}", stdout.trim()) }));
-    }
-    let remote = served_port(&stdout).ok_or_else(|| format!("canvae serve on {} printed no address:\n{stdout}{stderr}", device.host))?;
-    let mut tunnel = ssh_base(device)?
-        .args(["-T", "-o", "ExitOnForwardFailure=yes", "-L"])
-        .arg(format!("{port}:127.0.0.1:{remote}"))
-        .arg(&target)
-        .arg("cat > /dev/null")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("cannot run ssh ({}): {e}", ssh_program(device)))?;
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(20) {
-        if let Ok(Some(_)) = tunnel.try_wait() {
-            let mut said = String::new();
-            if let Some(mut err) = tunnel.stderr.take() {
-                let _ = err.read_to_string(&mut said);
-            }
-            return Err(format!("the ssh forward closed: {}", said.trim()));
-        }
-        if TcpStream::connect_timeout(&format!("127.0.0.1:{port}").parse().unwrap(), Duration::from_millis(300)).is_ok() {
-            return Ok(tunnel);
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    let _ = tunnel.kill();
-    let _ = tunnel.wait();
-    Err(format!("the ssh forward to {} did not open within 20 s", device.host))
+fn behind(port: u16) -> Result<Behind, String> {
+    let version = front::version_at(port).map_err(|e| format!("canvae does not answer: {e}"))?;
+    Ok(Behind { port, same_version: version == VERSION })
 }
 
-pub fn connect(app: &Path, device: &Device, port: Option<u16>) -> Result<Connected, String> {
+/// Connects a device. A host without canvae, or with an old copy of it, is asked about first; the connection made for that is handed back and used for the rest.
+pub fn connect(app: &Path, device: &Device, wish: &Wish, link: Option<Link>, step: &dyn Fn(&str)) -> Result<Outcome, String> {
     if device.kind != "ssh" {
         return start_local(app, device);
     }
-    let port = match port {
-        Some(port) => port,
-        None => free_port()?,
+    let mut link = match link {
+        Some(link) => link,
+        None => Link::open(ssh::route(device)?)?,
     };
-    let tunnel = start_ssh(device, port)?;
-    let url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
-    Ok(Connected { url, tunnel: Some(tunnel), port: Some(port), own: None })
+    if let Wish::SetUp(system) = wish {
+        ssh::set_up(&link, app, VERSION, system, step)?;
+        step("Starting canvae");
+    }
+    let (what, system) = match ssh::start(&link, VERSION, &remote_root(device), matches!(wish, Wish::AsItIs))? {
+        Started::Served(remote) => {
+            let port = free_port()?;
+            link.forward(port, remote)?;
+            return Ok(Outcome::Connected { behind: behind(port)?, link: Some(link), own: None });
+        }
+        Started::Missing(system) => ("setup", system),
+        Started::Old(_, system) => ("update", system),
+    };
+    Ok(Outcome::Asks { question: Question { what: what.into(), system }, link })
 }
 
-/// Ends what the app keeps for a device: its forward, and its server here if the app started it and it is still that one.
+/// Ends what the app keeps for a device: its connection, and its server here if the app started it and it is still that one. The address the window loads stays, so a page asked for meanwhile is the app's screen.
 pub fn stop(live: &mut Live) {
-    if let Some(mut tunnel) = live.tunnel.take() {
-        let _ = tunnel.kill();
-        let _ = tunnel.wait();
+    if let Some(front) = &live.front {
+        front.set(None);
     }
+    live.link = None;
+    live.question = None;
     if let Some(own) = live.own.take() {
         let _ = canvae(&own.app, &["stop", &own.root, "--pid", &own.pid.to_string()]);
     }
 }
 
-/// Marks an ssh device whose forward has ended as not connected.
+/// Marks a connected device whose connection has ended, or whose canvae no longer answers.
 pub fn refresh(lives: &mut HashMap<String, Live>) {
     for live in lives.values_mut() {
-        let ended = match live.tunnel.as_mut() {
-            Some(tunnel) => matches!(tunnel.try_wait(), Ok(Some(_))),
-            None => false,
-        };
-        if ended {
-            let mut said = String::new();
-            if let Some(tunnel) = live.tunnel.as_mut() {
-                if let Some(mut err) = tunnel.stderr.take() {
-                    let _ = err.read_to_string(&mut said);
-                }
-            }
-            live.tunnel = None;
-            live.state = "failed".into();
-            live.error = format!("the ssh forward closed{}", if said.trim().is_empty() { String::new() } else { format!(": {}", said.trim()) });
-        }
-    }
-}
-
-#[derive(Serialize)]
-pub struct HostKey {
-    pub kind: String,
-    pub fingerprint: String,
-    pub line: String,
-}
-
-fn plain_host(host: &str) -> Result<String, String> {
-    let host = host.trim();
-    if host.is_empty() || host.starts_with('-') || !host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:[]".contains(c)) {
-        return Err(format!("{host} is not a host name"));
-    }
-    Ok(host.to_string())
-}
-
-fn known_hosts() -> PathBuf {
-    home().join(".ssh").join("known_hosts")
-}
-
-pub fn host_key_known(host: &str) -> Result<bool, String> {
-    let host = plain_host(host)?;
-    let output = windowless(&mut Command::new("ssh-keygen")).arg("-F").arg(&host).arg("-f").arg(known_hosts()).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
-    Ok(output.status.success() && !output.stdout.is_empty())
-}
-
-pub fn host_key_scan(host: &str) -> Result<Vec<HostKey>, String> {
-    let host = plain_host(host)?;
-    let output = windowless(&mut Command::new("ssh-keyscan")).args(["-T", "8"]).arg(&host).stdin(Stdio::null()).output().map_err(|e| format!("cannot run ssh-keyscan: {e}"))?;
-    let mut keys = Vec::new();
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        if line.starts_with('#') || line.trim().is_empty() {
+        if live.state != "connected" {
             continue;
         }
-        let mut child = windowless(&mut Command::new("ssh-keygen")).args(["-lf", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-        if let Some(mut input) = child.stdin.take() {
-            use std::io::Write;
-            let _ = writeln!(input, "{line}");
+        if let Some(said) = live.link.as_mut().and_then(|link| link.ended()) {
+            live.link = None;
+            live.fail(if said.is_empty() { "the connection was lost".into() } else { said }, true);
+        } else if live.front.as_ref().is_some_and(|front| front.silent()) {
+            live.fail("canvae there stopped answering".into(), true);
         }
-        let printed = child.wait_with_output().map_err(|e| e.to_string())?;
-        let words: Vec<String> = String::from_utf8_lossy(&printed.stdout).split_whitespace().map(String::from).collect();
-        let fingerprint = words.get(1).cloned().unwrap_or_default();
-        let kind = words.last().cloned().unwrap_or_default().trim_matches(|c| c == '(' || c == ')').to_string();
-        keys.push(HostKey { kind, fingerprint, line: line.to_string() });
     }
-    if keys.is_empty() {
-        return Err(format!("{host} gave no host key: {}", String::from_utf8_lossy(&output.stderr).trim()));
-    }
-    Ok(keys)
-}
-
-/// Adds exactly the lines a scan of this host returned, after the user has seen their fingerprints.
-pub fn host_key_trust(host: &str, lines: &[String]) -> Result<(), String> {
-    let host = plain_host(host)?;
-    let scanned = host_key_scan(&host)?;
-    let file = known_hosts();
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    for line in lines {
-        if !scanned.iter().any(|k| &k.line == line) {
-            return Err("the host's keys changed since they were shown; fetch them again".into());
-        }
-        text.push_str(line);
-        text.push('\n');
-    }
-    std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_home_folder_stays_unquoted_for_the_remote_shell() {
-        assert_eq!(remote_path("~/tabula-boards"), "~/'tabula-boards'");
-        assert_eq!(remote_path("/data/my boards"), "'/data/my boards'");
-        assert_eq!(quote("canvae serve ~/'a'"), "'canvae serve ~/'\\''a'\\'''");
-    }
 
     #[test]
     fn the_served_port_is_read_past_other_output() {
@@ -485,10 +413,40 @@ mod tests {
         assert_eq!(started_pid("already serving /x on http://127.0.0.1:4321/\n"), None);
     }
 
+    fn ssh_device(alias: &str, host: &str, user: &str) -> Device {
+        let mut device = from_settings("lab", alias);
+        device.host = host.into();
+        device.user = user.into();
+        device
+    }
+
     #[test]
-    fn only_a_host_name_reaches_ssh_keyscan() {
-        assert!(plain_host("192.0.2.10").is_ok());
-        assert!(plain_host("-oProxyCommand=x").is_err());
-        assert!(plain_host("a b").is_err());
+    fn a_host_of_the_ssh_settings_needs_its_name_alone() {
+        let local = default_config().devices.remove(0);
+        let found = ssh_device("lab", "", "");
+        assert!(check(&[local.clone(), found.clone()]).is_ok());
+        assert_eq!((label(&found), place(&found)), ("lab".into(), "lab:~/canvae-boards".into()));
+        assert!(check(&[local.clone(), ssh_device("-oProxyCommand=x", "", "")]).is_err());
+        assert!(check(&[local, ssh_device("", "lab.example.org", "")]).is_err());
+    }
+
+    #[test]
+    fn a_device_file_from_before_reads_and_writes_the_same() {
+        let before = r#"{"devices":[{"id":"lab","name":"Lab","kind":"ssh","root":"~/b","host":"lab.example.org","user":"me","key":"~/.ssh/k","ssh":""}],"chosen":"lab"}"#;
+        let config: Config = serde_json::from_str(before).unwrap();
+        assert_eq!(serde_json::to_string(&config).unwrap(), before);
+    }
+
+    #[test]
+    fn the_pauses_grow_and_a_refusal_waits_for_the_user() {
+        let mut live = Live::default();
+        let mut pauses = Vec::new();
+        for _ in 0..8 {
+            live.fail("timed out".into(), true);
+            pauses.push((live.again.unwrap() - Instant::now()).as_secs_f64().round() as u64);
+        }
+        assert_eq!(pauses, [3, 10, 30, 60, 120, 300, 300, 300]);
+        live.fail("Permission denied".into(), false);
+        assert!(live.again.is_none());
     }
 }

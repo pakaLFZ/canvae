@@ -49,7 +49,7 @@ window.__canvaeDesktopCss = `
 .cvd-picker { position: relative; }
 .cvd-picker > .cvd-pill { max-width: 220px; }
 .cvd-picker > .cvd-pill span.cvd-name { overflow: hidden; text-overflow: ellipsis; }
-.cvd-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: 300px; padding: 4px; border: 1px solid var(--cvd-line); border-radius: 12px; background: var(--cvd-paper); box-shadow: rgb(0 0 0 / .05) 0 0 2px, rgb(0 0 0 / .08) 0 16px 40px -12px; animation: cvd-in 160ms var(--cvd-ease); }
+.cvd-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 900; width: 300px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 4px; border: 1px solid var(--cvd-line); border-radius: 12px; background: var(--cvd-paper); box-shadow: rgb(0 0 0 / .05) 0 0 2px, rgb(0 0 0 / .08) 0 16px 40px -12px; animation: cvd-in 160ms var(--cvd-ease); }
 @keyframes cvd-in { from { opacity: 0; transform: translateY(-4px); } }
 .cvd-item { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: var(--cvd-ink); cursor: pointer; }
 .cvd-item:hover { background: var(--cvd-whisper); }
@@ -93,6 +93,7 @@ window.__canvaeDesktopCss = `
 .cvd-form input { width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--cvd-line-soft); border-radius: 6px; background: var(--cvd-paper); color: var(--cvd-ink); font: 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; outline: 0; transition: border-color 120ms var(--cvd-ease); }
 .cvd-form input:focus { border-color: var(--cvd-input); }
 .cvd-form input::placeholder { color: #b0b0b0; }
-.cvd-toast { position: fixed; left: 50%; bottom: 20px; z-index: 1900; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; border: 1px solid var(--cvd-line-soft); border-radius: 9999px; background: var(--cvd-paper); box-shadow: rgb(0 0 0 / .06) 0 8px 24px -10px; animation: cvd-in 160ms var(--cvd-ease); }
+.cvd-away .problem { display: none; }
+.cvd-toast { position: fixed; left: 50%; bottom: 72px; z-index: 1900; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; white-space: nowrap; border: 1px solid var(--cvd-line-soft); border-radius: 9999px; background: var(--cvd-paper); box-shadow: rgb(0 0 0 / .06) 0 8px 24px -10px; animation: cvd-in 160ms var(--cvd-ease); }
 [hidden].cvd, .cvd [hidden] { display: none !important; }
 `;
