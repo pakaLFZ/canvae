@@ -12,9 +12,9 @@
 import { closestCorners, DndContext, DragOverlay, PointerSensor, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, ChevronRight, KanbanSquare, Copy, Lock, LockOpen, MessageSquare, PanelRight } from "lucide-react";
+import { Check, ChevronRight, KanbanSquare, Copy, Lock, LockOpen, MessageSquare, PanelRight, SquareMousePointer } from "lucide-react";
 import { CommentInput } from "./CommentInput";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
 import { Settings } from "./Settings";
@@ -81,17 +81,15 @@ function Thread({ editor, comment }: { editor: Editor; comment: BoardComment }) 
       <div className="thread-press" role="button" tabIndex={0} aria-expanded={open} onClick={() => show(editor, comment)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), show(editor, comment))}>
         <div className="thread-head">
           <span className="thread-status">{STATUS_WORDS[comment.status]}</span>
-          {comment.region ? null : <span className="thread-scope">whole page</span>}
-          <span className="thread-age">{age(comment.updatedAt)}</span>
         </div>
-        {first ? <div className="message mine">{first.text}</div> : null}
+        {first ? <div className={first.author === "user" ? "message mine" : "message"}>{first.text || <SquareMousePointer role="img" aria-label="Marked, without words" size={16} strokeWidth={1.6} />}</div> : null}
         {open && first?.shot ? <img className="message-shot" src={`${BASE}/comments/${comment.id}/${first.shot}`} alt="The commented region when it was written" /> : null}
         {open
           ? rest.map((message, i) => (
-              <div key={i} className={message.author === "user" ? "message mine" : "message"}>
-                <div className="message-author">{message.author}</div>
-                <div>{message.text}</div>
-              </div>
+              <Fragment key={i}>
+                {message.author === "user" ? null : <div className="message-author">{message.author}</div>}
+                <div className={message.author === "user" ? "message mine" : "message"}>{message.text}</div>
+              </Fragment>
             ))
           : null}
       </div>
@@ -124,7 +122,7 @@ function CommentsTab({ editor }: { editor: Editor }) {
           <span className="empty-state-line">
             {READ_ONLY
               ? "No open comments on this page."
-              : "No open comments yet. Write one below, or press C and drag a box over the cards."}
+              : "No open comments yet. Write one below, or press R and drag a box over the cards."}
           </span>
         </div>
       )}

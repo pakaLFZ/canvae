@@ -161,7 +161,7 @@ try {
     let items = await row();
     const names = items.map((i) => i.name).join(" | ");
     check(`at ${width} px every control is in the top row and none overlap`, fits(items), names);
-    check(`at ${width} px Read only follows the left toggle, and Copy, when it is not folded, stands left of Settings`, items[4]?.name === "Read only" && (names.includes(" | Settings") && (!names.includes("Copy") || /Copy[^|]* \| Settings/.test(names))), names);
+    check(`at ${width} px Copy follows the left toggle and never folds, and Read only stands after it`, items[4]?.name === "Copy page reference" && items[5]?.name === "Read only" && names.includes(" | Settings"), names);
     check(`at ${width} px the row has no Delete button`, !names.includes("Delete"));
     check(`at ${width} px the left toggle is at the left and the right toggle beside the window buttons`, items[3]?.name.endsWith("pages") === true && items[items.length - 4]?.name.endsWith("comments") === true, names);
     await shot(app, `row-${width}`);
@@ -191,14 +191,14 @@ try {
       await shot(app, `more-${width}`);
       await app.keyboard.press("Escape");
     }
-    await app.locator('.toolbar button[aria-label="Draw"]').click();
+    await app.locator('.toolbar button[aria-label="Pen"]').click();
     await app.waitForTimeout(450);
-    const tools = (await app.locator(".draw-tools").boundingBox())!;
-    check(`at ${width} px the drawing tools are a second row`, Math.round(tools.x) === 0 && Math.round(tools.y) === 40 && Math.round(tools.width) === width, JSON.stringify(tools));
-    await app.locator('.toolbar button[aria-label="Colour"]').click();
-    await app.waitForTimeout(250);
-    const menu = (await app.locator(".draw-menu").boundingBox())!;
-    check(`at ${width} px the colour menu opens below that row`, menu.y >= 80, JSON.stringify(menu));
+    const options = (await app.locator(".toolbar adnotae-options").boundingBox())!;
+    const between = await app.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return { left: parseFloat(root.getPropertyValue("--rail-w")) || 0, right: innerWidth - (parseFloat(root.getPropertyValue("--panel-w")) || 0) };
+    });
+    check(`at ${width} px the drawing options are a second row between the panels`, Math.round(options.x) === Math.round(between.left) && Math.round(options.y) === 40 && Math.round(options.x + options.width) === Math.round(between.right), JSON.stringify({ options, between }));
     await shot(app, `draw-${width}`);
     await app.close();
   }

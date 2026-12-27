@@ -66,7 +66,7 @@ async function commentOnTarget(page: Page, base: string, text: string): Promise<
     return [b.x, b.y, b.width, b.height];
   };
   const shown = { target: await box("#target"), flat: await box("#flat"), gl: await box("#gl"), edge: await box("#edge") };
-  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await page.getByRole("button", { name: "Region", exact: true }).click();
   const [x, y, w, h] = shown.target;
   await page.mouse.move(x, y);
   await page.mouse.down();
