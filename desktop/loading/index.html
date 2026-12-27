@@ -1,58 +1,68 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><style>
+<html lang="en"><head><meta charset="utf-8"><title>canvae</title><style>
 html,body{height:100%;margin:0;background:#f6f6f4;color:#1d1d1f;font:13px/1.5 "Segoe UI Variable Text","Segoe UI","SF Pro Text",Inter,system-ui,sans-serif;letter-spacing:-.01em;-webkit-user-select:none;user-select:none}
 body{display:grid;place-items:center}
 main{width:min(380px,calc(100vw - 48px));display:grid;gap:6px;justify-items:center;text-align:center}
 .line{display:flex;align-items:center;gap:8px;font-weight:500}
-.place{color:#8a8a8a;font-size:11px}
+.place{color:#767676;font-size:12px}
 .spin{width:11px;height:11px;border:1.5px solid rgb(0 0 0/.1);border-top-color:rgb(0 0 0/.6);border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
-.error{margin:6px 0 0;max-height:72px;overflow:auto;color:#8a8a8a;font-size:11px;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
-.row{display:flex;gap:14px;margin-top:10px}
-.row button{padding:0;border:0;background:none;font:inherit;font-size:12px;color:#8a8a8a;cursor:pointer}
-.row button:hover{color:#000}
-.row button.main{color:#000;font-weight:500}
+.error{margin:4px 0 0;max-height:96px;overflow:auto;color:#767676;font-size:11px;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+.row{display:flex;gap:6px;margin-top:10px}
 [hidden]{display:none!important}
-</style></head><body><main>
+</style></head><body><main id="screen">
 <div class="line"><span id="mark" class="spin"></span><span id="title">Starting canvae</span></div>
 <div class="place" id="place"></div>
 <div class="error" id="error" hidden></div>
-<div class="row" id="actions" hidden>
-  <button class="main" id="retry">Retry</button>
-  <button id="settings">Settings</button>
-  <button id="local" hidden>Use this device</button>
+<div id="key"></div>
+<div class="row cvd" id="actions" hidden>
+  <button class="cvd-pill solid" id="retry">Reconnect</button>
+  <button class="cvd-pill solid" id="setup">Set up</button>
+  <button class="cvd-pill outline" id="later">Not now</button>
+  <button class="cvd-pill outline" id="change">Change device</button>
 </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const invoke = (cmd, args) => (window.__TAURI__ ? window.__TAURI__.core.invoke(cmd, args) : window.__TAURI_INTERNALS__.invoke(cmd, args));
+const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+const shell = window.__canvaeDesktop;
+const words = {
+  setup: { title: (name) => `Set up canvae on ${name}?`, text: "It goes into your home folder there, no admin rights needed.", yes: "Set up" },
+  update: { title: (name) => `Update canvae on ${name}?`, text: "The one there is older than this app. The new one goes into your home folder there, no admin rights needed.", yes: "Update" },
+};
 let chosen = null;
 let moving = false;
-/** Shows the chosen device's state: a spinner while it connects, its error and the ways on when it fails. */
-async function poll() {
-  try {
-    const states = await invoke("device_states");
-    chosen = states.devices.find((d) => d.id === states.chosen);
-  } catch (e) {
-    $("error").hidden = false;
-    $("error").textContent = String(e);
-    return;
-  }
+/** Goes on to the board: this address again when a device's page was asked for here, else the device's first page. */
+function go() {
+  if (moving) return;
+  moving = true;
+  if (location.hostname === "127.0.0.1") location.reload();
+  else invoke("device_open", { id: chosen.id }).catch(() => { moving = false; });
+}
+/** Draws the chosen device's state: what is being done while it connects, the question about canvae there, or that it can't be reached and the ways on. */
+function draw(states) {
+  chosen = states.devices.find((d) => d.id === states.chosen);
   if (!chosen) return;
-  if (chosen.state === "connected" && !moving) { moving = true; invoke("device_open", { id: chosen.id }).catch(() => { moving = false; }); }
+  if (chosen.state === "connected") return go();
   const failed = chosen.state === "failed";
-  $("mark").hidden = failed;
-  $("title").textContent = failed ? `Can't reach ${chosen.name}` : `Connecting to ${chosen.name}`;
-  $("place").textContent = chosen.place;
+  const asks = chosen.state === "asks" ? words[chosen.question.what] : null;
+  $("mark").hidden = failed || !!asks;
+  $("title").textContent = asks ? asks.title(chosen.name) : failed ? `Can't reach ${chosen.name}` : chosen.step || `Connecting to ${chosen.name}`;
+  $("place").textContent = asks ? asks.text : failed && chosen.again ? "canvae goes on trying by itself." : chosen.place;
   $("error").hidden = !failed;
   $("error").textContent = chosen.error;
-  $("actions").hidden = !failed;
-  $("local").hidden = chosen.id === "local";
+  $("actions").hidden = false;
+  $("retry").hidden = !failed;
+  $("setup").hidden = !asks;
+  $("setup").textContent = asks ? asks.yes : "";
+  $("later").hidden = !asks || chosen.question.what !== "update";
+  const key = failed ? shell.hostKey(chosen) : null;
+  $("key").replaceChildren(...(key ? [key] : []));
 }
-$("retry").onclick = () => invoke("device_retry", { id: chosen.id }).then(poll);
-$("settings").onclick = () => window.__canvaeDesktop.openSettings();
-$("local").onclick = () => invoke("device_open", { id: "local" }).then(poll);
-poll();
-setInterval(poll, 700);
+$("retry").onclick = () => shell.reconnect(chosen.id);
+$("setup").onclick = () => shell.answer(chosen.id, true);
+$("later").onclick = () => shell.answer(chosen.id, false);
+$("change").onclick = () => shell.changeDevice();
+shell.follow(draw);
 </script>
 </body></html>

@@ -171,6 +171,14 @@ export function Home() {
     void fetch("/api/loaded", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: Number(location.port) }) });
     const events = new EventSource("/api/events");
     events.onmessage = () => load();
+    let lost = false;
+    events.onerror = () => {
+      lost = true;
+    };
+    events.onopen = () => {
+      if (lost) load();
+      lost = false;
+    };
     const back = () => setProject(projectInAddress());
     addEventListener("popstate", back);
     return () => {

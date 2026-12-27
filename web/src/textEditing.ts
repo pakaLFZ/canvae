@@ -7,7 +7,7 @@
 import { columnAt, columnX, spanOf, spanWidth, toRow } from "../../src/core/grid";
 import { gridFor } from "./CardShape";
 import { editor, type CardShape } from "./editor";
-import { addCard, arriving, board, cardKey, deleteCard, problem, restoreCard, saveCard, shapeIdOf, TAB, type Card, type CardState } from "./model";
+import { addCard, arriving, board, callOnceBack, cardKey, deleteCard, problem, restoreCard, saveCard, saveText, shapeIdOf, TAB, type Card, type CardState } from "./model";
 import { cardShape } from "./pages";
 import { removeCards } from "./removal";
 import { pushUndo } from "./undo";
@@ -129,16 +129,16 @@ export function takeCaret(id: string): number | null {
   return at;
 }
 
-/** Save a new block's words once the server has the block. Where it refused the block (someone else gave a card the same id meanwhile), the block is made again under a free id, so no words are lost. Returns the id it ended with. */
+/** Save a new block's words once the server has the block. Where the block was not made (someone else gave a card the same id meanwhile, or the server was away), it is made again under a free id, so no words are lost. Returns the id it ended with. */
 async function saveNew(card: Card, text: string, made: Promise<unknown>): Promise<string> {
   try {
     await made;
-    await saveCard(card.page, card.id, { text });
+    await saveText(card.page, card.id, text);
     return card.id;
   } catch {
     const { page, x, y, w, h } = card;
     const id = freeTextId(page);
-    await addCard(page, { id, x, y, w, h, text, from: TAB });
+    await callOnceBack("POST", `/api/pages/${page}/cards`, { id, x, y, w, h, text, from: TAB });
     if (arriving.has(cardKey(page, card.id))) takeAway(card);
     problem.set(null);
     return id;
@@ -177,7 +177,7 @@ export function endText(card: Card, text: string): void {
   const waiting = arriving.get(key);
   if (waiting) arriving.set(key, { ...waiting, text });
   if (made) return keepNew(card, text, made);
-  void saveCard(card.page, card.id, { text });
+  void saveText(card.page, card.id, text);
   pushUndo({ undo: () => void saveCard(card.page, card.id, { text: before, from: "undo" }), redo: () => void saveCard(card.page, card.id, { text, from: "undo" }) });
 }
 

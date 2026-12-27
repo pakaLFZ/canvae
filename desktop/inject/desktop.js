@@ -1,8 +1,8 @@
-// The desktop shell's controls, added to whatever canvae page the window shows (this computer's server or a host's, of any version): a device picker and a Settings button on the home page, a Settings dialog of devices, and a Reconnect strip when the shown device drops.
+// The desktop shell's controls, added to whatever canvae page the window shows (this computer's server or a host's, of any version): a device picker and a Settings button on the home page, a Settings dialog of devices, a list to change the device from, and a strip with Reconnect and Change device when the shown device drops. The app's own screen (loading/index.html) is drawn from the same states.
 (() => {
   if (window.top !== window || window.__canvaeDesktop) return;
   const invoke = (cmd, args) => (window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core.invoke(cmd, args) : window.__TAURI_INTERNALS__.invoke(cmd, args));
-  const WORDS = { connected: "Connected", connecting: "Connecting…", failed: "Not connected", idle: "Not connected yet" };
+  const WORDS = { connected: "Connected", connecting: "Connecting…", asks: "Not set up", failed: "Not connected", idle: "Not connected yet" };
   const ICONS = {
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
@@ -19,7 +19,11 @@
 
   let states = null;
   let config = null;
+  let found = [];
   let menuOpen = false;
+  let changing = null;
+  let follower = null;
+  let drawn = "";
   let dialog = null;
   let editing = null;
   let formError = "";
@@ -46,7 +50,8 @@
     return states && states.devices.find((d) => d.id === states.chosen);
   }
 
-  async function refresh() {
+  /** Reads the states; draws when they changed, or when `anyway`, so a button is not swapped out under the pointer. */
+  async function refresh(anyway) {
     clearTimeout(timer);
     try {
       [states, config] = await Promise.all([invoke("device_states"), invoke("devices_get")]);
@@ -55,9 +60,16 @@
       states = null;
       failure = `This page cannot reach the canvae app: ${e && e.message ? e.message : e}`;
     }
-    render();
-    const busy = states && states.devices.some((d) => d.state === "connecting");
+    const now = JSON.stringify([states, config, failure]);
+    if (anyway || now !== drawn) render();
+    drawn = now;
+    const busy = follower || (states && states.devices.some((d) => d.state === "connecting" || (d.id === states.chosen && d.state !== "connected")));
     timer = setTimeout(refresh, busy ? 700 : 3000);
+  }
+  /** Reads the hosts of the user's ssh settings anew; the app reads files for it and contacts none of them. */
+  async function findHosts() {
+    found = await invoke("hosts_found").catch(() => []);
+    render();
   }
   async function act(promise) {
     try {
@@ -65,33 +77,69 @@
     } catch (e) {
       alert(String(e));
     }
-    refresh();
+    refresh(true);
   }
   const open = (id) => { menuOpen = false; act(invoke("device_open", { id })); };
+  const openHost = (alias) => { menuOpen = false; act(invoke("host_open", { alias })); };
   const reconnect = (id) => act(invoke("device_retry", { id }));
+  const answer = (id, yes) => act(invoke("device_setup", { id, yes }));
 
   function deviceIcon(device) {
     return h("span", { html: icon(device.kind === "ssh" ? "server" : "laptop") });
   }
 
+  /** The devices and the hosts found in the ssh settings, as rows of a menu; a click opens one, and the one in use only calls `stay`. */
+  function deviceItems(stay) {
+    const items = [];
+    for (const device of states.devices) {
+      const chosen = device.id === states.chosen;
+      const pick = () => (chosen ? stay() : open(device.id));
+      items.push(h("div", { class: "cvd-item", role: "menuitem", tabindex: "0", onclick: pick, onkeydown: (e) => { if (e.key === "Enter") pick(); } },
+        deviceIcon(device),
+        h("span", { class: "cvd-title" }, h("span", { class: `cvd-dot ${device.state}` }), device.name),
+        h("span", { class: "cvd-tick" }, chosen ? h("span", { html: icon("check") }) : device.state === "failed" ? h("button", { class: "cvd-pill outline", onclick: (e) => { e.stopPropagation(); reconnect(device.id); } }, h("span", { html: icon("reconnect") }), "Reconnect") : ""),
+        h("span", { class: "cvd-sub" }, `${WORDS[device.state] || device.state} · ${device.place}`)));
+    }
+    if (found.length) items.push(h("p", { class: "cvd-label" }, "Found in your ssh settings"));
+    for (const alias of found) items.push(h("button", { class: "cvd-plain", role: "menuitem", onclick: () => openHost(alias) }, h("span", { html: icon("server") }), alias));
+    return items;
+  }
+
+  function placeChange() {
+    if (!changing) return;
+    const body = h("div", { class: "cvd-body" });
+    if (states) body.append(...deviceItems(closeChange));
+    body.append(h("div", { class: "cvd-sep" }), h("button", { class: "cvd-plain", onclick: () => { closeChange(); openSettings(); } }, h("span", { html: icon("settings") }), "Device settings…"));
+    const box = h("div", { class: "cvd-dialog", role: "dialog", "aria-modal": "true", "aria-label": "Change device", onclick: (e) => e.stopPropagation() },
+      h("div", { class: "cvd-head" }, h("h2", null, "Change device"), h("button", { class: "cvd-icon", "aria-label": "Close", onclick: closeChange, html: icon("close") })),
+      body);
+    const was = changing.querySelector(".cvd-body");
+    const top = was ? was.scrollTop : 0;
+    changing.replaceChildren(box);
+    body.scrollTop = top;
+  }
+  function changeDevice() {
+    if (changing) return;
+    changing = h("div", { class: "cvd cvd-veil", onclick: closeChange });
+    document.body.append(changing);
+    render();
+    findHosts();
+  }
+  function closeChange() {
+    if (changing) changing.remove();
+    changing = null;
+  }
+
   function picker() {
     const current = shown();
     const wrap = h("span", { class: "cvd-picker" });
-    wrap.append(h("button", { class: "cvd-pill outline", "aria-haspopup": "menu", "aria-expanded": menuOpen ? "true" : "false", "aria-label": "Device", onclick: (e) => { e.stopPropagation(); menuOpen = !menuOpen; render(); } },
+    wrap.append(h("button", { class: "cvd-pill outline", "aria-haspopup": "menu", "aria-expanded": menuOpen ? "true" : "false", "aria-label": "Device", onclick: (e) => { e.stopPropagation(); menuOpen = !menuOpen; render(); if (menuOpen) findHosts(); } },
       current && current.state === "connected" ? null : h("span", { class: `cvd-dot ${current ? current.state : ""}` }),
       h("span", { class: "cvd-name" }, current ? current.name : "Device"),
       h("span", { html: icon("chevron") })));
     if (menuOpen && states) {
       const menu = h("div", { class: "cvd-menu", role: "menu", onclick: (e) => e.stopPropagation() });
-      for (const device of states.devices) {
-        const chosen = device.id === states.chosen;
-        const item = h("div", { class: "cvd-item", role: "menuitem", tabindex: "0", onclick: () => (chosen ? (menuOpen = false, render()) : open(device.id)) },
-          deviceIcon(device),
-          h("span", { class: "cvd-title" }, h("span", { class: `cvd-dot ${device.state}` }), device.name),
-          h("span", { class: "cvd-tick" }, chosen ? h("span", { html: icon("check") }) : device.state === "failed" ? h("button", { class: "cvd-pill outline", onclick: (e) => { e.stopPropagation(); reconnect(device.id); } }, h("span", { html: icon("reconnect") }), "Reconnect") : ""),
-          h("span", { class: "cvd-sub" }, `${WORDS[device.state] || device.state} · ${device.place}`));
-        menu.append(item);
-      }
+      menu.append(...deviceItems(() => { menuOpen = false; render(); }));
       menu.append(h("div", { class: "cvd-sep" }));
       menu.append(h("button", { class: "cvd-plain", onclick: () => { menuOpen = false; openSettings(); } }, h("span", { html: icon("settings") }), "Device settings…"));
       wrap.append(menu);
@@ -124,46 +172,52 @@
     }
   }
 
+  /** The strip over a board whose device can't be reached: the board stays as it is behind it. */
   function placeToast() {
     const old = document.getElementById("cvd-toast");
     const current = shown();
-    const onBoard = current && current.state === "failed" && location.protocol.startsWith("http");
-    if (!onBoard) {
+    const away = !follower && current && current.state !== "connected" && location.protocol.startsWith("http");
+    document.documentElement.classList.toggle("cvd-away", !!away);
+    if (!away) {
       if (old) old.remove();
       return;
     }
-    const toast = h("div", { id: "cvd-toast", class: "cvd cvd-toast", role: "status" },
-      h("span", { class: "cvd-dot failed" }),
-      h("span", null, `${current.name} is not connected`),
-      h("button", { class: "cvd-pill", onclick: () => reconnect(current.id) }, "Reconnect"));
+    const key = `${current.id} ${current.state}`;
+    if (old && old.dataset.key === key) return;
+    const trying = current.state === "connecting";
+    const toast = h("div", { id: "cvd-toast", class: "cvd cvd-toast", role: "status", "data-key": key },
+      h("span", { class: `cvd-dot ${current.state}` }),
+      h("span", null, trying ? `Reconnecting to ${current.name}…` : `Can't reach ${current.name}`),
+      trying ? null : h("button", { class: "cvd-pill solid", onclick: () => (current.state === "asks" ? location.reload() : reconnect(current.id)) }, "Reconnect"),
+      h("button", { class: "cvd-pill outline", onclick: changeDevice }, "Change device"));
     if (old) old.replaceWith(toast);
     else document.body.append(toast);
   }
 
   function hostKeyPanel(device, error) {
-    if (/HOST IDENTIFICATION HAS CHANGED/.test(error)) return h("p", { class: "cvd-note" }, `The host key of ${device.host} changed since it was trusted. canvae never replaces a known key: if the change is expected, run "ssh-keygen -R ${device.host}" in a terminal, then fetch the key here.`);
+    if (/HOST IDENTIFICATION HAS CHANGED/.test(error)) return h("p", { class: "cvd-note" }, `The host key of ${device.name} changed since it was trusted. canvae never replaces a known key: if the change is expected, take the old one out with "ssh-keygen -R" and the host's address in a terminal, then reconnect.`);
     if (!/Host key verification failed|host key is known/i.test(error)) return null;
     const keys = hostKeys[device.id];
     const panel = h("div", { class: "cvd-more", style: "margin-top:0" });
     if (!keys) {
-      panel.append(h("p", { class: "cvd-note" }, `~/.ssh/known_hosts does not know ${device.host}. Fetch its key and compare the fingerprint with the host's before trusting it.`));
+      panel.append(h("p", { class: "cvd-note" }, `This computer has not met ${device.name} yet. Fetch its key and compare the fingerprint with the host's before trusting it.`));
       panel.append(h("div", null, h("button", { class: "cvd-pill outline", onclick: async () => {
         hostKeys[device.id] = { loading: true };
         render();
-        try { hostKeys[device.id] = { list: await invoke("host_key_scan", { host: device.host }) }; } catch (e) { hostKeys[device.id] = { error: String(e) }; }
+        try { hostKeys[device.id] = { list: await invoke("host_key_scan", { id: device.id }) }; } catch (e) { hostKeys[device.id] = { error: String(e) }; }
         render();
       } }, "Fetch host key")));
     } else if (keys.loading) panel.append(h("p", { class: "cvd-note" }, "Fetching host key…"));
     else if (keys.error) panel.append(h("pre", { class: "cvd-error" }, keys.error));
     else {
-      panel.append(h("pre", { class: "cvd-keys" }, keys.list.map((k) => `${k.kind}  ${k.fingerprint}`).join("\n")));
+      panel.append(h("pre", { class: "cvd-keys" }, keys.list.map((k) => `${k.host}  ${k.kind}\n${k.fingerprint}`).join("\n")));
       panel.append(h("div", null, h("button", { class: "cvd-pill solid", onclick: async () => {
         try {
-          await invoke("host_key_trust", { host: device.host, lines: keys.list.map((k) => k.line) });
+          await invoke("host_key_trust");
           delete hostKeys[device.id];
           await invoke("device_retry", { id: device.id });
         } catch (e) { hostKeys[device.id] = { error: String(e) }; }
-        refresh();
+        refresh(true);
       } }, "Trust this host")));
     }
     return panel;
@@ -173,8 +227,9 @@
     const ssh = editing.kind === "ssh";
     const field = (key, label, placeholder, wide) => h("label", { class: wide ? "wide" : null }, label, h("input", { value: editing[key] || "", placeholder, spellcheck: "false", autocapitalize: "off", autocomplete: "off", "data-key": key, oninput: (e) => { editing[key] = e.target.value; } }));
     const node = h("form", { class: "cvd-form", onsubmit: (e) => { e.preventDefault(); save(true); } },
-      h("h3", null, editing.id ? `Edit ${editing.name || editing.host || "This device"}` : "Add a device"));
-    if (ssh) {
+      h("h3", null, editing.id ? `Edit ${editing.name || editing.alias || editing.host || "This computer"}` : "Add a device"));
+    if (editing.alias) node.append(field("name", "Name", editing.alias, true), h("p", { class: "cvd-note wide" }, `User, address and keys come from ${editing.alias} in your ssh settings.`), field("root", "Workspace folder on the host", "~/canvae-boards", true));
+    else if (ssh) {
       node.append(field("name", "Name", "Lab server"), field("host", "Host", "server.example.org"), field("user", "User", "name"), field("key", "Key file", "~/.ssh/id_ed25519"));
       node.append(field("root", "Workspace folder on the host", "~/canvae-boards", true));
     } else node.append(field("root", "Workspace folder on this computer", "~/canvae-boards", true));
@@ -207,10 +262,10 @@
     } catch (e) {
       formError = String(e);
     }
-    refresh();
+    refresh(true);
   }
   async function remove(device) {
-    if (!confirm(`Remove ${device.name || device.host}? Its boards stay on the host.`)) return;
+    if (!confirm(`Remove ${device.name || device.alias || device.host}? Its boards stay on the host.`)) return;
     act(invoke("devices_set", { devices: config.devices.filter((d) => d.id !== device.id) }));
   }
 
@@ -235,6 +290,11 @@
     const box = h("div", { class: "cvd-dialog", role: "dialog", "aria-modal": "true", "aria-label": "Settings", onclick: (e) => e.stopPropagation() },
       h("div", { class: "cvd-head" }, h("h2", null, "Settings"), h("button", { class: "cvd-icon", "aria-label": "Close", onclick: closeSettings, html: icon("close") })),
       body);
+    if (!editing && found.length) {
+      const hosts = h("div", { class: "cvd-list" });
+      for (const alias of found) hosts.append(h("div", { class: "cvd-row" }, h("span", { class: "cvd-title" }, alias), h("div", { class: "cvd-acts" }, h("button", { class: "cvd-pill", onclick: () => openHost(alias) }, "Open"))));
+      body.append(h("div", { class: "cvd-section" }, h("p", { class: "cvd-label" }, "Found in your ssh settings"), hosts));
+    }
     if (editing) body.append(form());
     else body.append(h("div", { class: "cvd-foot" }, h("button", { class: "cvd-pill", onclick: () => { editing = { id: null, kind: "ssh", name: "", host: "", user: "", key: "~/.ssh/id_ed25519", root: "~/canvae-boards" }; formError = ""; render(); } }, h("span", { html: icon("plus") }), "Add device")));
     if (location.protocol.startsWith("http")) body.append(archivedSection());
@@ -301,6 +361,8 @@
     if (!document.body) return;
     placeBar();
     placeToast();
+    placeChange();
+    if (follower && states) follower(states);
     const typing = dialog && document.activeElement && dialog.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
     if (!typing) placeDialog();
   }
@@ -311,7 +373,8 @@
     document.body.append(dialog);
     archived = null;
     if (location.protocol.startsWith("http")) loadArchived();
-    refresh();
+    refresh(true);
+    findHosts();
   }
   function closeSettings() {
     if (!dialog) return;
@@ -321,7 +384,9 @@
     formError = "";
   }
 
-  window.__canvaeDesktop = { openSettings, refresh, reconnect, open };
+  /** The app's own screen: `draw` gets the states at once and at every change. */
+  const follow = (draw) => { follower = draw; refresh(true); };
+  window.__canvaeDesktop = { openSettings, refresh, reconnect, open, answer, changeDevice, follow, hostKey: (device) => (device.kind === "ssh" ? hostKeyPanel(device, device.error) : null) };
   function start() {
     const style = h("style", { id: "cvd-style" });
     style.textContent = CSS;
@@ -329,6 +394,7 @@
     document.addEventListener("click", () => { if (menuOpen) { menuOpen = false; render(); } });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && dialog) { e.stopPropagation(); if (editing) { editing = null; render(); } else closeSettings(); }
+      if (e.key === "Escape" && changing) { e.stopPropagation(); closeChange(); }
       if (e.key === "Escape" && menuOpen) { menuOpen = false; render(); }
     }, true);
     new MutationObserver(() => {
@@ -337,7 +403,7 @@
       const cog = document.querySelector('[data-cvd="gear"]');
       if (actions && (!bar || bar.parentElement !== actions || !cog || actions.lastElementChild !== cog)) placeBar();
     }).observe(document.body, { childList: true, subtree: true });
-    refresh();
+    refresh(true);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
