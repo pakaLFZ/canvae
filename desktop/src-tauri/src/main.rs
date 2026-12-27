@@ -3,6 +3,9 @@
 mod front;
 mod ssh;
 mod ssh_hosts;
+mod agent_door;
+#[cfg(target_os = "macos")]
+mod agent_menu;
 mod devices;
 #[cfg(windows)]
 mod portable;
@@ -310,6 +313,12 @@ fn settings_open(app: AppHandle) -> Result<(), String> {
     open_settings(&app)
 }
 
+/// What the user gives an agent (Settings on Windows, where there is no menu bar).
+#[tauri::command]
+async fn agent_line() -> Option<String> {
+    agent_door::line("canvae")
+}
+
 /// The key of a device's host, or of the host it is reached through when that one is not known yet, for the user to compare.
 #[tauri::command]
 async fn host_key_scan(app: AppHandle, id: String) -> Result<Vec<HostKey>, String> {
@@ -347,7 +356,7 @@ fn main() {
     let shown: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, device_setup, hosts_found, host_open, settings_open, host_key_scan, host_key_trust]);
+        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, device_setup, hosts_found, host_open, settings_open, host_key_scan, host_key_trust, agent_line]);
     // macOS keeps its menu bar with Settings (Cmd+,); Windows has no menu row, and the page's title bar takes Ctrl+, instead.
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu).on_menu_event(|app, event| {
@@ -360,9 +369,11 @@ fn main() {
             let file = app.path().app_config_dir()?.join("devices.json");
             let config = devices::load(&file);
             let chosen = config.chosen.clone();
+            let bundled = carried.map_or_else(|| app.path().resource_dir().map(|place| place.join("app")), Ok)?;
+            agent_door::open(devices::door(&bundled, &config, app.path().app_config_dir()?));
             app.manage(Shell {
                 file,
-                bundled: carried.map_or_else(|| app.path().resource_dir().map(|place| place.join("app")), Ok)?,
+                bundled,
                 config: Mutex::new(config),
                 lives: Mutex::new(HashMap::new()),
                 shown: shown.clone(),
@@ -413,6 +424,8 @@ fn main() {
                 .initialization_script(include_str!("../../inject/top-row.js"))
                 .initialization_script(include_str!("../../inject/panels.js"));
             window.build()?;
+            #[cfg(target_os = "macos")]
+            agent_menu::add(app.handle(), "canvae", 3)?;
             start(app.handle(), &chosen, Wish::Look);
             watch(app.handle().clone());
             Ok(())

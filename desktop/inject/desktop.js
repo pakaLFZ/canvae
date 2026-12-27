@@ -297,6 +297,7 @@
     }
     if (editing) body.append(form());
     else body.append(h("div", { class: "cvd-foot" }, h("button", { class: "cvd-pill", onclick: () => { editing = { id: null, kind: "ssh", name: "", host: "", user: "", key: "~/.ssh/id_ed25519", root: "~/canvae-boards" }; formError = ""; render(); } }, h("span", { html: icon("plus") }), "Add device")));
+    if (navigator.userAgent.includes("Windows")) body.append(h("div", { class: "cvd-foot" }, h("button", { class: "cvd-pill", onclick: async (e) => { const button = e.currentTarget, line = await invoke("agent_line"); if (line) await navigator.clipboard.writeText(line); button.textContent = line ? "Copied" : "Not ready yet"; } }, "Copy a line for your agent")));
     if (location.protocol.startsWith("http")) body.append(archivedSection());
     return box;
   }

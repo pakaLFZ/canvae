@@ -1,6 +1,7 @@
 //! The devices a window can show: this computer's canvae workspace, and canvae workspaces on ssh hosts, typed in by hand or found in the user's ssh settings. Kept in `devices.json` of the app's config folder.
 
 use serde::{Deserialize, Serialize};
+use crate::agent_door::Door;
 use crate::front::{self, Behind, Front};
 use crate::ssh::{self, Link, Started};
 use std::collections::HashMap;
@@ -273,6 +274,17 @@ pub fn served_port(stdout: &str) -> Option<u16> {
 fn started_pid(stdout: &str) -> Option<u32> {
     let line = stdout.lines().find(|line| line.starts_with("canvae serving "))?;
     line.rsplit_once("(pid ")?.1.split(',').next()?.trim().parse().ok()
+}
+
+/// The command an agent runs: the bundled canvae, with this computer's workspace as its home.
+pub fn door(app: &Path, config: &Config, kept: PathBuf) -> Door {
+    let root = config.devices.iter().find(|d| d.id == LOCAL).map_or_else(default_local_root, |d| d.root.clone());
+    Door {
+        app: "canvae",
+        run: vec![app.join(if cfg!(windows) { "bun.exe" } else { "bun" }), app.join("src").join("cli").join("main.ts")],
+        env: vec![("CANVAE_HOME", expand(root.trim()))],
+        kept,
+    }
 }
 
 /// Runs the bundled canvae (its bun runtime and source) through the user's login shell, so cards see the same PATH (python, conda) as in a terminal.
