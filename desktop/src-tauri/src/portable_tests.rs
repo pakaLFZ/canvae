@@ -161,3 +161,14 @@ fn a_full_disk_is_said_with_the_sizes() {
     assert!(told("canvae", &reason).contains("not enough free space"));
     assert!(place.names().is_empty());
 }
+
+#[test]
+fn the_window_that_waits_closes_with_its_work() {
+    let begun = Instant::now();
+    let splash = Splash::start("canvae is getting ready…".into());
+    let over = splash.done.clone();
+    sleep(SHOW_AFTER + Duration::from_millis(300));
+    assert!(!over.load(Ordering::Relaxed));
+    drop(splash);
+    assert!(over.load(Ordering::Relaxed) && begun.elapsed() < SHOW_AFTER + Duration::from_secs(3));
+}

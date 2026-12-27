@@ -77,7 +77,7 @@ pub fn ready(exe: &Path, runtime: &Path, app: &str) -> io::Result<Option<PathBuf
     }
     hold(&folder)?;
     drop(alone);
-    splash.end();
+    drop(splash);
     Ok(Some(folder))
 }
 
@@ -200,10 +200,11 @@ fn say(app: &str, text: &str) {
     unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide(app).as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND) };
 }
 
-/// A small window with one line of text, shown only when getting ready takes longer than SHOW_AFTER.
+/// A small window with one line of text, shown only when getting ready takes longer than SHOW_AFTER. It closes when this
+/// is dropped, so also before a message about something that went wrong.
 struct Splash {
     done: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Splash {
@@ -220,12 +221,14 @@ impl Splash {
             }
             unsafe { show(&text, &over) }
         });
-        Splash { done, thread }
+        Splash { done, thread: Some(thread) }
     }
+}
 
-    fn end(self) {
+impl Drop for Splash {
+    fn drop(&mut self) {
         self.done.store(true, Ordering::Relaxed);
-        let _ = self.thread.join();
+        let _ = self.thread.take().map(JoinHandle::join);
     }
 }
 
@@ -239,6 +242,7 @@ unsafe fn show(text: &str, over: &AtomicBool) {
     let window = CreateWindowExW(WS_EX_APPWINDOW, wide("STATIC").as_ptr(), wide(text).as_ptr(), WS_POPUP | WS_BORDER | WS_VISIBLE | CENTRED, x, y, width, height, none, none, none, std::ptr::null());
     let font = CreateFontW(-scaled(15), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI").as_ptr());
     SendMessageW(window, WM_SETFONT, font as usize, 1);
+    SetForegroundWindow(window);
     let mut message = std::mem::zeroed();
     while !over.load(Ordering::Relaxed) {
         while PeekMessageW(&mut message, none, 0, 0, PM_REMOVE) != 0 {
@@ -246,6 +250,8 @@ unsafe fn show(text: &str, over: &AtomicBool) {
         }
         sleep(Duration::from_millis(15));
     }
+    // While this window is in front, the app may put its next one there too; without this it could open behind another program's.
+    AllowSetForegroundWindow(std::process::id());
     DestroyWindow(window);
     DeleteObject(font);
 }
