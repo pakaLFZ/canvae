@@ -745,7 +745,6 @@ async function wait(board: string, values: Values): Promise<void> {
 }
 
 async function watch(board: string, once: boolean): Promise<void> {
-  process.stderr.write(COMMENTS_GUIDE);
   await events(board, (event) => {
     let line: Record<string, unknown> | null = null;
     if (event.type === "invitation" && event.invitation && event.invitation.status !== "pending") line = answeredLine(event.invitation);
