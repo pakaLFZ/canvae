@@ -38,6 +38,8 @@ ln -s "$PWD/bin/canvae" ~/.local/bin/canvae
 
 The desktop app does this by itself: pick a host from your ssh settings in its device list, and it sets canvae up there after one question, connects, and connects again when the network was away.
 
+The desktop app also puts the `canvae` command in place for your agent when it opens, as `~/.local/bin/canvae` on a Mac and in `%LOCALAPPDATA%\Microsoft\WindowsApps` on Windows, and leaves a `canvae` of your own alone; "Copy a line for your agent" (the canvae menu on a Mac, Settings on Windows) gives the line with the path your agent needs.
+
 Then, inside the workspace:
 
 ```bash

@@ -11,6 +11,7 @@
     "allow-device-open",
     "allow-device-retry",
     "allow-settings-open",
+    "allow-agent-line",
     "allow-device-setup",
     "allow-hosts-found",
     "allow-host-open",
