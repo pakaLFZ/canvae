@@ -358,7 +358,7 @@ that does not resolve. `canvae refs [--format ris]` prints every citation of the
 ## variables: A board command by command
 
 ```bash
-canvae new boards/neb --title "NEB bands"            # then edit board.json: "python": "<interpreter>" if not python3 (on Windows python)
+canvae new boards/neb --title "NEB bands"            # then edit board.json: "python": "<interpreter>" if not python3 (on Windows python, or py)
 cd boards/neb && canvae serve --open                 # start the server, open the board in the user's browser
 canvae page add bands --title "Four bands"
 canvae var add image --number 0,20,1 --value 0       # the variable and its slider card
@@ -405,7 +405,7 @@ Two optional keys go beside the output on the same line:
 - A failing script keeps the last good output and shows its stderr on the card. Check with `canvae show`: each card's
   `state.error`, `state.running` and `state.seconds`.
 - Each run is a fresh process with the board's Python (`"python"` in `board.json`, else `$CANVAE_PYTHON`, else
-  `python3`, on Windows `python`) in the card's folder, stopped after `--timeout` seconds (300).
+  `python3`, on Windows `python`, or `py`) in the card's folder, stopped after `--timeout` seconds (300).
 
 ## tables: Tables
 

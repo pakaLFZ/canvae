@@ -26,7 +26,8 @@ import { NumberBook } from "./numberbook.js";
 import { Posters } from "./posters.js";
 import { Events, IMMUTABLE, notFound, Routes, sendFile, sendFrameFile, sendPicture, sendSharedFile, text, type Body } from "./http.js";
 import { isResizable } from "./variants.js";
-import { type CardState, PYTHON, Runner } from "./runner.js";
+import { usualPython } from "./python.js";
+import { Runner, type CardState } from "./runner.js";
 import { defaultRuns, RunPool } from "./runpool.js";
 import { refreshStale, runsView } from "./runs.js";
 import { BoardStore, writeAtomic } from "./store.js";
@@ -160,7 +161,7 @@ export class BoardApp {
     this.store = new BoardStore(root);
     this.numbers = new NumberBook(this.store);
     this.token = this.store.ensureToken();
-    this.runner = new Runner(this.store, () => this.store.python() ?? setting("PYTHON") ?? PYTHON, (page, card, state) => {
+    this.runner = new Runner(this.store, () => { const named = this.store.python() ?? setting("PYTHON"); return named ? [named] : usualPython(); }, (page, card, state) => {
       this.emit({ type: "card-state", page, card, state: this.publicState(state) });
       if (!state.running && state.output && "html" in state.output) this.posters.refresh(page, card);
     }, this.options.pool);

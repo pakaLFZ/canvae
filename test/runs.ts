@@ -4,11 +4,10 @@
  * check, exit 1 on any failure.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultRuns, RunPool, runsAtOnce } from "../src/server/runpool";
-import { PYTHON } from "../src/server/runner";
 
 const main = join(import.meta.dir, "..", "src/cli/main.ts");
 const dir = mkdtempSync(join(tmpdir(), "canvae-runs-"));
@@ -155,11 +154,21 @@ try {
   if (process.platform === "win32") {
     /* What Windows' own `python` does where none is installed. */
     writeFileSync(join(dir, "pointer.py"), 'import sys\nsys.stderr.write("Python was not found; run without arguments to install from the Microsoft Store")\nsys.exit(9009)\n');
-    python(PYTHON);
+    python("");
     ok(["card", "add", "pointer", "--script", join(dir, "pointer.py"), "--page", "two"], third);
     canvae(["wait"], third);
     const none = ok(["show"], third);
     check("without a Python the card says what to do, with Windows' own words below", none.includes("No Python found. Install it from python.org") && none.includes("Python was not found"), none);
+    const folders = (process.env.PATH ?? "").split(";").filter(Boolean);
+    const picked = (path: string[]) => {
+      const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH")), PATH: path.join(";") };
+      return spawnSync(process.execPath, ["-e", `import { usualPython } from ${JSON.stringify(join(import.meta.dir, "..", "src/server/python.ts"))}; console.log(usualPython().join(" "))`], { encoding: "utf8", env }).stdout.trim();
+    };
+    const pointers = folders.filter((folder) => /WindowsApps/i.test(folder));
+    const launcher = folders.filter((folder) => existsSync(join(folder, "py.exe")));
+    check("python is the usual one", picked(folders) === "python", picked(folders));
+    if (launcher.length) check("where python is only the pointer to the Store, py runs", picked([...pointers, ...launcher]) === "py -3", picked([...pointers, ...launcher]));
+    check("with neither, python is left to say so", picked(pointers) === "python", picked(pointers));
   }
 } catch (error) {
   check("the run finished", false, (error as Error).message);
