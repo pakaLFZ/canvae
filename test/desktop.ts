@@ -202,6 +202,37 @@ try {
     await shot(app, `draw-${width}`);
     await app.close();
   }
+
+  const mac = await (await browser.newContext({ viewport: { width: 1200, height: 700 }, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15" })).newPage();
+  mac.on("pageerror", (error) => errors.push(String(error)));
+  await mac.addInitScript(() => {
+    const own = window as unknown as { full: boolean; __TAURI_INTERNALS__: object };
+    own.full = sessionStorage.getItem("full") === "yes";
+    own.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" } }, invoke: async (cmd: string) => (cmd === "plugin:window|is_fullscreen" ? own.full : cmd === "device_states" || cmd === "devices_get" ? { chosen: "local", devices: [] } : false) };
+  });
+  for (const file of ["desktop-style", "desktop", "titlebar", "top-row", "panels"]) await mac.addInitScript({ path: join(root, "desktop/inject", `${file}.js`) });
+  await mac.goto(`${base}/?page=main`);
+  await mac.locator(".toolbar").waitFor({ timeout: 20_000 });
+  const lefts = () => mac.evaluate(() => [".cvt-nav", ".rail-toggle", ".panel-copy", ".shared-tools", ".panel-toggle"].map((each) => Math.round(document.querySelector(each)!.getBoundingClientRect().left)));
+  const settled = (first: number) => until(async () => (await lefts())[0] === first);
+  const setFull = (full: boolean) => mac.evaluate((full) => { (window as unknown as { full: boolean }).full = full; }, full);
+  check("in a Mac window the row keeps 82 px for the traffic lights", await settled(82), (await lefts()).join(" "));
+  const small = await lefts();
+  await setFull(true);
+  await mac.evaluate(() => dispatchEvent(new Event("resize")));
+  const filled = await settled(8);
+  await mac.waitForTimeout(100);
+  const large = await lefts();
+  check("in full screen the left group moves to the edge, and nothing else moves", filled && small.slice(0, 3).every((left, i) => left - large[i]! === 74) && small.slice(3).every((left, i) => left === large[i + 3]), `${small.join(" ")} -> ${large.join(" ")}`);
+  await mac.evaluate(() => dispatchEvent(new Event("resize")));
+  await mac.waitForTimeout(150);
+  await setFull(false);
+  check("leaving full screen gives the place back, though no resize comes after the window has shrunk", await settled(82), (await lefts()).join(" "));
+  await mac.evaluate(() => sessionStorage.setItem("full", "yes"));
+  await mac.reload();
+  await mac.locator(".toolbar").waitFor({ timeout: 20_000 });
+  check("a window that starts in full screen has its row at the edge", await settled(8), (await lefts()).join(" "));
+  await shot(mac, "mac-full");
   check("no page errors", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("the run finished", false, (error as Error).message.split("\n").slice(0, 6).join(" | "));

@@ -1,8 +1,8 @@
 /**
  * The one input bar for what is marked on the canvas, as canvae's sibling apps folio and narro have it. With the Region
  * tool it stands beside the pointer and goes with it, through a drag as well, and rests where the pointer lets go. With
- * a drawing tool it comes with the first stroke, or with the first letter typed, and stays there for all strokes of the
- * same comment; it moves only when a stroke comes to lie under it. Typing without a drag keeps the pointer's place.
+ * a drawing tool it comes with the first stroke, beside the pointer that drew it, or with the first letter typed, and stays
+ * there for all strokes of the same comment; it moves only when a new stroke comes to lie under it. Typing without a drag keeps the pointer's place.
  * Space in the empty bar, or Esc, puts the tool down. What is drawn stays on the board either way: the board is where
  * it belongs, and Send to agent sends a comment on it.
  */
@@ -21,16 +21,19 @@ type Point = { x: number; y: number };
 const CLICK_PX = 4;
 const BESIDE = { x: 16, y: 14 };
 const EDGE = 8;
-const APART = 6;
 
 const currentPage = (editor: Editor) => editor.getCurrentPageId().slice("page:".length);
 const round = (box: Box): Box => [Math.round(box[0]), Math.round(box[1]), Math.max(1, Math.round(box[2])), Math.max(1, Math.round(box[3]))];
 
 /** The pointer's last place over the board, in the window. */
 let pointer: Point | null = null;
-addEventListener("pointermove", (event) => {
-  if (event.target instanceof Element && event.target.closest(".board-canvas")) pointer = { x: event.clientX, y: event.clientY };
-}, true);
+for (const kind of ["pointermove", "pointerup"] as const)
+  addEventListener(kind, (event) => {
+    if (event.target instanceof Element && event.target.closest(".board-canvas")) pointer = { x: event.clientX, y: event.clientY };
+  }, true);
+
+/** What an open panel leaves free at the window's sides. */
+const paneWidth = (name: "--rail-w" | "--panel-w") => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
 
 /** Sends the marks and the words as one comment; the bar and Send to agent both come here. */
 export const markBar: { send: () => void } = { send: () => undefined };
@@ -74,12 +77,13 @@ function Marking({ editor, page, regioning }: { editor: Editor; page: string; re
     const layer = el?.offsetParent?.getBoundingClientRect();
     if (el && layer) el.style.translate = `${x - layer.left}px ${y - layer.top}px`;
   };
-  /** Beside the pointer, on its other side where the window ends. */
+  /** Beside the pointer, on its other side where the free part of the window ends. */
   const beside = (at: Point): Point => {
     const wide = bar.current?.offsetWidth ?? 0;
     const tall = bar.current?.offsetHeight ?? 0;
+    const right = innerWidth - Math.max(EDGE, paneWidth("--panel-w"));
     return {
-      x: Math.max(EDGE, at.x + BESIDE.x + wide <= innerWidth - EDGE ? at.x + BESIDE.x : at.x - BESIDE.x - wide),
+      x: Math.max(EDGE, at.x + BESIDE.x + wide <= right ? at.x + BESIDE.x : at.x - BESIDE.x - wide),
       y: Math.max(EDGE, at.y + BESIDE.y + tall <= innerHeight - EDGE ? at.y + BESIDE.y : at.y - BESIDE.y - tall),
     };
   };
@@ -105,24 +109,18 @@ function Marking({ editor, page, regioning }: { editor: Editor; page: string; re
     put(at.x, at.y);
   });
 
-  /** The bar goes to the end of a new stroke when it is the first, or lies over the bar. */
+  /** The bar comes to rest beside the pointer that drew the first stroke, and again when a new one lies under it. */
   useLayoutEffect(() => {
     if (regioning) return;
     const newest = strokes.at(-1);
     if (!newest) return setRest(null);
     const el = bar.current?.getBoundingClientRect();
     if (!el) return;
-    const covered = strokes.some((stroke) => {
-      const [x, y, w, h] = boundsOf([stroke]);
-      const a = editor.pageToScreen({ x, y });
-      const b = editor.pageToScreen({ x: x + w, y: y + h });
-      return a.x < el.right && b.x > el.left && a.y < el.bottom && b.y > el.top;
-    });
-    if (rest && !covered) return;
     const [x, y, w, h] = boundsOf([newest]);
-    const end = editor.pageToScreen({ x: x + w, y: y + h });
-    const below = end.y + APART + el.height <= innerHeight - EDGE;
-    setRest(toPage({ x: Math.min(Math.max(EDGE, end.x - el.width), innerWidth - EDGE - el.width), y: below ? end.y + APART : editor.pageToScreen({ x, y }).y - APART - el.height }));
+    const a = editor.pageToScreen({ x, y });
+    const b = editor.pageToScreen({ x: x + w, y: y + h });
+    const covered = a.x < el.right && b.x > el.left && a.y < el.bottom && b.y > el.top;
+    if (!rest || covered) hold(middle());
   }, [strokes.length]);
 
   const clear = () => {

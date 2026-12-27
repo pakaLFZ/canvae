@@ -28,6 +28,7 @@ body { overflow: visible !important; z-index: 1 !important; }
 .panel-copy { left: calc(${LEFT_EDGE} + ${SLOT}px) !important; right: auto !important; }
 .panel-lock { left: calc(${LEFT_EDGE} + ${2 * SLOT}px) !important; right: auto !important; }
 .panel-toggle { right: ${CAPTION + 8}px !important; }
+.panel-toggle .news { top: 5px; right: 5px; }
 .panel-settings { display: block !important; right: var(--cvr-settings, ${CAPTION + 8 + SLOT}px) !important; }
 .settings-popover { top: 4px !important; right: 8px !important; width: 340px !important; max-width: calc(100vw - 16px); max-height: calc(100vh - ${ROW + 8}px); overflow-y: auto; border: 1px solid var(--color-line-soft) !important; border-radius: 10px !important; background: #fff !important; box-shadow: rgb(0 0 0 / .1) 0 12px 32px -14px !important; }
 .cvr-more { position: fixed; z-index: 401; top: ${TOP}px; right: ${CAPTION + 8 + SLOT}px; }
@@ -145,6 +146,7 @@ html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden], .toolbar > .ico
     };
     new MutationObserver(watch).observe(app, { childList: true });
     addEventListener("resize", refit);
+    addEventListener("cvt-lights", refit);
     watch();
   }
 

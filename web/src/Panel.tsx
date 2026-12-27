@@ -21,6 +21,7 @@ import { Settings } from "./Settings";
 import { paneInset } from "./paneInset";
 import { placeCamera } from "./pages";
 import { seeNow } from "./commentView";
+import { hasNews, useReading } from "./news";
 import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, type BoardComment, type CommentStatus, copyPageReference, setViewOnly, viewOnly } from "./model";
 
 const OPEN_KEY = "canvae.panel";
@@ -264,6 +265,8 @@ export function Panel({ editor }: { editor: Editor }) {
   useEffect(() => {
     if (openComment.get() && !open) openComment.set(null);
   }, [open]);
+  const news = useValue("news", hasNews, []);
+  useReading();
   const toggle = () => {
     store(OPEN_KEY, open ? "shut" : "open");
     setOpen(!open);
@@ -284,8 +287,9 @@ export function Panel({ editor }: { editor: Editor }) {
       >
         <Copy size={16} strokeWidth={1.75} />
       </button>
-      <button className={open ? "panel-toggle" : "panel-toggle shut"} aria-label={open ? "Hide comments" : "Show comments"} aria-expanded={open} onClick={toggle}>
+      <button className={open ? "panel-toggle" : "panel-toggle shut"} aria-label={`${open ? "Hide" : "Show"} comments${news ? ", an answer to read" : ""}`} aria-expanded={open} onClick={toggle}>
         <PanelRight size={16} strokeWidth={1.75} />
+        {news ? <span className="news" /> : null}
       </button>
       <Settings page={page} shut={!open} />
       <aside className="side-panel pane" style={{ width, transform: open ? "none" : "translateX(calc(100% + 24px))", visibility: open ? "visible" : "hidden" }} aria-label="Comments">
