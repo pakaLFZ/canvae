@@ -279,7 +279,7 @@ mod tests {
         let front = Front::open("pieces", pages()).unwrap();
         front.set(Some(Behind { port: device(), same_version: true }));
         let mut stream = TcpStream::connect(("127.0.0.1", front.port)).unwrap();
-        for piece in ["POST /api/bo", "ards HTTP/1.1\r\nContent-Length: 10\r\n\r", "\n", "{\"a\":", " 12}"] {
+        for piece in ["POST /api/bo", "ards HTTP/1.1\r\nContent-Length: 9\r\n\r", "\n", "{\"a\":", " 12}"] {
             stream.write_all(piece.as_bytes()).unwrap();
             std::thread::sleep(Duration::from_millis(60));
         }
