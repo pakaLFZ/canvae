@@ -37,7 +37,7 @@ canvae refresh --stale [--wait]    # run again only the cards whose recorded inp
 canvae settle                      # load every page headless so each card takes the height of its content
 canvae check                       # overlaps, cut-off content, broken links, failed or stale cards and more, each with its fix; exit 1 if any
 canvae space --at <card> --right N | --down N   # make room
-canvae trace                       # each script card's script and inputs with their sha256, and the inputs changed since it ran
+canvae trace                       # each script card's script and inputs, and what changed since it ran
 canvae shot --page bands [--card energy]   # a PNG of the page or one card, as the user sees it
 ```
 
@@ -89,7 +89,7 @@ from a card's `"values"` (`{{card.zr_gain}}`), never typed (`canvae skill script
 
 A page is `<page>`, a card `<page>/<card>`, and on another board of the workspace `<board token>/<page>/<card>`; a
 `--link`, a Markdown link and `canvae invite --to` take these. The user's Copy page reference pastes as `canvae page
-<board id>/<page id>: "<page title>" ...`: read it with `canvae outline --page <page id>`. When the user names "group 3"
+<board id>/<page id>: "<page title>" ...`: run the command it ends with. When the user names "group 3"
 (or "group 2.1"), find it in `canvae outline`; a figure's number ("Fig. 2") is under `numbers` in `canvae show`. To show the user a place, `canvae invite`.
 
 ## Rules
@@ -99,7 +99,7 @@ A page is `<page>`, a card `<page>/<card>`, and on another board of the workspac
 - You may not overlap a card; leave the cards `outline` calls `user-placed`, and the user's column widths, where the user put them.
 - Never copy a card by hand (`canvae card copy`), never edit `numbers.json`, never type a number into a section's title.
 - Never delete a board's folder; archive it (`canvae board archive`).
-- Only the user resolves a comment and only the user renumbers.
+- Only the user renumbers figures and groups.
 - One writer per board: before changing a board another session is working on, agree who writes, and say when you are
   done.
 
