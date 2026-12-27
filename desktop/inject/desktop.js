@@ -283,7 +283,7 @@
         h("span", { class: "cvd-title" }, state.name, chosen ? h("span", { class: "cvd-check", html: icon("check") }) : null, state.state === "connected" ? null : h("span", { class: "cvd-tag" }, WORDS[state.state] || state.state)),
         acts,
         h("span", { class: "cvd-sub" }, state.place));
-      if (state.state === "failed" && state.error) row.append(h("div", { class: "cvd-more" }, h("pre", { class: "cvd-error" }, state.error), device.kind === "ssh" ? hostKeyPanel(device, state.error) : null));
+      if (state.state === "failed" && state.error) row.append(h("div", { class: "cvd-more" }, state.advice ? h("p", { class: "cvd-note" }, state.advice) : null, h("pre", { class: "cvd-error" }, state.error), device.kind === "ssh" ? hostKeyPanel(device, state.error) : null));
       list.append(row);
     }
     const body = h("div", { class: "cvd-body" }, h("p", { class: "cvd-label" }, "Devices"), list);

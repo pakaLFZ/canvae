@@ -157,6 +157,15 @@ impl Route {
     }
 }
 
+/// What the user can do about a failure of this computer's own ssh, in plain words; the reason itself stays beside it.
+pub fn advice(said: &str) -> Option<&'static str> {
+    let missing = said.contains("cannot run ssh") && (said.contains("(os error 2)") || said.contains("program not found"));
+    if !missing {
+        return None;
+    }
+    Some(if cfg!(windows) { "Windows' OpenSSH client is missing. Add it in Settings, System, Optional features." } else { "The ssh program is missing on this computer. Install OpenSSH, then reconnect." })
+}
+
 /// True when trying again by itself makes sense: the network or the host was away. A refused key or an unknown host needs the user.
 pub fn passes(said: &str) -> bool {
     ["timed out", "Could not resolve", "unreachable", "No route to host", "Connection refused", "Connection reset", "Connection closed", "closed by remote host", "Broken pipe", "not responding", "the connection was lost"].iter().any(|word| said.contains(word))
@@ -467,6 +476,19 @@ mod tests {
         assert!(passes("ssh: Could not resolve hostname lab: nodename nor servname provided"));
         assert!(!passes("me@lab: Permission denied (publickey)."));
         assert!(!passes("Host key verification failed."));
+    }
+
+    #[test]
+    fn a_missing_ssh_comes_with_what_to_do() {
+        let mut device = crate::devices::from_settings("lab", "");
+        device.host = "192.0.2.1".into();
+        device.user = "me".into();
+        device.ssh = "/no/such/ssh".into();
+        let said = Link::open(route(&device).unwrap()).and_then(|link| link.run("true", None)).err().unwrap();
+        assert!(advice(&said).is_some(), "{said}");
+        assert!(!passes(&said));
+        assert!(advice("cannot run ssh: program not found").is_some());
+        assert!(advice("me@lab: Permission denied (publickey).").is_none());
     }
 
     #[test]

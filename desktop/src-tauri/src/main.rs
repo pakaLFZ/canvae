@@ -177,6 +177,7 @@ fn device_states(shell: State<Shell>) -> States {
             step: live.map(|l| l.step.clone()).unwrap_or_default(),
             question: live.and_then(|l| l.question.clone()),
             again: live.is_some_and(|l| l.again.is_some()),
+            advice: live.and_then(|l| ssh::advice(&l.error)),
         });
     }
     States { chosen: config.chosen, devices: shown }
@@ -421,6 +422,7 @@ fn main() {
             #[cfg(any(windows, target_os = "macos"))]
             let window = window
                 .initialization_script(include_str!("../../inject/titlebar.js"))
+                .initialization_script(include_str!("../../inject/fold.js"))
                 .initialization_script(include_str!("../../inject/top-row.js"))
                 .initialization_script(include_str!("../../inject/panels.js"));
             window.build()?;

@@ -241,6 +241,7 @@ button { font: inherit; color: inherit; }
 .drawing-layer * { pointer-events: none; }
 .drawing-layer.active { pointer-events: all; cursor: crosshair; touch-action: none; }
 /* The tools: the one in use on a soft blue ground, its icon filled, as in folio and narro. */
+.toolbar[data-no-room] { visibility: hidden; }
 .shared-tools { display: flex; align-items: center; gap: 4px; }
 .shared-tools .icon-button { border-radius: 6px; }
 .shared-tools .icon-button[aria-pressed="true"], .shared-tools .icon-button[aria-pressed="true"]:hover { background: var(--an-chosen); color: var(--an-chosen-ink); }
@@ -541,6 +542,7 @@ button { font: inherit; color: inherit; }
 
 @media (max-width: 720px) {
   .rail { width: auto !important; right: var(--inset); bottom: auto; max-height: 60vh; }
+  .rail-resizer { display: none; }
   .toolbar { left: 50%; }
   .side-panel { width: auto !important; left: var(--inset); top: auto; height: 60vh; }
 }

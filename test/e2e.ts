@@ -1022,7 +1022,7 @@ try {
   check("a click on a menu item of the select chooses it", await until(() => ctlValue("atom") === "N"), ctlValue("atom"));
   await cp.locator(".control-select").focus();
   await cp.keyboard.press("ArrowDown");
-  await cp.locator(".control-menu[data-open]").waitFor({ timeout: 5_000 });
+  await cp.waitForFunction(() => document.activeElement?.classList.contains("control-menu-item"), null, { timeout: 5_000 });
   await cp.keyboard.press("End");
   await cp.keyboard.press("Enter");
   check("the select opens and chooses from the keyboard", await until(() => ctlValue("atom") === "Mg"), ctlValue("atom"));
@@ -1513,7 +1513,14 @@ try {
   sp.on("pageerror", (error) => errors.push(String(error)));
   await sp.goto(`${base}/?page=src`);
   await sp.waitForSelector(".markdown h1", { timeout: 15_000 });
-  const keptWords = (await sp.locator(".markdown h1").boundingBox())!;
+  const keptPlace = () => sp.locator(".markdown h1").boundingBox();
+  let keptWords = (await keptPlace())!;
+  for (let still = 0; still < 5; ) {
+    await sp.waitForTimeout(100);
+    const now = (await keptPlace())!;
+    still = now.x === keptWords.x && now.y === keptWords.y ? still + 1 : 0;
+    keptWords = now;
+  }
   await sp.mouse.dblclick(keptWords.x + 20, keptWords.y + 10);
   const keptEditing = await sp.waitForFunction(() => document.activeElement?.classList.contains("text-edit"), null, { timeout: 10_000 }).then(() => true, () => false);
   await sp.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
