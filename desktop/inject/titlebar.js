@@ -99,7 +99,13 @@ body { position: relative !important; box-sizing: border-box !important; height:
       maximise.textContent = big ? GLYPH.restore : GLYPH.maximise;
       maximise.setAttribute("aria-label", big ? "Restore down" : "Maximise");
     };
-    window.addEventListener("resize", sync);
+    /* The window still says it is full screen while it shrinks, and sends no resize once it is not. */
+    let settling = [];
+    window.addEventListener("resize", () => {
+      settling.forEach(clearTimeout);
+      settling = [0, 300, 900, 2000].map((wait) => setTimeout(sync, wait));
+    });
+    window.addEventListener("focus", sync);
     window.addEventListener("focus", () => bar.classList.remove("inactive"));
     window.addEventListener("blur", () => bar.classList.add("inactive"));
     document.addEventListener("keydown", (e) => {

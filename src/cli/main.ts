@@ -3,7 +3,7 @@
  * sees the change at once and two writers never race on the files.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -398,7 +398,9 @@ async function runningBase(root: string): Promise<string | null> {
   if (!alive(pid)) return null;
   const base = `http://127.0.0.1:${port}`;
   const res = await fetch(`${base}/api/workspace`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-  return res?.ok ? base : null;
+  if (!res?.ok) return null;
+  const served = ((await res.json()) as { root: string }).root;
+  return existsSync(served) && realpathSync(served) === realpathSync(root) ? base : null;
 }
 
 async function base(root: string): Promise<string> {
