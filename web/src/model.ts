@@ -325,11 +325,11 @@ export async function copyText(text: string): Promise<void> {
   area.remove();
 }
 
-/** One short line to paste into a prompt: the `<board id>/<page id>` link target, the titles, both ids, and the command that reads the page. */
+/** One short line to paste into a prompt: the `<board id>/<page id>` link target, the titles, and the command that reads the page from any folder. */
 export function pageReference(pageId: string): string {
   const current = board.get();
   const pageTitle = current?.pages.find((p) => p.id === pageId)?.title ?? pageId;
-  return `canvae page ${TOKEN}/${pageId}: "${pageTitle}" on the board "${current?.title ?? TOKEN}" (board id ${TOKEN}, page id ${pageId}). Read it: canvae outline --page ${pageId}`;
+  return `canvae page ${TOKEN}/${pageId}: "${pageTitle}" on the board "${current?.title ?? TOKEN}". Read it: canvae outline --board ${TOKEN} --page ${pageId}`;
 }
 
 /** Copy the page's reference sentence and confirm it with the pill. */

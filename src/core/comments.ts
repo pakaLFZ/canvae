@@ -72,6 +72,17 @@ export function queueOrder(comments: BoardComment[]): BoardComment[] {
   return open.sort((a, b) => rankOf(a) - rankOf(b));
 }
 
+/** What the user last wrote in the thread, with everything they wrote since an agent answered as one text. */
+export function lastAsked(comment: BoardComment): CommentMessage {
+  let asked: CommentMessage | null = null;
+  let answered = false;
+  for (const message of comment.thread) {
+    if (message.author === USER) asked = { ...message, text: asked && !answered ? `${asked.text}\n\n${message.text}` : message.text };
+    answered = message.author !== USER;
+  }
+  return asked ?? comment.thread[comment.thread.length - 1]!;
+}
+
 /** A new comment id, sortable by creation time. */
 export function commentId(now: Date, random: number): string {
   const stamp = now.toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);

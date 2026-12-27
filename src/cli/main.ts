@@ -8,18 +8,19 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Refused, tableStyle } from "../core/board.js";
+import { lastAsked, USER, type BoardComment, type CommentMessage } from "../core/comments.js";
 import { parseLink } from "../core/refs.js";
 import { initWorkspace, workspaceOf, WorkspaceServer } from "../server/workspace.js";
 import { BoardStore, writeAtomic } from "../server/store.js";
 import type { RunsView } from "../server/runs.js";
 import { waitForRuns } from "./runs.js";
 import { openOnDevice } from "./vscode.js";
+import { COMMENTS_GUIDE, MANUAL, SKILL_FIRST, skillText, topicOfRefusal } from "./skill.js";
 import { homedir, hostname } from "node:os";
-import { COMPILED, setting, shipped, stateDir, workspaceFile } from "../core/names.js";
-
-const MANUAL = shipped("skill", "SKILL.md");
+import { COMPILED, setting, stateDir, workspaceFile } from "../core/names.js";
 
 const HELP = `canvae: a canvas of live cards driven by page variables
+${SKILL_FIRST}
 
   canvae                                       the same as canvae home; canvae --help prints this
   canvae home [dir]                            serve the default workspace (\$CANVAE_HOME, else ~/canvae-boards) and open its home page
@@ -184,7 +185,10 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae comments [--open]                     every comment, or with --open the Queue: those waiting for an agent, top first
   canvae comment add [--region X,Y,W,H] --text <message> [--page P] [--as NAME]   no region: on the whole page
   canvae comment reply <id> --text <message> [--as NAME]
-  canvae watch [--once]                        one JSON line per comment or reply the user writes, and per invitation the user answers
+  canvae watch [--once] [--since TIME]         one JSON line per comment that waits for an agent, then per comment or reply the user writes, per comment
+                                               they move to Queue or Held ("status"), and per invitation they answer; --once ends after the first
+                                               of these; --since (the "at" of the last line) starts with what the user changed after it instead;
+                                               exit 2 when the server stops
   canvae invite --text <message> [--page P] [--card C | --region X,Y,W,H] [--from NAME] [--wait [--timeout S]]
                                                invite the user to look: every open view of the board shows the message and offers
                                                Follow (the view goes to the page, card or region) or Not now; with --wait, block and
@@ -192,8 +196,10 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae invite --to <token>/<page>[/<card>] --text <message>   the same, the target written as a link (another board by its token)
   canvae invitations [--pending]               every invitation with its answer, or only those waiting for the user
 
-  canvae manual                                the agent manual (the skill), printed
-  canvae skill install [--claude|--agents|--dir DIR]   the manual as the skill \`canvae\` (default ~/.claude/skills/canvae)
+  canvae skill                                 the start of the agent guide and the list of its topics; read it before anything else
+  canvae skill <topic> | all                   one topic in full, or everything
+  canvae manual                                the whole guide as the skill file holds it
+  canvae skill install [--claude|--agents|--dir DIR]   optional: the same guide as the skill \`canvae\` (default ~/.claude/skills/canvae)
 
 Scripts run several at once: a quarter of the machine's cores, 4 to 12, for all boards of a server together. Set another number (1 to 64)
 with $CANVAE_RUNS_AT_ONCE or "runsAtOnce" in canvae.json; "runsAtOnce" in a board.json lowers it for that board. Read when the server starts.
@@ -228,6 +234,7 @@ const OPTIONS = {
   text: { type: "string" },
   as: { type: "string" },
   once: { type: "boolean" },
+  since: { type: "string" },
   var: { type: "string" },
   "no-control": { type: "boolean" },
   into: { type: "string" },
@@ -688,23 +695,26 @@ async function link(board: string): Promise<void> {
 
 type Invitation = { id: string; from: string; text: string; page: string; card: string | null; region: number[] | null; status: string; answeredAt?: string };
 
-/** Every event the board's server sends, one at a time, until `take` returns true or the stream ends. */
-async function events(board: string, take: (event: Record<string, any>) => boolean, signal?: AbortSignal, opened?: () => void): Promise<void> {
+/** Every event the board's server sends, one at a time, until `opened` or `take` returns true; false when the stream ended first. */
+async function events(board: string, take: (event: Record<string, any>) => boolean, signal?: AbortSignal, opened?: () => unknown): Promise<boolean> {
   const res = await fetch(`${await base(servedRoot(board))}/${await tokenOf(board)}/api/events`, { signal });
   if (!res.body) throw new Refused("the server sent no event stream", `canvae serve ${board}`);
-  opened?.();
+  if ((await opened?.()) === true) return true;
   const decoder = new TextDecoder();
+  const reader = res.body.getReader();
+  const next = () => reader.read().catch(() => ({ done: true, value: undefined }));
   let buffer = "";
-  for await (const chunk of res.body) {
-    buffer += decoder.decode(chunk as Uint8Array, { stream: true });
+  for (let part = await next(); !part.done; part = await next()) {
+    buffer += decoder.decode(part.value, { stream: true });
     let end = buffer.indexOf("\n\n");
     while (end >= 0) {
       const frame = buffer.slice(0, end);
       buffer = buffer.slice(end + 2);
       end = buffer.indexOf("\n\n");
-      if (frame.startsWith("data: ") && take(JSON.parse(frame.slice(6)))) return;
+      if (frame.startsWith("data: ") && take(JSON.parse(frame.slice(6)))) return true;
     }
   }
+  return false;
 }
 
 /** The line `watch` prints when the user answers an invitation. */
@@ -744,40 +754,71 @@ async function wait(board: string, values: Values): Promise<void> {
   process.exitCode = await waitForRuns(async () => (await request(url, "GET")) as RunsView, { timeout: numberOf(values.timeout, "timeout"), json: values.json });
 }
 
-async function watch(board: string, once: boolean): Promise<void> {
-  await events(board, (event) => {
-    let line: Record<string, unknown> | null = null;
-    if (event.type === "invitation" && event.invitation && event.invitation.status !== "pending") line = answeredLine(event.invitation);
-    if (event.type === "comment" && !event.shotPending && event.comment && event.message && event.message.author === "user") {
-      const comment = event.comment;
-      const shot = event.message.shot ? join(stateDir(board), "comments", comment.id, event.message.shot) : null;
-      const where = event.message.where;
-      const view = event.message.view ? join(stateDir(board), "comments", comment.id, event.message.view) : null;
-      line = {
-        comment: comment.id,
-        page: comment.page,
-        cards: comment.cards,
-        region: comment.region,
-        text: event.message.text,
-        shot,
-        view,
-        capture: event.message.capture ?? null,
-        ...(event.message.captureNote ? { captureNote: event.message.captureNote } : {}),
-        regionPx: where?.regionPx ?? null,
-        camera: where?.camera ?? null,
-        viewport: where?.viewport ?? null,
-        devicePixelRatio: where?.devicePixelRatio ?? null,
-        canvas: where?.canvas ?? null,
-        shownPage: where?.page ?? null,
-        inCards: where?.cards ?? [],
-        reply: `canvae comment reply ${comment.id} --text "<answer>"`,
-      };
-    }
-    if (!line) return false;
-    process.stdout.write(`${JSON.stringify(line)}\n`);
+const picturePath = (board: string, comment: BoardComment, name?: string) => (name ? join(stateDir(board), "comments", comment.id, name) : null);
+
+/** The line `watch` prints for a comment and one message of it. */
+function commentLine(board: string, comment: BoardComment, message: CommentMessage) {
+  const where = message.where;
+  return {
+    comment: comment.id,
+    status: comment.status,
+    at: comment.updatedAt,
+    page: comment.page,
+    cards: comment.cards,
+    region: comment.region,
+    text: message.text,
+    shot: picturePath(board, comment, message.shot),
+    view: picturePath(board, comment, message.view),
+    capture: message.capture ?? null,
+    ...(message.captureNote ? { captureNote: message.captureNote } : {}),
+    regionPx: where?.regionPx ?? null,
+    camera: where?.camera ?? null,
+    viewport: where?.viewport ?? null,
+    devicePixelRatio: where?.devicePixelRatio ?? null,
+    canvas: where?.canvas ?? null,
+    shownPage: where?.page ?? null,
+    inCards: where?.cards ?? [],
+    reply: `canvae comment reply ${comment.id} --text "<answer>"`,
+  };
+}
+
+/** Print what waits for an agent (with `since`, what the user changed after it), then each thing the user does; a comment whose pictures are still being made is printed when they are in. */
+async function watch(board: string, once: boolean, since?: string): Promise<void> {
+  const after = since === undefined ? null : Date.parse(since);
+  if (Number.isNaN(after)) throw new Refused(`--since takes a time; got ${since}`, "canvae watch --since <the last line's at>");
+  const printed = new Set<string>();
+  const unpictured = new Set<string>();
+  const printLine = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
+  const printComment = (comment: BoardComment, message: CommentMessage) => {
+    const key = `${comment.id} ${comment.updatedAt}`;
+    if (printed.has(key)) return false;
+    printed.add(key);
+    printLine(commentLine(board, comment, message));
     return once;
-  });
-  process.exit(0);
+  };
+  const printWaiting = async () => {
+    const comments = (await call(board, "GET", "/api/comments")) as (BoardComment & { shotPending?: true })[];
+    comments.sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
+    let done = false;
+    for (const comment of comments) {
+      if (comment.shotPending) unpictured.add(comment.id);
+      else if (after === null ? comment.status === "open" : ["open", "held"].includes(comment.status) && Date.parse(comment.updatedAt) > after) done = printComment(comment, lastAsked(comment)) || done;
+    }
+    return done;
+  };
+  const stopped = !(await events(board, (event) => {
+    if (event.type === "invitation" && event.invitation && event.invitation.status !== "pending") {
+      printLine(answeredLine(event.invitation));
+      return once;
+    }
+    if (event.type !== "comment" || event.shotPending) return false;
+    const comment = event.comment as BoardComment;
+    if (event.moved && ["open", "held"].includes(comment.status)) return printComment(comment, lastAsked(comment));
+    if (event.message?.author !== USER) return false;
+    return printComment(comment, unpictured.delete(comment.id) ? lastAsked(comment) : event.message);
+  }, undefined, printWaiting));
+  if (stopped) process.stderr.write(`canvae: the server has stopped; start it again with: canvae serve ${servedRoot(board)}\n`);
+  process.exit(stopped ? 2 : 0);
 }
 
 async function main(argv: string[]): Promise<void> {
@@ -788,6 +829,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (!verb) {
+    process.stdout.write(`${SKILL_FIRST}\n`);
     await serve(homeWorkspace(), { ...values, open: true });
     return;
   }
@@ -815,7 +857,10 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (verb === "skill") {
-    if (sub !== "install") throw new Refused("skill takes install", "canvae skill install [--claude|--agents|--dir DIR]");
+    if (sub !== "install") {
+      process.stdout.write(skillText(sub));
+      return;
+    }
     const base = values.dir ? resolve(values.dir) : join(homedir(), values.agents ? ".agents" : ".claude", "skills");
     const folder = join(base, "canvae");
     mkdirSync(folder, { recursive: true });
@@ -855,6 +900,7 @@ async function main(argv: string[]): Promise<void> {
     if (target.page) values.page = target.page;
     if (target.card) values.card = target.card;
   } else if (values.board !== undefined && /^[0-9a-f]{8}$/.test(values.board) && !existsSync(resolve(values.board))) values.board = await boardOfToken(values.board, tokenPlaces(values));
+  if (verb === "search") return print(await workspaceCall(findRoot(values), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
   const board = findBoard(values);
   if (verb === "board") {
     const root = servedRoot(board);
@@ -875,7 +921,7 @@ async function main(argv: string[]): Promise<void> {
     }
   }
   if (verb === "show") return print(await call(board, "GET", "/api/board"));
-  if (verb === "watch") return watch(board, !!values.once);
+  if (verb === "watch") return watch(board, !!values.once, values.since);
   if (verb === "page") {
     const id = need(rest[0], "the page id", `canvae page ${sub ?? "add"} <id> --title <title>`);
     if (sub === "rm") return print(await call(board, "DELETE", `/api/pages/${id}`));
@@ -1120,7 +1166,6 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(answer.text.endsWith("\n") ? answer.text : `${answer.text}\n`);
     return;
   }
-  if (verb === "search") return print(await workspaceCall(servedRoot(board), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
   if (verb === "apply") {
     const file = need(sub, "the plan file", "canvae apply plan.json [--prune]");
     const plan = JSON.parse(readFileSync(file, "utf8")) as { pages?: { cards?: Record<string, unknown>[] }[]; prune?: boolean };
@@ -1160,7 +1205,16 @@ async function main(argv: string[]): Promise<void> {
     return print(values.pending ? all.filter((one) => one.status === "pending") : all);
   }
   if (verb === "invite") return invite(board, values);
-  if (verb === "comments") return print(await call(board, "GET", values.open ? "/api/queue" : "/api/comments"));
+  if (verb === "comments") {
+    const comments = (await call(board, "GET", values.open ? "/api/queue" : "/api/comments")) as BoardComment[];
+    for (const comment of comments)
+      for (const message of comment.thread) {
+        if (message.shot) message.shot = picturePath(board, comment, message.shot)!;
+        if (message.view) message.view = picturePath(board, comment, message.view)!;
+      }
+    if (values.open && comments.length) process.stderr.write(COMMENTS_GUIDE);
+    return print(comments);
+  }
   if (verb === "comment") {
     const author = values.as ?? "agent";
     if (sub === "add") {
@@ -1179,7 +1233,8 @@ async function main(argv: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof Refused) {
-    process.stderr.write(`canvae: ${error.message}\nFix: ${error.fix}\n`);
+    const topic = topicOfRefusal(process.argv[2], error);
+    process.stderr.write(`canvae: ${error.message}\nFix: ${error.fix}\n${topic ? `Guide: canvae skill ${topic}\n` : ""}`);
     process.exit(2);
   }
   if (error instanceof TypeError && (error as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) {

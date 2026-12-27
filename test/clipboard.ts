@@ -115,7 +115,7 @@ try {
   await select("chart");
   await page.keyboard.press(`${mod}+c`);
   const chart = await until(async () => (await held()).png > 0 && held());
-  const note = chart ? (await page.evaluate((html) => JSON.parse(new DOMParser().parseFromString(html, "text/html").querySelector("[data-clip]")!.getAttribute("data-clip")!), chart.html)) as { chart?: { lines: { y: unknown }[] }; source?: { inputs: { file: string }[] }; w: number } : null;
+  const note = chart ? (await page.evaluate((html) => JSON.parse(new DOMParser().parseFromString(html, "text/html").querySelector("[data-clip]")!.getAttribute("data-clip")!), chart.html)) as { chart?: { lines: { y: unknown }[] }; source?: { inputs: { file: string }[] }; place?: string; w: number } : null;
   const size = chart ? await page.evaluate(async (html) => {
     const image = new Image();
     image.src = new DOMParser().parseFromString(html, "text/html").querySelector("img")!.getAttribute("src")!;
@@ -124,6 +124,7 @@ try {
   }, chart.html) : 0;
   check("a copied chart is a PNG at 450 dots an inch", !!note && Math.abs(size - (note.w * 450) / 96) <= 2, [size, note?.w]);
   check("it carries its data, with the reference line where the variable stands, and what it was drawn from by name only", note?.chart?.lines[0]?.y === 0.2 && note.source?.inputs[0]?.file === "data.csv" && !chart!.html.includes(dir), note);
+  check("it says which card it came from", note?.place === `${token}/main/chart`, note?.place);
   await asOther();
   await paste();
   const chartCard = await made();
