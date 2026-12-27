@@ -616,6 +616,8 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
     const asked = numberOf(values.port, "port");
     const port = asked !== undefined ? await server.listen(asked) : await server.listen(DEFAULT_PORT).catch(() => server.listen(0));
     mkdirSync(stateDir(root), { recursive: true });
+    /* Two windows of the desktop app that start at once share the first one's server. */
+    if (setting("SAY_PID") && (await runningBase(root))) process.exit(0);
     writeAtomic(serverFile(root), `${JSON.stringify({ port, pid: process.pid, started: new Date().toISOString() })}\n`);
     process.stdout.write(`canvae serving ${root} on http://127.0.0.1:${port}/\n`);
     process.on("SIGTERM", () => void server.close().finally(() => process.exit(0)));
@@ -631,13 +633,17 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
     const args = [...self, "serve", root, "--foreground", ...(values.port ? ["--port", values.port] : [])];
     const child = spawn(process.execPath, args, { detached: true, stdio: ["ignore", log, log], windowsHide: true });
     child.unref();
+    if (setting("SAY_PID")) process.stdout.write(`canvae starting ${root} (pid ${child.pid})\n`);
     for (let i = 0; i < 100 && !found; i++) {
       await new Promise((r) => setTimeout(r, 200));
-      if (!alive(child.pid!)) break;
       found = await runningBase(root);
+      if (!alive(child.pid!)) break;
     }
     if (!found) throw new Refused(`the server did not start; its log is ${join(stateDir(root), "server.log")}`, `canvae serve ${root} --foreground  # to see the error`);
-    process.stdout.write(`canvae serving ${root} on ${found}/ (pid ${child.pid}, log ${join(stateDir(root), "server.log")})\n`);
+    if ((JSON.parse(readFileSync(serverFile(root), "utf8")) as { pid: number }).pid !== child.pid) {
+      if (alive(child.pid!)) process.kill(child.pid!, "SIGTERM");
+      process.stdout.write(`already serving ${root} on ${found}/\n`);
+    } else process.stdout.write(`canvae serving ${root} on ${found}/ (pid ${child.pid}, log ${join(stateDir(root), "server.log")})\n`);
   }
   if (values.open) await openOnDevice(found, path);
   return found;
