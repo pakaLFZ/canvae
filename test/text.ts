@@ -144,12 +144,12 @@ try {
   await page.evaluate(() => addEventListener("contextmenu", (e) => ((window as unknown as { menu: boolean }).menu = !e.defaultPrevented)));
   await page.mouse.click(field.x + 20, field.y + 12, { button: "right" });
   check("a right-click in the box keeps the browser's menu and the typing", (await page.evaluate(() => (window as unknown as { menu?: boolean }).menu)) === true && (await editing()) === "shape:main__b");
-  await page.keyboard.press("Control+a");
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+b");
   await page.keyboard.press("Control+Enter");
   check("Ctrl+B makes the selected words bold", await until(() => textOf("b") === "**Beta**"), textOf("b"));
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Delete");
   await page.keyboard.press("Escape");
   check("a block emptied goes away", await until(() => !onDisk().includes("b")), onDisk());
