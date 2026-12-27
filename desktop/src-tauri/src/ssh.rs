@@ -166,10 +166,9 @@ pub fn passes(said: &str) -> bool {
 fn scratch() -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(format!("canvae-{}", std::process::id()));
     if !dir.is_dir() {
-        let mut builder = std::fs::DirBuilder::new();
+        std::fs::create_dir(&dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(&dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).map_err(|e| e.to_string())?;
     }
     Ok(dir)
 }
