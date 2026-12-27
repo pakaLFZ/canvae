@@ -122,6 +122,7 @@ pub struct Shown {
     pub step: String,
     pub question: Option<Question>,
     pub again: bool,
+    pub advice: Option<&'static str>,
 }
 
 pub fn home() -> PathBuf {

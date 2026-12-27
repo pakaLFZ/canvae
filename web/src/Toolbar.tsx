@@ -20,6 +20,7 @@ import { fitCamera } from "./fit";
 import { goTo } from "./navigate";
 import { removeCards } from "./removal";
 import { editText } from "./textEditing";
+import { useToolsFit } from "./toolsFit";
 import { redo, undo } from "./undo";
 
 interface Entry {
@@ -117,6 +118,7 @@ function walk(editor: Editor, by: number): void {
 }
 
 export function Toolbar({ editor }: { editor: Editor }) {
+  const row = useToolsFit();
   const current = useValue(tool);
   const drawing = useValue("drawing tool", () => choice.get().tool, []);
   const selected = useValue("selected", () => selectedCards(editor).length, [editor]);
@@ -177,7 +179,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
     </button>
   );
   return (
-    <div className="toolbar pane" role="toolbar" aria-label="Tools">
+    <div ref={row} className="toolbar pane" role="toolbar" aria-label="Tools">
       <div className="an-tools shared-tools" role="group" aria-label="Marking tools">
         {FIRST.map(button)}
         <span className="rule vertical" />

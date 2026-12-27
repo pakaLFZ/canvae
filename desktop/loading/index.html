@@ -51,7 +51,7 @@ function draw(states) {
   const asks = chosen.state === "asks" ? words[chosen.question.what] : null;
   $("mark").hidden = failed || !!asks;
   $("title").textContent = asks ? asks.title(chosen.name) : failed ? `Can't reach ${chosen.name}` : chosen.step || `Connecting to ${chosen.name}`;
-  $("place").textContent = asks ? asks.text : failed && chosen.again ? "canvae goes on trying by itself." : chosen.place;
+  $("place").textContent = asks ? asks.text : failed && chosen.advice ? chosen.advice : failed && chosen.again ? "canvae goes on trying by itself." : chosen.place;
   $("error").hidden = !failed;
   $("error").textContent = chosen.error;
   $("actions").hidden = false;

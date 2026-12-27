@@ -9,7 +9,7 @@
 ${PANES} { border: 0 solid var(--color-line-soft) !important; border-radius: 0 !important; box-shadow: none !important; background: #fcfcfb !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .rail { border-right-width: 1px !important; }
 .side-panel { border-left-width: 1px !important; }
-.rail-resizer { top: 0 !important; bottom: 0 !important; }
+.rail-resizer { display: block !important; top: 0 !important; bottom: 0 !important; }
 @media (max-width: 720px) { .rail { top: 0 !important; right: auto !important; bottom: 0 !important; width: var(--rail-w) !important; height: auto !important; max-height: none !important; } .side-panel { inset: 0 !important; height: auto !important; } }
 
 /* The panels' own corner buttons are in the top row. New page and New folder stand at the right of the board's title, one line. */

@@ -36,7 +36,7 @@ const end = async (child: ChildProcess) => {
   await until(async () => !(await answers()));
 };
 
-const local = { id: "local", name: "This computer", kind: "local", place: "~/canvae-boards", state: "idle", error: "", step: "", question: null, again: false };
+const local = { id: "local", name: "This computer", kind: "local", place: "~/canvae-boards", state: "idle", error: "", step: "", question: null, again: false, advice: null as string | null };
 const lab = { ...local, id: "lab", name: "lab", kind: "ssh", place: "lab:~/canvae-boards" };
 const SCREEN = Bun.serve({ port: 0, hostname: "localhost", fetch: () => new Response(Bun.file(join(root, "desktop/loading/index.html"))) });
 const browser = await (process.env.BROWSER === "webkit" ? webkit : chromium).launch();
@@ -83,7 +83,11 @@ await list.getByRole("menuitem", { name: "gpu" }).click();
 check("a found host opens in one click", (await asked(screen)).includes('host_open {"alias":"gpu"}'));
 await screen.keyboard.press("Escape");
 check("Escape closes the list", !(await list.isVisible()));
-await turn(screen, { state: "failed", again: false, error: "Host key verification failed." });
+await turn(screen, { state: "failed", again: false, error: "cannot run ssh: program not found", advice: "Windows' OpenSSH client is missing. Add it in Settings, System, Optional features." });
+const size = (text: string) => screen.getByText(text).evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+check("a missing ssh says what to do, with the reason small below it", await until(() => screen.getByText("Add it in Settings, System, Optional features.").isVisible()) && await size("program not found") < await size("Optional features"));
+await shot(screen, "no-ssh");
+await turn(screen, { state: "failed", again: false, advice: null, error: "Host key verification failed." });
 await until(() => button(screen, "Fetch host key").isVisible());
 await button(screen, "Fetch host key").click();
 check("an unknown host shows its fingerprint before it is trusted", await until(() => screen.getByText("SHA256:abc").isVisible()) && !(await asked(screen)).includes("host_key_trust"));
