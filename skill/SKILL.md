@@ -17,9 +17,9 @@ This first part is what `canvae skill` prints. `canvae skill TOPIC` prints one t
 
 ```bash
 canvae boards                                       # every board of the workspace: token, title, project, archived
-canvae outline                                      # one line per card: id, kind, box, stack, step, link, state
+canvae outline                                      # one line per card: id, kind, box, stack, step, link, state, figure number ("Fig. 3.") as the board shows it
 canvae comments --open                              # the Queue: comments waiting for an agent, in the user's order, top first
-canvae search "barrier"                             # cards of every board by their words
+canvae search "barrier"                             # cards of every board by their words; runs anywhere in the workspace
 canvae new --title "NEB bands"                      # a new board in the running workspace (`canvae home` starts the default one)
 ```
 
@@ -37,7 +37,7 @@ canvae refresh --stale [--wait]    # run again only the cards whose recorded inp
 canvae settle                      # load every page headless so each card takes the height of its content
 canvae check                       # overlaps, cut-off content, broken links, failed or stale cards and more, each with its fix; exit 1 if any
 canvae space --at <card> --right N | --down N   # make room
-canvae trace                       # each script card's script and inputs with their sha256, and the inputs changed since it ran
+canvae trace                       # each script card's script and inputs, and what changed since it ran
 canvae shot --page bands [--card energy]   # a PNG of the page or one card, as the user sees it
 ```
 
@@ -64,12 +64,13 @@ canvae show                                         # the whole board as JSON (p
 ## Answer the user's comments
 
 The user draws a box over cards, clicks one card (the comment is then about that card alone), or writes on the whole
-page from the panel (its `region` is null). Keep `canvae watch` running while you work on a board: it prints one JSON
-line per comment or reply the user writes, with the pictures of what the user saw (`shot`, `view`) and what the box
-covers (`canvae skill comments`). Do the work, then answer in the thread:
+page from the panel (its `region` is null). Keep `canvae watch` running while you work on a board: it first prints
+the comments that already wait for you, then one JSON line per comment or reply the user writes, with the pictures of what
+the user saw (`shot`, `view`) and what the box covers (`canvae skill comments`). Do the work, then answer in the thread:
 
 ```bash
-canvae watch                                        # blocks; --once returns after the first line
+canvae watch                                        # blocks; exit 2 when the server stops: start it again, then watch again
+canvae watch --once --since <at>                    # returns after what the user changed since the last line's "at", or their next action
 canvae comment reply <id> --text "Widened the table to 800 and sorted it by barrier"
 canvae comment add --text "..." [--region X,Y,W,H]    # your own comment; no region means the whole page
 ```
@@ -89,8 +90,8 @@ from a card's `"values"` (`{{card.zr_gain}}`), never typed (`canvae skill script
 
 A page is `<page>`, a card `<page>/<card>`, and on another board of the workspace `<board token>/<page>/<card>`; a
 `--link`, a Markdown link and `canvae invite --to` take these. The user's Copy page reference pastes as `canvae page
-<board id>/<page id>: "<page title>" ...`: read it with `canvae outline --page <page id>`. When the user names "group 3"
-(or "group 2.1"), find it in `canvae outline`; a figure's number ("Fig. 2") is under `numbers` in `canvae show`. To show the user a place, `canvae invite`.
+<board id>/<page id>: "<page title>" ...`: run the command it ends with. When the user names "group 3"
+(or "group 2.1") or "Fig. 2", find it in `canvae outline`. To show the user a place, `canvae invite`.
 
 ## Rules
 
@@ -99,7 +100,7 @@ A page is `<page>`, a card `<page>/<card>`, and on another board of the workspac
 - You may not overlap a card; leave the cards `outline` calls `user-placed`, and the user's column widths, where the user put them.
 - Never copy a card by hand (`canvae card copy`), never edit `numbers.json`, never type a number into a section's title.
 - Never delete a board's folder; archive it (`canvae board archive`).
-- Only the user resolves a comment and only the user renumbers.
+- Only the user renumbers figures and groups.
 - One writer per board: before changing a board another session is working on, agree who writes, and say when you are
   done.
 
@@ -438,11 +439,12 @@ After TanStack Table's column sizing (https://tanstack.com/table/latest/docs/gui
 
 ## comments: The user's comments
 
-`canvae watch` prints one JSON line per comment or reply the user writes, once its pictures are in. The pictures are taken in the user's own browser at
+`canvae watch` first prints the comments that already wait for you, then one JSON line per comment or reply the user writes, once its pictures are in,
+and per comment they move back to Queue or to Held. The pictures are taken in the user's own browser at
 the moment of sending, so they show what the user saw: their camera and zoom, every live frame in the state they left it
 (groups folded, nodes dragged, a structure turned), canvases and WebGL included. The line holds:
 
-- `comment`, `page`, `cards` (the cards the box covers), `region` (the box in board units), `text`, `reply` (the command to answer);
+- `comment`, `status` (`held`: leave it), `at`, `page`, `cards` (the cards the box covers), `region` (the box in board units), `text`, `reply` (the command to answer);
 - `shot`: the region cut from the user's view (the whole view for a comment on the whole page); `view`: the user's whole window, the region outlined in red. Read the view to see the context and the shot to see the detail;
 - `capture`: `browser` (the user's own view) or `server` (the browser's capture failed, `captureNote` says why, and the server rendered the region and the view afresh: same camera and window, but frames reloaded, so a state the user reached by clicking is missing from it);
 - `camera` {x, y, z}: a board point (x, y) shows at ((x + camera.x) * z + canvas[0], (y + camera.y) * z + canvas[1]) in window CSS pixels; `viewport` {width, height} and `devicePixelRatio` of the window; `canvas` (the board's canvas in the window); `shownPage` (the page the window showed); `regionPx` (the box in window CSS pixels, null for the whole page);

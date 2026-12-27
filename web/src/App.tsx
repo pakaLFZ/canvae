@@ -137,6 +137,7 @@ function listen(): () => void {
     if (lost) {
       reload();
       void loadDrawings();
+      void loadComments();
       void loadInvitations();
     }
     lost = false;

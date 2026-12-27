@@ -6,14 +6,14 @@ import { CITATION_GROUP, BARE_CITATION, canonicalKey, citationsIn, groupKeys } f
 import type { ChartSpec } from "./Chart";
 import { pictureOf } from "./cardPictures";
 import { clipHtml, escapeHtml, markdownHtml, pictureHtml, tableHtml, type ClipNote } from "./clipFormat";
-import { board, cardKey, cardStates, citations, say, traces, values, type Card, type Citation, type CopiedCards } from "./model";
+import { board, cardKey, cardStates, citations, say, TOKEN, traces, values, type Card, type Citation, type CopiedCards } from "./model";
 
 const FROM = "canvae";
 /** The most chart data a picture carries with it (characters of JSON). */
 const CHART_DATA_MAX = 1_000_000;
 
 const nameOf = (path: string) => path.split(/[\\/]/).pop()!;
-const noteFor = (card: Card, kind: ClipNote["kind"]): ClipNote => ({ clip: 1, from: FROM, kind, ...(card.title ? { title: card.title } : {}), w: card.w, h: card.h });
+const noteFor = (card: Card, kind: ClipNote["kind"]): ClipNote => ({ clip: 1, from: FROM, place: `${TOKEN}/${card.page}/${card.id}`, kind, ...(card.title ? { title: card.title } : {}), w: card.w, h: card.h });
 
 function cardsOf(copied: CopiedCards): Card[] {
   const page = board.get()?.pages.find((p) => p.id === copied.page);

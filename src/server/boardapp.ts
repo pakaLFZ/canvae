@@ -1307,7 +1307,7 @@ export class BoardApp {
   outline(): string {
     const grid = this.grid();
     const lines = [`board ${this.token} "${this.store.board.title}"${grid ? `  grid ${grid.columns} columns of ${grid.column}, gutter ${grid.gutter}, margin ${grid.margin}, row ${grid.row}` : ""}`];
-    const numbers = this.numbers.current().groups;
+    const { groups: numbers, figures } = this.numbers.current();
     const tree = this.store.tree();
     const steps: string[] = [];
     for (const item of tree.rail) {
@@ -1332,7 +1332,8 @@ export class BoardApp {
         const extras = [card.stack ? `stack ${card.stack}` : "", chain.length ? `group ${chain.join(" in ")}` : "", card.step ? `step ${card.step}` : "", card.link ? `link ${card.link}` : "", card.collapsed ? "collapsed" : "", card.fixed ? "fixed" : "", card.placed === "user" ? "user-placed" : "", card.fill ? `fill ${card.fill}` : "", card.border ? `border ${card.border}` : "", card.borderWidth ? `border-width ${card.borderWidth}` : "", status];
         const label = (card.title || card.button || (card.source ? basename(card.source) : card.text?.split("\n")[0]) || card.cite || card.embed || "").slice(0, 60);
         const number = numbers[`${pageId}/${card.id}`];
-        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${label}"`;
+        const figure = this.store.board.figureNumbers && figures[`${pageId}/${card.id}`];
+        return `${indent}${card.id.padEnd(18)} ${kind.padEnd(7)} ${`${card.x},${card.y} ${card.w}x${footprint(card)}`.padEnd(20)} ${extras.filter(Boolean).join("  ")}  "${number ? `${numberLabel(number)} ` : ""}${figure ? `Fig. ${figure}. ` : ""}${label}"`;
       };
       const groupLines = (name: string, indent: string, seen = new Set<string>()) => {
         if (seen.has(name)) return;
@@ -1781,7 +1782,7 @@ export class BoardApp {
       if (changed) this.emit({ type: "invitation", invitation });
       return invitation;
     });
-    this.routes.on("GET", "/api/comments", () => this.comments.list());
+    this.routes.on("GET", "/api/comments", () => this.comments.list().map((comment) => (this.comments.shotPending(comment) ? { ...comment, shotPending: true } : comment)));
     this.routes.on("GET", "/api/queue", () => queueOrder(this.comments.list()));
     this.routes.on("POST", "/api/comments", async (_p, body) => {
       const region = body.region === undefined || body.region === null ? null : (body.region as Region);
@@ -1802,8 +1803,9 @@ export class BoardApp {
       return comment;
     });
     this.routes.on("PATCH", "/api/comments/([^/]+)", ([id], body) => {
+      const before = this.comments.get(id!).status;
       const comment = this.comments.move(id!, typeof body.author === "string" ? body.author : USER, body.status as never, typeof body.rank === "number" ? body.rank : undefined);
-      this.emit({ type: "comment", comment, message: null });
+      this.emit({ type: "comment", comment, message: null, moved: comment.status !== before });
       return comment;
     });
   }
