@@ -487,6 +487,28 @@ mod tests {
         assert!(advice("me@lab: Permission denied (publickey).").is_none());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn closing_ends_a_connection_under_way_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+        let ssh = std::env::temp_dir().join(format!("canvae-slow-ssh-{}", std::process::id()));
+        std::fs::write(&ssh, "#!/bin/bash\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut device = crate::devices::from_settings("lab", "");
+        device.host = "192.0.2.1".into();
+        device.user = "me".into();
+        device.ssh = ssh.to_string_lossy().to_string();
+        let under_way = Arc::new(UnderWay::default());
+        let theirs = under_way.clone();
+        let connecting = std::thread::spawn(move || Link::open(route(&device).unwrap(), &theirs).err());
+        std::thread::sleep(Duration::from_millis(500));
+        let closing = Instant::now();
+        under_way.close(Duration::from_secs(5));
+        assert!(connecting.join().unwrap().is_some());
+        assert!(closing.elapsed() < Duration::from_secs(2));
+        let _ = std::fs::remove_file(&ssh);
+    }
+
     #[test]
     fn the_answer_of_the_start_is_read_past_the_login_shell() {
         assert_eq!(read_start("Welcome\ncanvae-missing Linux x86_64\n"), Some(Started::Missing("Linux x86_64".into())));
