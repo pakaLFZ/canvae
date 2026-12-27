@@ -55,7 +55,7 @@ const base = `http://localhost:${port}/${token}`;
 const browser = await chromium.launch();
 const errors: string[] = [];
 
-type Win = { __CANVAE_EDITOR__: { setCamera(c: object, o: object): void; setSelectedShapes(ids: string[]): void; getPageShapeIds(page: string): string[]; getCurrentPageId(): string } };
+type Win = { __CANVAE_EDITOR__: { setCamera(c: object, o: object): void; setSelectedShapes(ids: string[]): void; getSelectedShapes(): { id: string }[]; getPageShapeIds(page: string): string[]; getCurrentPageId(): string } };
 interface Held { types: string[]; html: string; text: string; png: number }
 try {
   if (!(await until(async () => (await fetch(`${base}/api/board/shell`).catch(() => null))?.ok ?? false, 15_000))) throw new Error("the server did not start");
@@ -92,6 +92,13 @@ try {
     await put(html, "from another program");
   };
 
+  /** The card a paste just made, once the page has selected it: a paste selects its cards when it ends, which would undo a selection made before. */
+  const pasted = async () => {
+    const id = await made();
+    await until(() => page.evaluate((id) => (window as unknown as Win).__CANVAE_EDITOR__.getSelectedShapes().some((shape) => shape.id.endsWith(`__${id}`)), id), 3000);
+    return id;
+  };
+
   await select("words");
   await page.keyboard.press(`${mod}+c`);
   const words = await until(async () => (await held()).html && held());
@@ -99,7 +106,7 @@ try {
   check("the plain text still names the card", !!words && words.text === `canvae card ${token}/main/words`, words && words.text);
   await asOther();
   await paste();
-  const text = await made();
+  const text = await pasted();
   check("and pasted back from outside they are the same words", !!text && readCard(text).text === WORDS, text && readCard(text).text);
 
   await select("table");
@@ -108,7 +115,7 @@ try {
   check("a copied table is an HTML table", !!table && /<th>Site<\/th>/.test(table.html) && /<td>A &#38; B<\/td><td>0\.31<\/td>|<td>A &amp; B<\/td><td>0\.31<\/td>/.test(table.html), table && table.html);
   await asOther();
   await paste();
-  const tableCard = await made();
+  const tableCard = await pasted();
   const data = tableCard && JSON.parse(readFileSync(join(cardsDir, tableCard, "data.json"), "utf8"));
   check("and pasted from outside it is a table card with its data beside it", JSON.stringify(data) === '{"table":{"columns":["Site","E"],"rows":[["A & B","0.31"],["C",""]]}}', data);
 
@@ -127,7 +134,7 @@ try {
   check("it says which card it came from", note?.place === `${token}/main/chart`, note?.place);
   await asOther();
   await paste();
-  const chartCard = await made();
+  const chartCard = await pasted();
   const state = await until(async () => {
     const view = (await (await fetch(`${base}/api/board/pages/main`)).json()) as { cards: { id: string; state?: { output?: { chart?: unknown }; error?: string } }[] };
     const card = view.cards.find((c) => c.id === chartCard);
@@ -141,22 +148,22 @@ try {
   await page.keyboard.press(`${mod}+c`);
   await until(async () => (await held()).png > 0);
   await paste();
-  const own = await made();
+  const own = await pasted();
   check("the board's own paste of a chart is still a full copy of the card", !!own && existsSync(join(cardsDir, own, "card.py")) && !existsSync(join(cardsDir, own, "data.json")), own);
 
   const attribute = (value: object) => JSON.stringify({ clip: 1, from: "elsewhere", ...value }).replaceAll('"', "&quot;");
   const png = await page.evaluate(() => Object.assign(document.createElement("canvas"), { width: 40, height: 20 }).toDataURL());
   await put(`<div data-clip="${attribute({ kind: "picture", title: "A slide", w: 640, h: 360 })}"><img src="${png}"></div>`);
   await paste();
-  const picture = await made();
+  const picture = await pasted();
   check("a picture from another program is an image card with its title and width", !!picture && readCard(picture).title === "A slide" && !!readCard(picture).embed?.endsWith(".png") && readCard(picture).w >= 600, picture && readCard(picture));
   await put("<table><tr><th>a</th></tr><tr><td>H<sub>2</sub>O</td></tr></table>");
   await paste();
-  const lone = await made();
+  const lone = await pasted();
   check("a table from any program is a table card", !!lone && readFileSync(join(cardsDir, lone, "data.json"), "utf8").includes("H₂O"), lone);
   await page.evaluate(() => navigator.clipboard.writeText("only words"));
   await paste();
-  const plain = await made();
+  const plain = await pasted();
   check("words with nothing else still make a text block", !!plain && readCard(plain).text === "only words", plain && readCard(plain));
   check("no page errors", !errors.length, errors);
 } catch (error) {
