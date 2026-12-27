@@ -68,6 +68,18 @@ try {
   const first = (await other.locator(".text-words", { hasText: "tall 0." }).boundingBox())!;
   check("a board whose first page is very tall opens on its first card, in a small window", first.x > 240 && first.x < 720 && first.y >= 0 && first.y < 480, first);
   await other.close();
+  await fetch(`${base}/api/pages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "blank", title: "Blank" }) });
+  const blank = await browser.newPage({ viewport: { width: 720, height: 480 } });
+  await blank.goto(`${base}/?page=blank`);
+  await blank.locator(".rail-row", { hasText: "Blank" }).waitFor({ timeout: 10_000 });
+  await blank.waitForTimeout(800);
+  await fetch(`${base}/api/pages/blank/cards`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "first", text: "first words", x: 12, y: 0, w: 336, h: 40 }) });
+  const words = blank.locator(".text-words", { hasText: "first words" });
+  await words.waitFor({ timeout: 10_000 });
+  await blank.waitForTimeout(400);
+  const seenAt = (await words.boundingBox())!;
+  check("an open, empty page shows the first card that comes from elsewhere, clear of the left panel", seenAt.x > 240 && seenAt.x < 720 && seenAt.y > 40 && seenAt.y < 480, seenAt);
+  await blank.close();
   await page.locator(".rail-row", { hasText: "Tall" }).click();
   check("so does the page opened from the list", await inView("tall 0."));
   await page.locator(".rail-row", { hasText: "One" }).click();

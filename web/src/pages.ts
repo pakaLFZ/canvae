@@ -74,8 +74,12 @@ function mirrorPages(loaded: Board): void {
   });
 }
 
+/** Take a fetched page in. An open, empty page whose first cards come from an agent or another window shows them, as opening it would; a card the user makes here is on the board before its fetch, and leaves the view where it is. */
 function put(fetched: Page | null): void {
-  if (fetched) mirrorPage(putPage(fetched));
+  if (!fetched) return;
+  const empty = !SHOT && fetched.id === currentPage() && hasCards(fetched.id) && !editor.getCurrentPageBounds();
+  mirrorPage(putPage(fetched));
+  if (empty) fitCards(editor, false);
 }
 
 /** Fetch the page unless its cards are in hand and fresh. */
