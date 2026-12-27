@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { Board } from "./Board";
 import { freeId, SETTLING } from "./CardShape";
 import { copyAndPasteCards } from "./clipboard";
-import { CommentLayer } from "./Comments";
+import { CommentLayer } from "./MarkBar";
 import { DrawingLayer } from "./Draw";
 import { InvitationDialog, InvitationHighlight } from "./Invitations";
 import { Box, editor, type Editor } from "./editor";

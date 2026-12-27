@@ -2,6 +2,7 @@
  * The one comment input every comment surface shares: the composer under a box on the canvas, the page comment bar at
  * the top of the Comments tab, and a thread's reply bar. A text box that grows with what is typed (up to six lines)
  * and a send button. Enter or the button sends, Shift+Enter starts a new line, Esc cancels where `onCancel` is given.
+ * In the bar on the canvas, Space with nothing typed puts the tool down, and marks can be sent without words.
  * It empties the moment a comment is sent (the comment shows at once, see `addComment`), so Enter pressed twice sends it once.
  */
 import { ArrowUp } from "lucide-react";
@@ -15,12 +16,21 @@ interface Props {
   label: string;
   onSend: (text: string) => Promise<unknown>;
   onCancel?: () => void;
+  /** The words, where the caller holds them. */
+  text?: string;
+  onText?: (text: string) => void;
+  /** Whether it may be sent without words: what is marked says enough. */
+  bare?: boolean;
+  /** What Space does in the empty bar, where a space says nothing. */
+  onLeave?: () => void;
   autoFocus?: boolean;
   className?: string;
 }
 
-export function CommentInput({ placeholder, label, onSend, onCancel, autoFocus, className }: Props) {
-  const [text, setText] = useState("");
+export function CommentInput({ placeholder, label, onSend, onCancel, text: held, onText, bare = false, onLeave, autoFocus, className }: Props) {
+  const [own, setOwn] = useState("");
+  const text = held ?? own;
+  const setText = onText ?? setOwn;
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const area = box.current;
@@ -30,9 +40,9 @@ export function CommentInput({ placeholder, label, onSend, onCancel, autoFocus, 
     area.style.height = `${Math.min(area.scrollHeight, line * MAX_LINES)}px`;
   }, [text]);
   const send = () => {
-    if (!text.trim()) return;
+    if (!text.trim() && !bare) return;
     void onSend(text.trim());
-    setText("");
+    if (held === undefined) setText("");
     box.current?.focus();
   };
   return (
@@ -48,6 +58,12 @@ export function CommentInput({ placeholder, label, onSend, onCancel, autoFocus, 
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();
+          /* An input method picks a word with Space and Enter; 229 is its key before the word has begun. */
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (e.key === " " && !text && onLeave) {
+            e.preventDefault();
+            onLeave();
+          }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             send();
@@ -55,7 +71,7 @@ export function CommentInput({ placeholder, label, onSend, onCancel, autoFocus, 
           if (e.key === "Escape" && onCancel) onCancel();
         }}
       />
-      <button className="comment-send" aria-label="Send" disabled={!text.trim()} onClick={send}>
+      <button className="comment-send" aria-label="Send" disabled={!text.trim() && !bare} onClick={send}>
         <ArrowUp size={15} strokeWidth={2} />
       </button>
     </div>
