@@ -4,10 +4,13 @@ use serde::{Deserialize, Serialize};
 use crate::agent_door::Door;
 use crate::front::{self, Behind, Front};
 use crate::ssh::{self, Link, Started};
+use crate::under_way::{self, UnderWay};
 use std::collections::HashMap;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use url::Url;
 
@@ -94,6 +97,12 @@ pub struct OwnServer {
     app: PathBuf,
     root: String,
     pid: u32,
+}
+
+impl Drop for OwnServer {
+    fn drop(&mut self) {
+        let _ = canvae(&self.app, &["stop", &self.root, "--pid", &self.pid.to_string()], Command::status);
+    }
 }
 
 /// What connecting a device came to.
@@ -288,63 +297,60 @@ pub fn door(app: &Path, config: &Config, kept: PathBuf) -> Door {
     }
 }
 
-/// Runs the bundled canvae (its bun runtime and source) through the user's login shell, so cards see the same PATH (python, conda) as in a terminal.
-#[cfg(not(windows))]
-fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let output = Command::new(shell)
-        .arg("-l")
-        .arg("-c")
-        .arg("exec \"$0\" \"$@\"")
-        .arg(app.join("bun"))
-        .arg(app.join("src").join("cli").join("main.ts"))
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("could not start canvae: {e}"))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    if !output.status.success() {
-        return Err(format!("canvae {} failed:\n{}{}", args.join(" "), stdout, String::from_utf8_lossy(&output.stderr)));
+/// The bundled canvae: its bun runtime and source, through the user's login shell, so cards see the same PATH (python, conda) as in a terminal; on Windows bun.exe directly, with no console window.
+fn bundled(app: &Path, args: &[&str]) -> Command {
+    let main = app.join("src").join("cli").join("main.ts");
+    let mut command;
+    if cfg!(windows) {
+        command = Command::new(app.join("bun.exe"));
+    } else {
+        command = Command::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()));
+        command.args(["-l", "-c", "exec \"$0\" \"$@\""]).arg(app.join("bun"));
     }
-    Ok(stdout)
+    command.arg(main).args(args);
+    command
 }
 
-/// Runs the bundled canvae on Windows: bun.exe directly, with no console window. Its output goes to a file rather than a pipe,
-/// because the detached server it starts would otherwise inherit the pipe and keep this call waiting until the server ends.
-/// Parameters: app, the bundled app folder; args, the canvae arguments. Returns what canvae printed, or the failure text.
-#[cfg(windows)]
-fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let out_path = std::env::temp_dir().join(format!("canvae-desktop-{}-{stamp}.out", std::process::id()));
-    let out_file = std::fs::File::create(&out_path).map_err(|e| format!("cannot write {}: {e}", out_path.display()))?;
-    let err_file = out_file.try_clone().map_err(|e| e.to_string())?;
-    let mut command = Command::new(app.join("bun.exe"));
-    windowless(&mut command);
-    let status = command
-        .arg(app.join("src").join("cli").join("main.ts"))
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(out_file)
-        .stderr(err_file)
-        .status()
-        .map_err(|e| format!("could not start canvae: {e}"));
-    let printed = std::fs::read_to_string(&out_path).unwrap_or_default();
-    let _ = std::fs::remove_file(&out_path);
-    if !status?.success() {
-        return Err(format!("canvae {} failed:\n{printed}", args.join(" ")));
+/// Runs the bundled canvae, started and waited for by `run`, and returns what it printed, or the failure text with it. The output goes to files rather than pipes, because on Windows the detached server it starts would inherit a pipe and keep this call waiting until the server ends.
+fn canvae(app: &Path, args: &[&str], run: impl Fn(&mut Command) -> std::io::Result<ExitStatus>) -> Result<String, String> {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let stamp = format!("canvae-desktop-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
+    let out = std::env::temp_dir().join(format!("{stamp}.out"));
+    let err = std::env::temp_dir().join(format!("{stamp}.err"));
+    let make = |file: &Path| std::fs::File::create(file).map_err(|e| format!("cannot write {}: {e}", file.display()));
+    let mut command = bundled(app, args);
+    windowless(&mut command).env("CANVAE_SAY_PID", "1").stdin(Stdio::null()).stdout(make(&out)?).stderr(make(&err)?);
+    let status = run(&mut command);
+    let read = |file: &Path| String::from_utf8_lossy(&std::fs::read(file).unwrap_or_default()).to_string();
+    let (printed, complaints) = (read(&out), read(&err));
+    let _ = std::fs::remove_file(&out);
+    let _ = std::fs::remove_file(&err);
+    if !status.map_err(|e| format!("could not start canvae: {e}"))?.success() {
+        return Err(format!("canvae {} failed:\n{printed}{complaints}", args.join(" ")));
     }
     Ok(printed)
 }
 
-fn start_local(app: &Path, device: &Device) -> Result<Outcome, String> {
+/// The process id of the server `canvae serve` was still waiting for when it ended.
+fn starting_pid(said: &str) -> Option<u32> {
+    let line = said.lines().find(|line| line.starts_with("canvae starting "))?;
+    line.rsplit_once("(pid ")?.1.trim_end_matches(')').parse().ok()
+}
+
+fn start_local(app: &Path, device: &Device, under_way: &UnderWay) -> Result<Outcome, String> {
     let root = expand(device.root.trim());
     let root_text = root.to_string_lossy().to_string();
+    let run = |command: &mut Command| under_way.status(command);
     if !root.join("canvae.json").exists() && !root.join("tabula.json").exists() {
-        canvae(app, &["init", &root_text, "--title", "canvae"])?;
+        canvae(app, &["init", &root_text, "--title", "canvae"], run)?;
     }
-    let stdout = canvae(app, &["serve", &root_text])?;
-    let port = served_port(&stdout).ok_or_else(|| format!("canvae serve printed no address:\n{stdout}"))?;
+    let stdout = canvae(app, &["serve", &root_text], run).inspect_err(|said| {
+        if let Some(pid) = starting_pid(said) {
+            under_way::end(pid, false);
+        }
+    })?;
     let own = started_pid(&stdout).map(|pid| OwnServer { app: app.to_path_buf(), root: root_text, pid });
+    let port = served_port(&stdout).ok_or_else(|| format!("canvae serve printed no address:\n{stdout}"))?;
     Ok(Outcome::Connected { behind: behind(port)?, link: None, own })
 }
 
@@ -359,13 +365,13 @@ fn behind(port: u16) -> Result<Behind, String> {
 }
 
 /// Connects a device. A host without canvae, or with an old copy of it, is asked about first; the connection made for that is handed back and used for the rest.
-pub fn connect(app: &Path, device: &Device, wish: &Wish, link: Option<Link>, step: &dyn Fn(&str)) -> Result<Outcome, String> {
+pub fn connect(app: &Path, device: &Device, wish: &Wish, link: Option<Link>, under_way: &Arc<UnderWay>, step: &dyn Fn(&str)) -> Result<Outcome, String> {
     if device.kind != "ssh" {
-        return start_local(app, device);
+        return start_local(app, device, under_way);
     }
     let mut link = match link {
         Some(link) => link,
-        None => Link::open(ssh::route(device)?)?,
+        None => Link::open(ssh::route(device)?, under_way)?,
     };
     if let Wish::SetUp(system) = wish {
         ssh::set_up(&link, app, VERSION, system, step)?;
@@ -390,9 +396,7 @@ pub fn stop(live: &mut Live) {
     }
     live.link = None;
     live.question = None;
-    if let Some(own) = live.own.take() {
-        let _ = canvae(&own.app, &["stop", &own.root, "--pid", &own.pid.to_string()]);
-    }
+    live.own = None;
 }
 
 /// Marks a connected device whose connection has ended, or whose canvae no longer answers.
@@ -418,6 +422,91 @@ mod tests {
     fn the_served_port_is_read_past_other_output() {
         assert_eq!(served_port("hello\nalready serving /x on http://127.0.0.1:4321/\n"), Some(4321));
         assert_eq!(served_port("nothing"), None);
+    }
+
+    /// A bundled canvae whose `serve` starts a stand-in server, says its process id, and takes `seconds` until the server answers. Returns the app folder, which also holds the boards.
+    #[cfg(unix)]
+    fn slow_app(name: &str, seconds: u32, before_the_server: u32) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let app = std::env::temp_dir().join(format!("canvae-slow-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&app);
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("canvae.json"), "{}").unwrap();
+        let script = format!("#!/bin/bash\ncd \"$(dirname \"$0\")\"\n[ \"$2\" = serve ] || {{ echo \"$@\" > stopped; exit; }}\nsleep {before_the_server}\nsleep 60 > /dev/null 2>&1 &\necho $! > server\necho \"canvae starting $3 (pid $!)\"\nsleep {seconds}\necho \"canvae serving $3 on http://127.0.0.1:$(cat port)/ (pid $!, log x)\"\n");
+        std::fs::write(app.join("bun"), script).unwrap();
+        std::fs::set_permissions(app.join("bun"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        app
+    }
+
+    #[cfg(unix)]
+    fn start_and_close(app: &Path, after: Duration) -> (Result<Outcome, String>, Duration) {
+        let mut device = default_config().devices.remove(0);
+        device.root = app.to_string_lossy().to_string();
+        let under_way = Arc::new(UnderWay::default());
+        let (theirs, app) = (under_way.clone(), app.to_path_buf());
+        let start = under_way.start();
+        let starting = std::thread::spawn(move || {
+            let outcome = start_local(&app, &device, &theirs);
+            drop(start);
+            outcome
+        });
+        std::thread::sleep(after);
+        let closing = Instant::now();
+        under_way.close(Duration::from_secs(5));
+        let took = closing.elapsed();
+        (starting.join().unwrap(), took)
+    }
+
+    #[cfg(unix)]
+    fn server_runs(app: &Path) -> bool {
+        let pid = std::fs::read_to_string(app.join("server")).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        let state = Command::new("ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();
+        !state.stdout.is_empty() && !state.stdout.starts_with(b"Z")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_while_the_server_starts_leaves_none() {
+        let app = slow_app("server", 30, 0);
+        let (outcome, took) = start_and_close(&app, Duration::from_secs(3));
+        assert!(outcome.is_err());
+        assert!(took < Duration::from_secs(3), "{took:?}");
+        assert!(!server_runs(&app));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_before_there_is_a_server_starts_none() {
+        let app = slow_app("early", 30, 30);
+        let (outcome, took) = start_and_close(&app, Duration::from_secs(1));
+        assert!(outcome.is_err());
+        assert!(took < Duration::from_secs(3), "{took:?}");
+        assert!(!app.join("server").exists());
+        let (outcome, _) = start_and_close(&slow_app("never", 0, 0), Duration::ZERO);
+        assert!(outcome.is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_the_app_did_not_start_is_left_alone() {
+        let app = slow_app("found", 0, 0);
+        std::fs::write(app.join("bun"), "#!/bin/bash\necho \"already serving $3 on http://127.0.0.1:1/\"\nsleep 30\n").unwrap();
+        let (outcome, _) = start_and_close(&app, Duration::from_secs(1));
+        assert!(outcome.is_err());
+        assert!(!app.join("stopped").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_server_that_never_answers_is_stopped_again() {
+        let app = slow_app("silent", 0, 0);
+        std::fs::write(app.join("port"), free_port().unwrap().to_string()).unwrap();
+        let mut device = default_config().devices.remove(0);
+        device.root = app.to_string_lossy().to_string();
+        assert!(start_local(&app, &device, &UnderWay::default()).is_err());
+        assert!(std::fs::read_to_string(app.join("stopped")).unwrap().contains("--pid"));
+        under_way::end(std::fs::read_to_string(app.join("server")).unwrap().trim().parse().unwrap(), true);
     }
 
     #[test]

@@ -2,12 +2,14 @@
 
 use crate::devices::{expand, home, windowless, Device};
 use crate::ssh_hosts::{self, Resolved};
+use crate::under_way::{Held, UnderWay};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How to reach a device: worked out anew at each connect, so a change in the ssh settings counts at once.
@@ -106,14 +108,14 @@ impl Route {
     }
 
     /// The key the host shows now. ssh writes it into an empty file of its own and tries no login, so ports, aliases and jump hosts count as they do for the real connection.
-    pub fn host_key(&self) -> Result<Vec<HostKey>, String> {
+    pub fn host_key(&self, under_way: &UnderWay) -> Result<Vec<HostKey>, String> {
         let file = scratch()?.join("host-key");
         let _ = std::fs::remove_file(&file);
         let mut first = Vec::new();
         for option in [format!("UserKnownHostsFile=\"{}\"", file.display()), "GlobalKnownHostsFile=none".into(), "StrictHostKeyChecking=accept-new".into(), "HashKnownHosts=no".into(), "PreferredAuthentications=none".into()] {
             first.extend(["-o".to_string(), option]);
         }
-        let done = self.command(&first).arg(&self.host.alias).arg("true").output().map_err(|e| format!("cannot run ssh: {e}"))?;
+        let done = under_way.output(self.command(&first).arg(&self.host.alias).arg("true")).map_err(|e| format!("cannot run ssh: {e}"))?;
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         let _ = std::fs::remove_file(&file);
         let mut keys = Vec::new();
@@ -168,7 +170,7 @@ pub fn advice(said: &str) -> Option<&'static str> {
 
 /// True when trying again by itself makes sense: the network or the host was away. A refused key or an unknown host needs the user.
 pub fn passes(said: &str) -> bool {
-    ["timed out", "Could not resolve", "unreachable", "No route to host", "Connection refused", "Connection reset", "Connection closed", "closed by remote host", "Broken pipe", "not responding", "the connection was lost"].iter().any(|word| said.contains(word))
+    ["timed out", "Could not resolve", "unreachable", "No route to host", "Connection refused", "Connection reset", "Connection closed", "closed by remote host", "Broken pipe", "not responding", "the connection was lost", "does not answer"].iter().any(|word| said.contains(word))
 }
 
 /// A folder only this user can open, for the connections' sockets.
@@ -198,31 +200,30 @@ fn take_errors(child: &mut Child) -> String {
 pub struct Link {
     pub route: Route,
     control: Option<PathBuf>,
-    child: Option<Child>,
+    child: Option<Held>,
+    under_way: Arc<UnderWay>,
 }
 
 impl Link {
-    pub fn open(route: Route) -> Result<Link, String> {
+    pub fn open(route: Route, under_way: &Arc<UnderWay>) -> Result<Link, String> {
         if cfg!(windows) {
-            return Ok(Link { route, control: None, child: None });
+            return Ok(Link { route, control: None, child: None, under_way: under_way.clone() });
         }
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         let control = scratch()?.join(COUNT.fetch_add(1, Ordering::Relaxed).to_string());
         let first = ["-o".to_string(), "ControlMaster=yes".into(), "-o".into(), format!("ControlPath={}", control.display())];
-        let mut child = hold(route.command(&first).arg("-T").arg(&route.host.alias).arg("cat > /dev/null"))?;
+        let mut child = hold(under_way, route.command(&first).arg("-T").arg(&route.host.alias).arg("cat > /dev/null"))?;
         let started = Instant::now();
         while !control.exists() {
-            if let Ok(Some(_)) = child.try_wait() {
-                return Err(route.explain(&take_errors(&mut child)));
+            if let Ok(Some(_)) = child.child.try_wait() {
+                return Err(route.explain(&take_errors(&mut child.child)));
             }
             if started.elapsed() > Duration::from_secs(60) {
-                let _ = child.kill();
-                let _ = child.wait();
                 return Err(format!("{} timed out while logging in", route.host.alias));
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        Ok(Link { route, control: Some(control), child: Some(child) })
+        Ok(Link { route, control: Some(control), child: Some(child), under_way: under_way.clone() })
     }
 
     /// An ssh command for this host over the connection there is; where it is gone, `ProxyCommand=false` keeps ssh from opening a second one.
@@ -237,7 +238,7 @@ impl Link {
     pub fn run(&self, script: &str, input: Option<Stdio>) -> Result<String, String> {
         let mut command = self.command();
         command.arg(&self.route.host.alias).arg(format!("bash -lc {}", quote(script)));
-        let done = command.stdin(input.unwrap_or_else(Stdio::null)).output().map_err(|e| format!("cannot run ssh: {e}"))?;
+        let done = self.under_way.output(command.stdin(input.unwrap_or_else(Stdio::null))).map_err(|e| format!("cannot run ssh: {e}"))?;
         let Output { status, stdout, stderr } = done;
         let stdout = String::from_utf8_lossy(&stdout).to_string();
         if status.success() {
@@ -250,21 +251,19 @@ impl Link {
     pub fn forward(&mut self, port: u16, remote: u16) -> Result<(), String> {
         let between = format!("{port}:127.0.0.1:{remote}");
         if self.control.is_some() {
-            let done = self.command().args(["-O", "forward", "-L", &between]).arg(&self.route.host.alias).output().map_err(|e| format!("cannot run ssh: {e}"))?;
+            let done = self.under_way.output(self.command().args(["-O", "forward", "-L", &between]).arg(&self.route.host.alias)).map_err(|e| format!("cannot run ssh: {e}"))?;
             if !done.status.success() {
                 return Err(format!("the ssh forward did not open: {}", String::from_utf8_lossy(&done.stderr).trim()));
             }
             return Ok(());
         }
-        let mut child = hold(self.route.command(&[]).args(["-T", "-o", "ExitOnForwardFailure=yes", "-L", &between]).arg(&self.route.host.alias).arg("cat > /dev/null"))?;
+        let mut child = hold(&self.under_way, self.route.command(&[]).args(["-T", "-o", "ExitOnForwardFailure=yes", "-L", &between]).arg(&self.route.host.alias).arg("cat > /dev/null"))?;
         let started = Instant::now();
         while TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(300)).is_err() {
-            if let Ok(Some(_)) = child.try_wait() {
-                return Err(self.route.explain(&take_errors(&mut child)));
+            if let Ok(Some(_)) = child.child.try_wait() {
+                return Err(self.route.explain(&take_errors(&mut child.child)));
             }
             if started.elapsed() > Duration::from_secs(20) {
-                let _ = child.kill();
-                let _ = child.wait();
                 return Err(format!("the ssh forward to {} timed out", self.route.host.alias));
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -275,7 +274,7 @@ impl Link {
 
     /// What ssh said when the connection has ended; None while it lives.
     pub fn ended(&mut self) -> Option<String> {
-        let child = self.child.as_mut()?;
+        let child = &mut self.child.as_mut()?.child;
         match child.try_wait() {
             Ok(Some(_)) => Some(take_errors(child).trim().to_string()),
             _ => None,
@@ -285,18 +284,15 @@ impl Link {
 
 impl Drop for Link {
     fn drop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.child = None;
         if let Some(control) = &self.control {
             let _ = std::fs::remove_file(control);
         }
     }
 }
 
-fn hold(command: &mut Command) -> Result<Child, String> {
-    command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| format!("cannot run ssh: {e}"))
+fn hold(under_way: &Arc<UnderWay>, command: &mut Command) -> Result<Held, String> {
+    under_way.hold(command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())).map_err(|e| format!("cannot run ssh: {e}"))
 }
 
 pub fn quote(text: &str) -> String {
@@ -412,7 +408,7 @@ pub fn set_up(link: &Link, app: &Path, want: &str, system: &str, step: &dyn Fn(&
         step(&format!("{host} has no internet, fetching here"));
         let here = scratch()?.join("fetch");
         let _ = std::fs::remove_dir_all(&here);
-        let fetched = fetch_here(app, &bun, &here, &url, &names).and_then(|_| {
+        let fetched = fetch_here(&link.under_way, app, &bun, &here, &url, &names).and_then(|_| {
             step(&format!("Copying it to {host}"));
             send(link, &here, &["bun", "node_modules"], "cd ~/.canvae/app/.new && rm -rf node_modules package bun .cache && tar -xzf -")
         });
@@ -423,21 +419,21 @@ pub fn set_up(link: &Link, app: &Path, want: &str, system: &str, step: &dyn Fn(&
     link.run(&FINISH.replace("@WANT@", &quote(want)), None).map(|_| ())
 }
 
-fn done(command: &mut Command) -> Result<(), String> {
-    let output = windowless(command).stdin(Stdio::null()).output().map_err(|e| format!("cannot run {}: {e}", command.get_program().to_string_lossy()))?;
+fn done(under_way: &UnderWay, command: &mut Command) -> Result<(), String> {
+    let output = under_way.output(windowless(command).stdin(Stdio::null())).map_err(|e| format!("cannot run {}: {e}", command.get_program().to_string_lossy()))?;
     if output.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stderr).trim().to_string()) }
 }
 
-fn fetch_here(app: &Path, bun: &Path, here: &Path, url: &str, names: &[&str; 3]) -> Result<(), String> {
+fn fetch_here(under_way: &UnderWay, app: &Path, bun: &Path, here: &Path, url: &str, names: &[&str; 3]) -> Result<(), String> {
     std::fs::create_dir_all(here).map_err(|e| e.to_string())?;
     for file in ["package.json", "bun.lock"] {
         std::fs::copy(app.join(file), here.join(file)).map_err(|e| e.to_string())?;
     }
-    done(Command::new("curl").args(["-fsSL", "--connect-timeout", "15", "--max-time", "900", "-o", "bun.tgz", url]).current_dir(here))?;
-    done(Command::new("tar").args(["-xzf", "bun.tgz"]).current_dir(here))?;
+    done(under_way, Command::new("curl").args(["-fsSL", "--connect-timeout", "15", "--max-time", "900", "-o", "bun.tgz", url]).current_dir(here))?;
+    done(under_way, Command::new("tar").args(["-xzf", "bun.tgz"]).current_dir(here))?;
     std::fs::rename(here.join("package").join("bin").join("bun"), here.join("bun")).map_err(|e| e.to_string())?;
     let [os, cpu, libc] = names;
-    done(Command::new(bun).args(["install", "--production", "--frozen-lockfile"]).args([format!("--os={os}"), format!("--cpu={cpu}"), format!("--libc={libc}")]).current_dir(here))
+    done(under_way, Command::new(bun).args(["install", "--production", "--frozen-lockfile"]).args([format!("--os={os}"), format!("--cpu={cpu}"), format!("--libc={libc}")]).current_dir(here))
 }
 
 /// Packs files of `from` and unpacks them on the host with `script`.
@@ -484,11 +480,33 @@ mod tests {
         device.host = "192.0.2.1".into();
         device.user = "me".into();
         device.ssh = "/no/such/ssh".into();
-        let said = Link::open(route(&device).unwrap()).and_then(|link| link.run("true", None)).err().unwrap();
+        let said = Link::open(route(&device).unwrap(), &Arc::default()).and_then(|link| link.run("true", None)).err().unwrap();
         assert!(advice(&said).is_some(), "{said}");
         assert!(!passes(&said));
         assert!(advice("cannot run ssh: program not found").is_some());
         assert!(advice("me@lab: Permission denied (publickey).").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_ends_a_connection_under_way_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+        let ssh = std::env::temp_dir().join(format!("canvae-slow-ssh-{}", std::process::id()));
+        std::fs::write(&ssh, "#!/bin/bash\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut device = crate::devices::from_settings("lab", "");
+        device.host = "192.0.2.1".into();
+        device.user = "me".into();
+        device.ssh = ssh.to_string_lossy().to_string();
+        let under_way = Arc::new(UnderWay::default());
+        let theirs = under_way.clone();
+        let connecting = std::thread::spawn(move || Link::open(route(&device).unwrap(), &theirs).err());
+        std::thread::sleep(Duration::from_millis(500));
+        let closing = Instant::now();
+        under_way.close(Duration::from_secs(5));
+        assert!(connecting.join().unwrap().is_some());
+        assert!(closing.elapsed() < Duration::from_secs(2));
+        let _ = std::fs::remove_file(&ssh);
     }
 
     #[test]

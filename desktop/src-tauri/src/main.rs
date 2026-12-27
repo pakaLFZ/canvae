@@ -3,6 +3,7 @@
 mod front;
 mod ssh;
 mod ssh_hosts;
+mod under_way;
 mod agent_door;
 #[cfg(target_os = "macos")]
 mod agent_menu;
@@ -13,6 +14,7 @@ mod portable;
 use devices::{Config, Device, Live, Outcome, Shown, Wish};
 use front::Front;
 use ssh::HostKey;
+use under_way::UnderWay;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -28,6 +30,7 @@ struct Shell {
     bundled: PathBuf,
     config: Mutex<Config>,
     lives: Mutex<HashMap<String, Live>>,
+    under_way: Arc<UnderWay>,
     shown: Arc<Mutex<Option<Url>>>,
     /// The host keys shown to the user last, with the way to their host: exactly these are trusted.
     keys: Mutex<Option<(ssh::Route, Vec<HostKey>)>>,
@@ -91,6 +94,7 @@ fn start(app: &AppHandle, id: &str, wish: Wish) {
     };
     let app = app.clone();
     let id = id.to_string();
+    let starting = (chosen.kind != "ssh").then(|| shell.under_way.start());
     std::thread::spawn(move || {
         let shell = app.state::<Shell>();
         let step = |text: &str| {
@@ -98,7 +102,7 @@ fn start(app: &AppHandle, id: &str, wish: Wish) {
                 live.step = text.into();
             }
         };
-        let result = devices::connect(&shell.bundled, &chosen, &wish, link, &step);
+        let result = devices::connect(&shell.bundled, &chosen, &wish, link, &shell.under_way, &step);
         {
             let mut lives = shell.lives.lock().unwrap();
             let live = lives.entry(id.clone()).or_default();
@@ -126,6 +130,7 @@ fn start(app: &AppHandle, id: &str, wish: Wish) {
                 }
             }
         }
+        drop(starting);
         show_if_chosen(&app, &id);
     });
 }
@@ -325,7 +330,7 @@ async fn agent_line() -> Option<String> {
 async fn host_key_scan(app: AppHandle, id: String) -> Result<Vec<HostKey>, String> {
     let shell = app.state::<Shell>();
     let route = ssh::route(&device(&shell, &id)?)?.unknown()?;
-    let keys = route.host_key()?;
+    let keys = route.host_key(&shell.under_way)?;
     *shell.keys.lock().unwrap() = Some((route, keys.clone()));
     Ok(keys)
 }
@@ -377,6 +382,7 @@ fn main() {
                 bundled,
                 config: Mutex::new(config),
                 lives: Mutex::new(HashMap::new()),
+                under_way: Arc::default(),
                 shown: shown.clone(),
                 keys: Mutex::new(None),
             });
@@ -437,6 +443,10 @@ fn main() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             let shell = app.state::<Shell>();
+            for window in app.webview_windows().values() {
+                let _ = window.hide();
+            }
+            shell.under_way.close(Duration::from_secs(5));
             let mut lives = shell.lives.lock().unwrap();
             for live in lives.values_mut() {
                 devices::stop(live);
