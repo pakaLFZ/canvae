@@ -56,6 +56,7 @@ const stop = async () => {
   await until(() => server.exitCode !== null || server.signalCode !== null);
 };
 const watchers: ReturnType<typeof watching>[] = [];
+let asker: ChildProcess | null = null;
 const browser = await chromium.launch();
 try {
   await start();
@@ -78,8 +79,20 @@ try {
   canvae("board", "set", "--figure-numbers");
   const outline = canvae("outline").split("\n");
   check("the outline prints the figure numbers the board shows", outline.some((line) => line.includes("figure ") && line.endsWith('"Fig. 1. Energy"')) && !outline.some((line) => line.includes("words ") && line.includes("Fig.")), outline);
-  await fetch(`${origin}/api/boards/${token}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ figureNumbers: false }) });
-  check("and none again once they are turned off", !canvae("outline").includes("Fig."));
+  const unnumbered = run(["board", "set", "--no-figure-numbers"]);
+  check("and none again once --no-figure-numbers turns them off", unnumbered.status === 0 && !canvae("outline").includes("Fig."), unnumbered.stderr);
+
+  const cardFile = join(boardDir, "pages", "main", "cards", "figure", "card.json");
+  const styled = () => JSON.parse(readFileSync(cardFile, "utf8")) as { tableStyle?: object; columnWidths?: number[] };
+  canvae("card", "set", "figure", "--page", "main", "--table-style", '{"border": "grid"}', "--column-widths", "120,auto");
+  const wasStyled = !!styled().tableStyle && !!styled().columnWidths;
+  const plain = run(["card", "set", "figure", "--page", "main", "--no-table-style", "--no-column-widths"]);
+  check("--no-table-style and --no-column-widths clear what was set", wasStyled && plain.status === 0 && !styled().tableStyle && !styled().columnWidths, [plain.stderr, styled()]);
+  const bare = run(["var", "add", "alone", "--number", "0,9", "--value", "1", "--page", "main", "--no-control"]);
+  check("var add --no-control makes the variable and no card for it", bare.status === 0 && canvae("outline").includes("alone=1") && !/ control /.test(canvae("outline")), bare.stderr);
+  canvae("card", "set", "figure", "--page", "main", "--no-fixed");
+  check("--no-fixed still takes a switch off", !(JSON.parse(readFileSync(cardFile, "utf8")) as { fixed?: boolean }).fixed);
+  canvae("card", "set", "figure", "--page", "main", "--fixed");
 
   const elsewhere = run(["outline", "--board", token, "--page", "main"], dir);
   check("a copied page's command reads it from any folder", elsewhere.stdout.includes('page main "Main"'), elsewhere.stderr);
@@ -132,8 +145,17 @@ try {
   await page.goto(`${base}/?page=main`);
   await page.getByRole("button", { name: "Show comments" }).click();
   await page.locator('.thread[data-status="open"]', { hasText: "larger" }).waitFor({ timeout: 10_000 });
+  const asking = (asker = spawn(process.execPath, [main, "invite", "--page", "main", "--text", "Look", "--wait"], { cwd: boardDir, env, stdio: ["ignore", "pipe", "pipe"] }));
+  const asked = { out: "", err: "", code: null as number | null };
+  asking.stdout.on("data", (chunk: Buffer) => (asked.out += chunk));
+  asking.stderr.on("data", (chunk: Buffer) => (asked.err += chunk));
+  asking.on("close", (code) => (asked.code = code));
+  await until(async () => canvae("invitations", "--pending").includes("Look"));
+  await new Promise((r) => setTimeout(r, 500));
   await stop();
   await until(() => live.code !== null);
+  await until(() => asked.code !== null);
+  check("invite --wait says the server has stopped and exits 2, and gives no answer", asked.code === 2 && asked.out === "" && asked.err === `canvae: the server has stopped; start it again with: canvae serve ${root}\n`, asked);
   check("when the server stops, watch says so in one line and exits 2", live.code === 2 && live.err === `canvae: the server has stopped; start it again with: canvae serve ${root}\n`, [live.code, live.err]);
   const file = join(boardDir, ".canvae", "comments", second.id, "comment.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), status: "answered" }));
@@ -151,6 +173,7 @@ try {
 } finally {
   await browser.close();
   for (const one of watchers) one.child.kill();
+  asker?.kill();
   await stop();
   rmSync(dir, { recursive: true, force: true });
 }
