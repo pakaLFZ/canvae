@@ -8,13 +8,15 @@ main{width:min(380px,calc(100vw - 48px));display:grid;gap:6px;justify-items:cent
 .spin{width:11px;height:11px;border:1.5px solid rgb(0 0 0/.1);border-top-color:rgb(0 0 0/.6);border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 .error{margin:4px 0 0;max-height:96px;overflow:auto;color:#767676;font-size:11px;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+#key{margin-top:6px}
+#key .cvd-more{display:grid;gap:8px;justify-items:center}
 .row{display:flex;gap:6px;margin-top:10px}
 [hidden]{display:none!important}
 </style></head><body><main id="screen">
 <div class="line"><span id="mark" class="spin"></span><span id="title">Starting canvae</span></div>
 <div class="place" id="place"></div>
 <div class="error" id="error" hidden></div>
-<div id="key"></div>
+<div id="key" class="cvd"></div>
 <div class="row cvd" id="actions" hidden>
   <button class="cvd-pill solid" id="retry">Reconnect</button>
   <button class="cvd-pill solid" id="setup">Set up</button>
@@ -32,12 +34,13 @@ const words = {
 };
 let chosen = null;
 let moving = false;
-/** Goes on to the board: this address again when a device's page was asked for here, else the device's first page. */
+/** Goes on to the board: this address again when a device's page was asked for here, else the device's first page. Asked again while this screen still stands: WebKit drops a load without a word when the process it chose for it has ended. */
 function go() {
   if (moving) return;
   moving = true;
+  setTimeout(() => { moving = false; if (chosen.state === "connected") go(); }, 3000);
   if (location.hostname === "127.0.0.1") location.reload();
-  else invoke("device_open", { id: chosen.id }).catch(() => { moving = false; });
+  else invoke("device_open", { id: chosen.id }).catch(() => {});
 }
 /** Draws the chosen device's state: what is being done while it connects, the question about canvae there, or that it can't be reached and the ways on. */
 function draw(states) {
@@ -52,12 +55,12 @@ function draw(states) {
   $("error").hidden = !failed;
   $("error").textContent = chosen.error;
   $("actions").hidden = false;
-  $("retry").hidden = !failed;
   $("setup").hidden = !asks;
   $("setup").textContent = asks ? asks.yes : "";
   $("later").hidden = !asks || chosen.question.what !== "update";
   const key = failed ? shell.hostKey(chosen) : null;
   $("key").replaceChildren(...(key ? [key] : []));
+  $("retry").hidden = !failed || !!(key && key.querySelector("button"));
 }
 $("retry").onclick = () => shell.reconnect(chosen.id);
 $("setup").onclick = () => shell.answer(chosen.id, true);

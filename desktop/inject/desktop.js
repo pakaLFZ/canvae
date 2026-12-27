@@ -199,7 +199,8 @@
     if (!/Host key verification failed|host key is known/i.test(error)) return null;
     const keys = hostKeys[device.id];
     const panel = h("div", { class: "cvd-more", style: "margin-top:0" });
-    if (!keys) {
+    if (!keys || keys.error) {
+      if (keys) panel.append(h("pre", { class: "cvd-error" }, keys.error));
       panel.append(h("p", { class: "cvd-note" }, `This computer has not met ${device.name} yet. Fetch its key and compare the fingerprint with the host's before trusting it.`));
       panel.append(h("div", null, h("button", { class: "cvd-pill outline", onclick: async () => {
         hostKeys[device.id] = { loading: true };
@@ -208,7 +209,6 @@
         render();
       } }, "Fetch host key")));
     } else if (keys.loading) panel.append(h("p", { class: "cvd-note" }, "Fetching host key…"));
-    else if (keys.error) panel.append(h("pre", { class: "cvd-error" }, keys.error));
     else {
       panel.append(h("pre", { class: "cvd-keys" }, keys.list.map((k) => `${k.host}  ${k.kind}\n${k.fingerprint}`).join("\n")));
       panel.append(h("div", null, h("button", { class: "cvd-pill solid", onclick: async () => {
