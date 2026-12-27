@@ -15,3 +15,4 @@ desktop/icon.png
 desktop/src-tauri/gen/
 desktop/src-tauri/icons/android/
 desktop/src-tauri/icons/ios/
+desktop/*-windows-portable.exe

@@ -4,6 +4,8 @@ mod front;
 mod ssh;
 mod ssh_hosts;
 mod devices;
+#[cfg(windows)]
+mod portable;
 
 use devices::{Config, Device, Live, Outcome, Shown, Wish};
 use front::Front;
@@ -337,6 +339,11 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn main() {
+    // Windows: the folder the app runs on is inside the exe; elsewhere, and in a development build, it is the bundle's.
+    #[cfg(windows)]
+    let carried = portable::folder("canvae");
+    #[cfg(not(windows))]
+    let carried: Option<PathBuf> = None;
     let shown: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -355,7 +362,7 @@ fn main() {
             let chosen = config.chosen.clone();
             app.manage(Shell {
                 file,
-                bundled: app.path().resource_dir()?.join("app"),
+                bundled: carried.map_or_else(|| app.path().resource_dir().map(|place| place.join("app")), Ok)?,
                 config: Mutex::new(config),
                 lives: Mutex::new(HashMap::new()),
                 shown: shown.clone(),
