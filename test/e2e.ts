@@ -1435,7 +1435,7 @@ try {
   await lv.waitForTimeout(800);
   const levels = await lv.$$eval(".section-card", (els) => els.map((el) => { const frame = getComputedStyle(el.querySelector(".section-frame")!); return [el.querySelector(".section-name")!.textContent, (el as HTMLElement).dataset.level, frame.backgroundColor, `${frame.borderTopColor} ${frame.borderTopWidth}`]; }));
   const level = (name: string) => levels.find((l) => l[0] === name) ?? [];
-  check("sections read by level: a top-level ground (tint, no line), a frame inside it (no fill, ink line), a lighter frame a level deeper", level("Outer")[1] === "ground" && /^rgba\(0, 0, 0, 0\.04\d*\)$/.test(level("Outer")[2] ?? "") && level("Plain")[1] === "frame" && level("Plain")[2] === "rgba(0, 0, 0, 0)" && level("Plain")[3] === "rgb(0, 0, 0) 1px" && level("Deeper")[1] === "inner" && level("Deeper")[3] === "rgb(143, 143, 143) 1px", JSON.stringify(levels));
+  check("sections read by level: a top-level ground (tint, no line), a frame inside it (no fill, ink line), a lighter frame a level deeper", level("Outer")[1] === "ground" && /^rgba\(0, 0, 0, 0\.04\d*\)$/.test(level("Outer")[2] ?? "") && level("Plain")[1] === "frame" && level("Plain")[2] === "rgba(0, 0, 0, 0)" && level("Plain")[3] === "rgb(17, 17, 17) 1px" && level("Deeper")[1] === "inner" && level("Deeper")[3] === "rgb(107, 107, 107) 1px", JSON.stringify(levels));
   const layers = await lv.$$eval(".react-flow__node", (els) => els.map((el) => [(el.querySelector(".section-name")?.textContent ?? el.querySelector(".text-card")?.textContent ?? "").trim(), Number(getComputedStyle(el).zIndex)]));
   const layerOf = (name: string) => layers.find((l) => l[0] === name)?.[1] as number;
   check("a nested section lies over the section holding it, and every card over every section", layerOf("Outer") < layerOf("Plain") && layerOf("Plain") < layerOf("Deeper") && layerOf("Deeper") < layerOf("held"), JSON.stringify(layers));
@@ -1516,7 +1516,7 @@ try {
   const keptWords = (await sp.locator(".markdown h1").boundingBox())!;
   await sp.mouse.dblclick(keptWords.x + 20, keptWords.y + 10);
   const keptEditing = await sp.waitForFunction(() => document.activeElement?.classList.contains("text-edit"), null, { timeout: 10_000 }).then(() => true, () => false);
-  await sp.keyboard.press("Control+End");
+  await sp.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
   await sp.keyboard.type("Typed on the board.");
   await sp.mouse.click(1000, 650);
   check("double-clicking a text block shown from a file edits it and saves into the file", keptEditing && (await until(() => readFileSync(join(dir, "kept.md"), "utf8").endsWith("Typed on the board."))), JSON.stringify(readFileSync(join(dir, "kept.md"), "utf8")));
@@ -1533,7 +1533,8 @@ try {
   await sp.locator(".text-words").first().waitFor({ timeout: 20_000 });
   await sp.click(".rail-toggle");
   const dockWidths = async () => await sp.locator(".dock-page").evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().width)));
-  await sp.waitForTimeout(500);
+  await sp.locator(".dock-page").last().waitFor();
+  await sp.waitForFunction(() => [...document.querySelectorAll(".dock-page")].every((button) => button.getAnimations().every((one) => one.playState === "finished")));
   const shutWidths = await dockWidths();
   await sp.hover(`.dock-page[aria-label="Source text"]`);
   await sp.waitForTimeout(500);
