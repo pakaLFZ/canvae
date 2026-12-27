@@ -356,6 +356,18 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
   return answer;
 }
 
+/** `call` for what the user has typed: while the server can't be reached the request waits and is sent again, so the words are not lost. A refusal still ends it. */
+export async function callOnceBack(method: string, path: string, body: unknown): Promise<unknown> {
+  while (true) {
+    try {
+      return await call(method, path, body);
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      await new Promise((again) => setTimeout(again, 3000));
+    }
+  }
+}
+
 let shellAsks = 0;
 
 /** The board with its pages named and counted but not their cards (`GET /api/board/shell`); the pages already fetched keep their cards. Null when a later call has overtaken this one. */
@@ -414,6 +426,9 @@ export async function loadComments(): Promise<void> {
 
 export const saveCard = (page: string, card: string, patch: Partial<Pick<Card, "x" | "y" | "w" | "h" | "title" | "text">> & Record<string, unknown>) =>
   call("PATCH", `/api/pages/${page}/cards/${card}`, { ...patch, from: TAB });
+
+/** Keep a text block's words, however long the server is away. */
+export const saveText = (page: string, card: string, text: string) => callOnceBack("PATCH", `/api/pages/${page}/cards/${card}`, { text, from: TAB });
 
 export const fitCard = (page: string, card: string, h: number) => call("PATCH", `/api/pages/${page}/cards/${card}`, { h, fit: true });
 
@@ -574,7 +589,7 @@ export async function addComment(page: string, region: [number, number, number, 
   };
   comments.set([...comments.get(), shown]);
   try {
-    const saved = (await call("POST", "/api/comments", { page, region, text, nonce, cards, where: seen?.where })) as BoardComment;
+    const saved = (await callOnceBack("POST", "/api/comments", { page, region, text, nonce, cards, where: seen?.where })) as BoardComment;
     const others = comments.get().filter((comment) => comment.id !== shown.id && comment.id !== saved.id);
     comments.set([...others, saved]);
     void seen?.send(saved.id, 0);
@@ -591,7 +606,7 @@ export async function replyComment(id: string, text: string, seen?: Seen | null)
   const withMessage = (comment: BoardComment): BoardComment => ({ ...comment, thread: [...comment.thread, message], status: "open", updatedAt: message.at });
   comments.set(comments.get().map((comment) => (comment.id === id ? withMessage(comment) : comment)));
   try {
-    const saved = (await call("POST", `/api/comments/${id}/messages`, { text, where: seen?.where })) as BoardComment;
+    const saved = (await callOnceBack("POST", `/api/comments/${id}/messages`, { text, where: seen?.where })) as BoardComment;
     comments.set(comments.get().map((comment) => (comment.id === id ? saved : comment)));
     void seen?.send(id, saved.thread.length - 1);
   } catch {

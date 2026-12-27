@@ -36,6 +36,8 @@ ln -s "$PWD/bin/canvae" ~/.local/bin/canvae
 | A remote machine, through VS Code (Remote-SSH) | Run `canvae home` in VS Code's terminal on that machine. VS Code forwards the port and opens the board in your browser; `canvae open`, run in `~/canvae-boards`, opens it again later. |
 | A remote machine, over plain ssh | Connect with `ssh -L 4321:127.0.0.1:4321 <host>` (or put `LocalForward 4321 127.0.0.1:4321` in that host's block of `~/.ssh/config`), run `canvae home`, and open `http://localhost:4321/`. |
 
+The desktop app does this by itself: pick a host from your ssh settings in its device list, and it sets canvae up there after one question, connects, and connects again when the network was away.
+
 Then, inside the workspace:
 
 ```bash
