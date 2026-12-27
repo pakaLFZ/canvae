@@ -175,7 +175,7 @@
     const node = h("form", { class: "cvd-form", onsubmit: (e) => { e.preventDefault(); save(true); } },
       h("h3", null, editing.id ? `Edit ${editing.name || editing.host || "This device"}` : "Add a device"));
     if (ssh) {
-      node.append(field("name", "Name", "Fornax"), field("host", "Host", "172.20.6.26"), field("user", "User", "li.fuzhi"), field("key", "Key file", "~/.ssh/id_ed25519"));
+      node.append(field("name", "Name", "Lab server"), field("host", "Host", "server.example.org"), field("user", "User", "name"), field("key", "Key file", "~/.ssh/id_ed25519"));
       node.append(field("root", "Workspace folder on the host", "~/canvae-boards", true));
     } else node.append(field("root", "Workspace folder on this computer", "~/canvae-boards", true));
     if (formError) node.append(h("pre", { class: "cvd-error wide" }, formError));

@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn only_a_host_name_reaches_ssh_keyscan() {
-        assert!(plain_host("172.20.6.26").is_ok());
+        assert!(plain_host("192.0.2.10").is_ok());
         assert!(plain_host("-oProxyCommand=x").is_err());
         assert!(plain_host("a b").is_err());
     }
