@@ -80,12 +80,13 @@ fn start(app: &AppHandle, id: &str) {
             let mut lives = shell.lives.lock().unwrap();
             let live = lives.entry(id.clone()).or_default();
             match result {
-                Ok((url, tunnel, port)) => {
+                Ok(connected) => {
                     live.state = "connected".into();
-                    live.url = Some(url);
-                    live.tunnel = tunnel;
-                    if port.is_some() {
-                        live.port = port;
+                    live.url = Some(connected.url);
+                    live.tunnel = connected.tunnel;
+                    live.own = connected.own;
+                    if connected.port.is_some() {
+                        live.port = connected.port;
                     }
                 }
                 Err(message) => {

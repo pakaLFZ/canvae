@@ -42,6 +42,23 @@ pub struct Live {
     pub url: Option<Url>,
     pub port: Option<u16>,
     pub tunnel: Option<Child>,
+    /// The local server this app started; None when it found one running, which is someone else's to stop.
+    pub own: Option<OwnServer>,
+}
+
+/// A server on this computer that the app started, and stops again.
+pub struct OwnServer {
+    app: PathBuf,
+    root: String,
+    pid: u32,
+}
+
+/// What connecting a device gives: the address its board is served at here, and what has to end with the app.
+pub struct Connected {
+    pub url: Url,
+    pub tunnel: Option<Child>,
+    pub port: Option<u16>,
+    pub own: Option<OwnServer>,
 }
 
 #[derive(Serialize)]
@@ -212,6 +229,12 @@ fn served_port(stdout: &str) -> Option<u16> {
     None
 }
 
+/// The process id of the server `canvae serve` has just started; None when it found one running ("already serving ...").
+fn started_pid(stdout: &str) -> Option<u32> {
+    let line = stdout.lines().find(|line| line.starts_with("canvae serving "))?;
+    line.rsplit_once("(pid ")?.1.split(',').next()?.trim().parse().ok()
+}
+
 /// Runs the bundled canvae (its bun runtime and source) through the user's login shell, so cards see the same PATH (python, conda) as in a terminal.
 #[cfg(not(windows))]
 fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
@@ -260,7 +283,7 @@ fn canvae(app: &Path, args: &[&str]) -> Result<String, String> {
     Ok(printed)
 }
 
-fn start_local(app: &Path, device: &Device) -> Result<Url, String> {
+fn start_local(app: &Path, device: &Device) -> Result<Connected, String> {
     let root = expand(device.root.trim());
     let root_text = root.to_string_lossy().to_string();
     if !root.join("canvae.json").exists() && !root.join("tabula.json").exists() {
@@ -268,7 +291,9 @@ fn start_local(app: &Path, device: &Device) -> Result<Url, String> {
     }
     let stdout = canvae(app, &["serve", &root_text])?;
     let port = served_port(&stdout).ok_or_else(|| format!("canvae serve printed no address:\n{stdout}"))?;
-    Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())
+    let url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
+    let own = started_pid(&stdout).map(|pid| OwnServer { app: app.to_path_buf(), root: root_text, pid });
+    Ok(Connected { url, tunnel: None, port: None, own })
 }
 
 pub fn free_port() -> Result<u16, String> {
@@ -320,10 +345,9 @@ fn start_ssh(device: &Device, port: u16) -> Result<Child, String> {
     Err(format!("the ssh forward to {} did not open within 20 s", device.host))
 }
 
-/// Connects a device: returns the address its board is served at here and, for an ssh device, the forward to keep.
-pub fn connect(app: &Path, device: &Device, port: Option<u16>) -> Result<(Url, Option<Child>, Option<u16>), String> {
+pub fn connect(app: &Path, device: &Device, port: Option<u16>) -> Result<Connected, String> {
     if device.kind != "ssh" {
-        return start_local(app, device).map(|url| (url, None, None));
+        return start_local(app, device);
     }
     let port = match port {
         Some(port) => port,
@@ -331,13 +355,17 @@ pub fn connect(app: &Path, device: &Device, port: Option<u16>) -> Result<(Url, O
     };
     let tunnel = start_ssh(device, port)?;
     let url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
-    Ok((url, Some(tunnel), Some(port)))
+    Ok(Connected { url, tunnel: Some(tunnel), port: Some(port), own: None })
 }
 
+/// Ends what the app keeps for a device: its forward, and its server here if the app started it and it is still that one.
 pub fn stop(live: &mut Live) {
     if let Some(mut tunnel) = live.tunnel.take() {
         let _ = tunnel.kill();
         let _ = tunnel.wait();
+    }
+    if let Some(own) = live.own.take() {
+        let _ = canvae(&own.app, &["stop", &own.root, "--pid", &own.pid.to_string()]);
     }
 }
 
@@ -449,6 +477,12 @@ mod tests {
     fn the_served_port_is_read_past_other_output() {
         assert_eq!(served_port("hello\nalready serving /x on http://127.0.0.1:4321/\n"), Some(4321));
         assert_eq!(served_port("nothing"), None);
+    }
+
+    #[test]
+    fn only_a_server_it_started_is_the_apps_own() {
+        assert_eq!(started_pid("canvae serving /my (pid 7, x)/b on http://127.0.0.1:4321/ (pid 812, log /my/server.log)\n"), Some(812));
+        assert_eq!(started_pid("already serving /x on http://127.0.0.1:4321/\n"), None);
     }
 
     #[test]

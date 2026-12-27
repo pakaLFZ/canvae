@@ -31,7 +31,7 @@ const HELP = `canvae: a canvas of live cards driven by page variables
                                                --read-only opens the board's read-only address instead
   canvae link [dir]                            the board's read-only address: it shows the board and changes nothing,
                                                served on the address your ssh came in on; it lasts until the server stops
-  canvae stop [dir]                            stop that server
+  canvae stop [dir] [--pid N]                  stop that server; --pid: only if it is still that process
   canvae boards                                every board of the workspace: token, title, project, archived
   canvae project create <name> | list          projects: folders that hold boards
   canvae board move --into <project> | --out   move this board into a project or out of every project
@@ -210,6 +210,7 @@ const OPTIONS = {
   open: { type: "boolean" },
   "read-only": { type: "boolean" },
   foreground: { type: "boolean" },
+  pid: { type: "string" },
   page: { type: "string" },
   number: { type: "string" },
   choice: { type: "string" },
@@ -621,9 +622,13 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
   return found;
 }
 
-async function stop(root: string): Promise<void> {
+async function stop(root: string, only?: number): Promise<void> {
   if (!existsSync(serverFile(root))) throw new Refused(`no server record for ${root}`, `canvae serve ${root}`);
   const { pid } = JSON.parse(readFileSync(serverFile(root), "utf8")) as { pid: number };
+  if (only !== undefined && only !== pid) {
+    process.stdout.write(`${root} has another server now (pid ${pid}); it goes on\n`);
+    return;
+  }
   if (!alive(pid)) {
     process.stdout.write(`the server (pid ${pid}) had already stopped\n`);
     return;
@@ -826,7 +831,7 @@ async function main(argv: string[]): Promise<void> {
     await serve(root, values, values.open ? await pathAfterStart(root, from) : "");
     return;
   }
-  if (verb === "stop") return stop(findRoot(values, sub));
+  if (verb === "stop") return stop(findRoot(values, sub), numberOf(values.pid, "pid"));
   if (verb === "open") {
     const from = sub ? resolve(sub) : values.board ? resolve(values.board) : process.cwd();
     const root = servedRoot(from);
