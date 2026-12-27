@@ -75,8 +75,8 @@ try {
   await page.goto(`${origin}/${loose.token}/`);
   await page.locator(".rail-row", { hasText: "Two" }).waitFor({ timeout: 15_000 });
   await page.locator(".rail-row-wrap", { hasText: "Two" }).hover();
-  await page.getByRole("button", { name: "Delete page Two" }).click();
-  await page.getByRole("button", { name: "Delete the page" }).click();
+  await page.getByRole("button", { name: "Delete page Two", exact: true }).click();
+  await page.getByRole("button", { name: "Delete the page", exact: true }).click();
   await page.waitForFunction(() => ![...document.querySelectorAll(".rail-row")].some((r) => r.textContent?.includes("Two")), null, { timeout: 10_000 });
   const boardFile = JSON.parse(readFileSync(join(root, "boards", "neb-bands", "loose-board", "board.json"), "utf8")) as { pages: string[] };
   const trash = join(root, "boards", "neb-bands", "loose-board", ".canvae", "trash");
