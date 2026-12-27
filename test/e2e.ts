@@ -371,7 +371,7 @@ try {
   await mainRow.hover();
   await mainRow.getByRole("button", { name: "Copy page reference" }).click();
   const clipped = await page.evaluate(() => navigator.clipboard.readText());
-  check("Copy page reference puts a short line with the board id and page id on the clipboard", clipped.startsWith(`canvae page ${token}/main: "Main"`) && clipped.includes(`board id ${token}, page id main`) && clipped.includes("canvae outline --page main") && clipped.length < 160, clipped);
+  check("Copy page reference puts a short line with the board id and page id on the clipboard", clipped.startsWith(`canvae page ${token}/main: "Main"`) && clipped.includes(`canvae outline --board ${token} --page main`) && clipped.length < 160, clipped);
 
   // The home button goes to the workspace home, and the board is reached again after.
   await page.getByRole("button", { name: "Back to the workspace home" }).click();
