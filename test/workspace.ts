@@ -44,6 +44,13 @@ ok(["page", "add", "two", "--title", "Two"], looseDir);
 const refused = canvae(["new", "--title", "x", "--into", "nope"]);
 check("a board into a missing project is refused by name", refused.status === 2 && refused.stderr.includes("no project nope"), refused.stderr.trim().split("\n")[0]);
 
+const elsewhere = mkdtempSync(join(tmpdir(), "canvae-elsewhere-"));
+const away = (...args: string[]) => spawnSync(CANVAE, args, { encoding: "utf8", cwd: elsewhere, env: { ...process.env, CANVAE_HOME: root } });
+const fromAway = away("boards");
+check("from any other folder the default workspace is reached", fromAway.status === 0 && fromAway.stdout.includes("Loose board"), fromAway.stderr.trim());
+check("stop from any other folder leaves the default workspace's server alone", away("stop").status === 2 && canvae(["boards"]).status === 0);
+rmSync(elsewhere, { recursive: true });
+
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors: string[] = [];

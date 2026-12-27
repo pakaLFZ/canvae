@@ -375,6 +375,14 @@ function findRoot(values: Values, given?: string): string {
   return servedRoot(given ? resolve(given) : values.board ? resolve(values.board) : resolve(setting("BOARD") ?? process.cwd()));
 }
 
+/** The workspace of `new`, `boards`, `project` and `search`: the one named or stood in, and from any other folder the default one, so that an agent reaches the app's boards from wherever it works. `stop` never goes by this. */
+function reachedRoot(values: Values, given?: string): string {
+  if (given || values.board || setting("BOARD")) return findRoot(values, given);
+  const here = process.cwd();
+  const home = resolve(setting("HOME") ?? join(homedir(), "canvae-boards"));
+  return workspaceOf(here) ?? boardAbove(here) ?? (existsSync(workspaceFile(home)) ? home : servedRoot(here));
+}
+
 /** The default workspace `canvae home` opens: $CANVAE_HOME, else ~/canvae-boards, made on first use. */
 function homeWorkspace(given?: string): string {
   const root = given ? resolve(given) : resolve(setting("HOME") ?? join(homedir(), "canvae-boards"));
@@ -850,7 +858,7 @@ async function main(argv: string[]): Promise<void> {
   if (verb === "new") {
     const title = need(values.title, "--title", 'canvae new [dir] --title "<title>" [--project P]');
     if (!sub) {
-      const root = findRoot(values);
+      const root = reachedRoot(values);
       return print(await workspaceCall(root, "POST", "/api/boards", { title, project: values.into ?? null }));
     }
     const dir = resolve(sub);
@@ -901,9 +909,9 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (verb === "link") return link(findBoard(values, sub));
-  if (verb === "boards") return print(await workspaceCall(findRoot(values, sub), "GET", "/api/boards"));
+  if (verb === "boards") return print(await workspaceCall(reachedRoot(values, sub), "GET", "/api/boards"));
   if (verb === "project") {
-    const root = findRoot(values);
+    const root = reachedRoot(values);
     if (sub === "create") return print(await workspaceCall(root, "POST", "/api/projects", { name: need(rest[0], "the project name", 'canvae project create "<name>"') }));
     if (sub === "list") return print(await workspaceCall(root, "GET", "/api/projects"));
   }
@@ -914,7 +922,7 @@ async function main(argv: string[]): Promise<void> {
     if (target.page) values.page = target.page;
     if (target.card) values.card = target.card;
   } else if (values.board !== undefined && /^[0-9a-f]{8}$/.test(values.board) && !existsSync(resolve(values.board))) values.board = await boardOfToken(values.board, tokenPlaces(values));
-  if (verb === "search") return print(await workspaceCall(findRoot(values), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
+  if (verb === "search") return print(await workspaceCall(reachedRoot(values), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
   const board = findBoard(values);
   if (verb === "board") {
     const root = servedRoot(board);

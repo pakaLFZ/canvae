@@ -20,7 +20,7 @@ canvae boards                                       # every board of the workspa
 canvae outline                                      # one line per card: id, kind, box, stack, step, link, state, figure number ("Fig. 3.") as the board shows it
 canvae comments --open                              # the Queue: comments waiting for an agent, in the user's order, top first
 canvae search "barrier"                             # cards of every board by their words; runs anywhere in the workspace
-canvae new --title "NEB bands"                      # a new board in the running workspace (`canvae home` starts the default one)
+canvae new --title "NEB bands"                      # a new board in the workspace you stand in, from any other folder in the default one (the app's; `canvae home` starts it)
 ```
 
 The board is `--board <dir or token>`, else `$CANVAE_BOARD`, else the nearest folder above the working directory holding
