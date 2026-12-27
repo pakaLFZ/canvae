@@ -52,6 +52,8 @@ export class CommentStore {
   private browser: Promise<Browser | null> | null = null;
   /** The comment each client nonce made, so a send repeated by a double Enter or a retry makes one comment. */
   private sent = new Map<string, Promise<BoardComment>>();
+  /** The messages whose pictures are still being made. */
+  private picturing = new Set<CommentMessage>();
   /** The messages whose browser pictures are awaited, by `<comment>/<index>`. */
   private awaited = new Map<string, (pictures: Pictures) => void>();
 
@@ -81,6 +83,11 @@ export class CommentStore {
     const comment = this.comments.get(id);
     if (!comment) throw new Refused(`no comment ${id}`, "canvae comments  # every comment with its id");
     return comment;
+  }
+
+  /** Whether pictures of the user's words are still being made; the comment is announced again when they are in. */
+  shotPending(comment: BoardComment): boolean {
+    return comment.thread.some((message) => message.author === USER && this.picturing.has(message));
   }
 
   private save(comment: BoardComment): void {
@@ -175,7 +182,10 @@ export class CommentStore {
   /** Picture a message after it has been saved and answered, then save the pictures into the message and announce it. */
   private pictureLater(comment: BoardComment, index: number): void {
     const message = comment.thread[index]!;
+    this.picturing.add(message);
     void this.picture(comment, message, index).then(() => {
+      this.picturing.delete(message);
+      comment.updatedAt = new Date().toISOString();
       this.save(comment);
       this.shotTaken(comment, message);
     });

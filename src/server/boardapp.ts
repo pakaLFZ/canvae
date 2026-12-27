@@ -1782,7 +1782,7 @@ export class BoardApp {
       if (changed) this.emit({ type: "invitation", invitation });
       return invitation;
     });
-    this.routes.on("GET", "/api/comments", () => this.comments.list());
+    this.routes.on("GET", "/api/comments", () => this.comments.list().map((comment) => (this.comments.shotPending(comment) ? { ...comment, shotPending: true } : comment)));
     this.routes.on("GET", "/api/queue", () => queueOrder(this.comments.list()));
     this.routes.on("POST", "/api/comments", async (_p, body) => {
       const region = body.region === undefined || body.region === null ? null : (body.region as Region);
@@ -1803,8 +1803,9 @@ export class BoardApp {
       return comment;
     });
     this.routes.on("PATCH", "/api/comments/([^/]+)", ([id], body) => {
+      const before = this.comments.get(id!).status;
       const comment = this.comments.move(id!, typeof body.author === "string" ? body.author : USER, body.status as never, typeof body.rank === "number" ? body.rank : undefined);
-      this.emit({ type: "comment", comment, message: null });
+      this.emit({ type: "comment", comment, message: null, moved: comment.status !== before });
       return comment;
     });
   }

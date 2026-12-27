@@ -354,12 +354,13 @@ canvae search "barrier"                             # cards of every board by th
 ## The user's comments
 
 The user draws a box over cards, clicks one card (the comment is then about that card alone), or writes on the whole
-page from the panel (its `region` is null). Keep `canvae watch` running while you work on a board: it prints one JSON
-line per comment or reply the user writes, once its pictures are in. The pictures are taken in the user's own browser at
+page from the panel (its `region` is null). Keep `canvae watch` running while you work on a board: it first prints
+the comments that already wait for you, then one JSON line per comment or reply the user writes, once its pictures are in,
+and per comment they move back to Queue or to Held. The pictures are taken in the user's own browser at
 the moment of sending, so they show what the user saw: their camera and zoom, every live frame in the state they left it
 (groups folded, nodes dragged, a structure turned), canvases and WebGL included. The line holds:
 
-- `comment`, `page`, `cards` (the cards the box covers), `region` (the box in board units), `text`, `reply` (the command to answer);
+- `comment`, `status` (`held`: leave it), `at`, `page`, `cards` (the cards the box covers), `region` (the box in board units), `text`, `reply` (the command to answer);
 - `shot`: the region cut from the user's view (the whole view for a comment on the whole page); `view`: the user's whole window, the region outlined in red. Read the view to see the context and the shot to see the detail;
 - `capture`: `browser` (the user's own view) or `server` (the browser's capture failed, `captureNote` says why, and the server rendered the region and the view afresh: same camera and window, but frames reloaded, so a state the user reached by clicking is missing from it);
 - `camera` {x, y, z}: a board point (x, y) shows at ((x + camera.x) * z + canvas[0], (y + camera.y) * z + canvas[1]) in window CSS pixels; `viewport` {width, height} and `devicePixelRatio` of the window; `canvas` (the board's canvas in the window); `shownPage` (the page the window showed); `regionPx` (the box in window CSS pixels, null for the whole page);
@@ -368,7 +369,8 @@ the moment of sending, so they show what the user saw: their camera and zoom, ev
 The capture is made with SnapDOM (https://github.com/zumerlab/snapdom, MIT): it copies the rendered page and readable canvases into a picture, and each same-site frame on screen is pictured from its own document at its own size and laid in where it stands; card pages are served with WebGL's `preserveDrawingBuffer` on, so a viewer's canvas reads back. A frame from another site, a PDF in the browser's viewer and a WebGPU canvas are not in the picture. Do the work, then answer in the thread:
 
 ```bash
-canvae watch                                        # blocks; --once returns after the first line
+canvae watch                                        # blocks; exit 2 when the server stops: start it again, then watch again
+canvae watch --once --since <at>                    # returns after what the user changed since the last line's "at", or their next action
 canvae comments --open                              # the Queue: comments waiting for an agent, in the user's order, top first
 canvae comment reply <id> --text "Widened the table to 800 and sorted it by barrier"
 canvae comment add --text "..." [--region X,Y,W,H]    # your own comment; no region means the whole page
