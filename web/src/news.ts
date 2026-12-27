@@ -28,7 +28,7 @@ function stored(): Read {
 
 const read = atom<Read>("read answers", stored());
 
-const lastAnswer = (comment: BoardComment) => comment.thread.findLast((message) => message.author !== "user")?.at;
+const lastAnswer = (comment: BoardComment) => comment.thread.filter((message) => message.author !== "user").at(-1)?.at;
 
 function unread(comment: BoardComment): boolean {
   const { since, answers } = read.get();
