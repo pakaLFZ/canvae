@@ -348,7 +348,7 @@ canvae card copy energy --to-page other --x 12 --y 0   # a full copy: folder, ev
 canvae card run energy                              # rerun, ignoring the cache
 canvae refresh --stale --wait                       # rerun the cards whose inputs changed, and wait
 canvae show                                         # the whole board as JSON (prefer canvae outline)
-canvae search "barrier"                             # cards of every board by their words
+canvae search "barrier"                             # cards of every board by their words; runs anywhere in the workspace
 ```
 
 ## The user's comments

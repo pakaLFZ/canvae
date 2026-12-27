@@ -853,6 +853,7 @@ async function main(argv: string[]): Promise<void> {
     if (target.page) values.page = target.page;
     if (target.card) values.card = target.card;
   } else if (values.board !== undefined && /^[0-9a-f]{8}$/.test(values.board) && !existsSync(resolve(values.board))) values.board = await boardOfToken(values.board, tokenPlaces(values));
+  if (verb === "search") return print(await workspaceCall(findRoot(values), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
   const board = findBoard(values);
   if (verb === "board") {
     const root = servedRoot(board);
@@ -1118,7 +1119,6 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(answer.text.endsWith("\n") ? answer.text : `${answer.text}\n`);
     return;
   }
-  if (verb === "search") return print(await workspaceCall(servedRoot(board), "POST", "/api/search", { query: need(sub, "the words", 'canvae search "<words>"') }));
   if (verb === "apply") {
     const file = need(sub, "the plan file", "canvae apply plan.json [--prune]");
     const plan = JSON.parse(readFileSync(file, "utf8")) as { pages?: { cards?: Record<string, unknown>[] }[]; prune?: boolean };
