@@ -20,7 +20,7 @@ html body [data-cvr-folded][data-cvr-folded], html body .cvr-more[hidden] { disp
 html body .cvr-more[data-chosen]:not(#cvr) { background: var(--an-chosen, #e7eefb) !important; color: var(--an-chosen-ink, #2b56a6) !important; }
 .cvr-menu { position: fixed; z-index: 2147483001; min-width: 200px; overflow-y: auto; padding: 4px; border: 1px solid rgb(0 0 0 / .07); border-radius: 8px; background: #fff; box-shadow: 0 12px 32px -12px rgb(0 0 0 / .18); font: 13px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 .cvr-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: rgb(17 17 17); text-align: left; font: inherit; cursor: default; outline: 0; }
-.cvr-menu button::before { content: ""; width: 16px; margin-right: -8px; }
+.cvr-menu button::before { content: ""; width: 16px; }
 .cvr-menu button:has(svg)::before { display: none; }
 .cvr-menu svg { flex: none; width: 16px; height: 16px; stroke-width: 1.7; }
 .cvr-menu button:is(:hover, :focus):not(:disabled) { background: rgb(0 0 0 / .055); }
