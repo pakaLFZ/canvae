@@ -55,15 +55,46 @@ const shapes = (page: Page, ids: string[]) => page.evaluate((ids) => ids.map((id
 const titles = (page: Page) => page.locator(".section-title").allTextContents().then((all) => all.sort().join(","));
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`) }); };
 
-async function open(size: { width: number; height: number }, desktop: boolean): Promise<Page> {
-  const context = await browser.newContext({ viewport: size, ...(desktop ? { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0" } : {}) });
+const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0";
+const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+
+/** What is wrong with where the buttons on the screen lie: every pair that overlaps, and every button something else covers in part. One wholly behind a panel is not on the screen, and the cards pass under the panels. Runs in the page. */
+function crowding(): string[] {
+  const faults: string[] = [];
+  const name = (node: Element) => node.getAttribute("aria-label") ?? node.textContent ?? "";
+  const shown: { node: Element; box: DOMRect }[] = [];
+  for (const node of document.querySelectorAll("button, a[href]")) {
+    const box = node.getBoundingClientRect();
+    const onScreen = box.width > 1 && box.height > 1 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight;
+    if (!onScreen || node.closest(".board-canvas") || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+    const covers: (Element | null)[] = [];
+    for (const [px, py] of [[x, y], [box.left + 2, y], [box.right - 2, y], [x, box.top + 2], [x, box.bottom - 2]] as const) {
+      const hit = document.elementFromPoint(px, py);
+      covers.push(hit && (node.contains(hit) || hit.contains(node)) ? null : (hit ?? document.body));
+    }
+    if (covers.every((cover) => cover && !cover.closest("button, a[href]"))) continue;
+    if (covers.some((cover) => cover)) faults.push(`${name(node)} is partly covered`);
+    shown.push({ node, box });
+  }
+  for (const [i, a] of shown.entries()) for (const b of shown.slice(i + 1)) {
+    if (a.node.contains(b.node) || b.node.contains(a.node)) continue;
+    const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+    const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+    if (across > 0.5 && down > 0.5) faults.push(`${name(a.node)} on ${name(b.node)}`);
+  }
+  return faults;
+}
+
+async function open(size: { width: number; height: number }, desktop: boolean, agent = WINDOWS): Promise<Page> {
+  const context = await browser.newContext({ viewport: size, ...(desktop ? { userAgent: agent } : {}) });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(String(error)));
   if (desktop) {
     await page.addInitScript(() => {
       (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" } }, invoke: async (cmd: string) => (cmd === "device_states" ? { chosen: "local", devices: [] } : cmd === "devices_get" ? { devices: [], chosen: "local" } : false) };
     });
-    for (const file of ["desktop-style", "desktop", "titlebar", "top-row", "panels"]) await page.addInitScript({ path: join(root, "desktop/inject", `${file}.js`) });
+    for (const file of ["desktop-style", "desktop", "titlebar", "fold", "top-row", "panels"]) await page.addInitScript({ path: join(root, "desktop/inject", `${file}.js`) });
   }
   await page.goto(`${base}/?page=main`);
   await page.locator('[data-shape-id="shape:main__a"]').waitFor({ timeout: 20_000 });
@@ -203,14 +234,56 @@ try {
     await app.close();
   }
 
-  const mac = await (await browser.newContext({ viewport: { width: 1200, height: 700 }, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15" })).newPage();
+  for (const kind of ["windows", "mac", "browser"] as const) {
+    for (const width of [640, 720, 760, 800, 840, 880, 1000, 1440]) {
+      const app = await open({ width, height: 640 }, kind !== "browser", kind === "mac" ? MAC : WINDOWS);
+      const faults: string[] = [];
+      const look = async (what: string) => {
+        await app.waitForTimeout(350);
+        for (const fault of await app.evaluate(crowding)) faults.push(`${what}: ${fault}`);
+        await shot(app, `${kind}-${width}-${what.replaceAll(" ", "-")}`);
+      };
+      const press = (selector: string) => app.locator(selector).evaluate((node) => (node as HTMLElement).click());
+      await look("left panel open");
+      const hand = app.locator('.toolbar [aria-label="Hand"]');
+      if (!(await hand.isVisible())) {
+        await app.locator(".cvr-more").click();
+        await app.getByRole("menuitemcheckbox", { name: "Hand" }).click();
+        check(`${kind} at ${width} px a folded tool works from "..." and shows there`, (await hand.getAttribute("aria-pressed")) === "true" && await app.locator(".cvr-more[data-chosen]").isVisible() && !(await app.locator(".cvr-menu").count()));
+        await press('.toolbar [aria-label="Select"]');
+      }
+      const first = await app.locator(".shared-tools > button").evaluateAll((all) => all.slice(0, 5).map((node) => (node as HTMLElement).offsetWidth > 0));
+      check(`${kind} at ${width} px the first five tools stay`, first.length === 5 && !first.includes(false));
+      await press(".panel-toggle");
+      await look("both panels open");
+      await press(".rail-toggle");
+      await look("right panel open");
+      await press(".panel-toggle");
+      await look("no panel open");
+      check(`${kind} at ${width} px no button lies on another or under a panel's edge`, !faults.length, faults.slice(0, 6).join("; "));
+      await app.close();
+    }
+  }
+  {
+    const app = await open({ width: 1440, height: 640 }, true);
+    const whole = await app.locator(".cvr-more").isVisible();
+    await app.setViewportSize({ width: 720, height: 640 });
+    await app.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const narrow = [await app.locator(".cvr-more").isVisible(), (await app.evaluate(crowding)).length];
+    await app.setViewportSize({ width: 1440, height: 640 });
+    await app.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    check("the row follows the window's width at once, both ways", !whole && narrow[0] === true && narrow[1] === 0 && !(await app.locator(".cvr-more").isVisible()), narrow.join(" "));
+    await app.close();
+  }
+
+  const mac = await (await browser.newContext({ viewport: { width: 1200, height: 700 }, userAgent: MAC })).newPage();
   mac.on("pageerror", (error) => errors.push(String(error)));
   await mac.addInitScript(() => {
     const own = window as unknown as { full: boolean; __TAURI_INTERNALS__: object };
     own.full = sessionStorage.getItem("full") === "yes";
     own.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" } }, invoke: async (cmd: string) => (cmd === "plugin:window|is_fullscreen" ? own.full : cmd === "device_states" || cmd === "devices_get" ? { chosen: "local", devices: [] } : false) };
   });
-  for (const file of ["desktop-style", "desktop", "titlebar", "top-row", "panels"]) await mac.addInitScript({ path: join(root, "desktop/inject", `${file}.js`) });
+  for (const file of ["desktop-style", "desktop", "titlebar", "fold", "top-row", "panels"]) await mac.addInitScript({ path: join(root, "desktop/inject", `${file}.js`) });
   await mac.goto(`${base}/?page=main`);
   await mac.locator(".toolbar").waitFor({ timeout: 20_000 });
   const lefts = () => mac.evaluate(() => [".cvt-nav", ".rail-toggle", ".panel-copy", ".shared-tools", ".panel-toggle"].map((each) => Math.round(document.querySelector(each)!.getBoundingClientRect().left)));

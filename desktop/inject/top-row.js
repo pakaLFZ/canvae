@@ -1,9 +1,9 @@
 // A board's controls in the desktop app's top row (inject/titlebar.js draws the row), arranged as folio's: Back, Forward and
 // All boards, then the left panel's toggle and Read only; the tools centred when there is room; Copy page reference, Settings,
-// "..." and the right panel's toggle beside the window buttons. When the row is short of room, controls fold into "..." a step at
-// a time, by measured width. canvae's own elements stay where React put them; only their place and look change.
+// "..." and the right panel's toggle beside the window buttons. When the row is short of room, controls fold into "..." one at
+// a time, by measured width (inject/fold.js), Read only after all the tools. canvae's own elements stay where React put them; only their place and look change.
 (() => {
-  if (window.top !== window || window.__canvaeRow || !/Windows|Macintosh/.test(navigator.userAgent)) return;
+  if (window.top !== window || window.__canvaeRow || !window.__canvaeFold || !/Windows|Macintosh/.test(navigator.userAgent)) return;
   window.__canvaeRow = true;
   const ROW = 40;
   const MAC = /Macintosh/.test(navigator.userAgent);
@@ -13,8 +13,7 @@
   const SLOT = 34;
   /** Where the board's own buttons begin: after Back, Forward and All boards. */
   const LEFT_EDGE = "(var(--cvt-left, 8px) + 110px)";
-  /** What folds into "...", one step at a time as room runs out. */
-  const STEPS = [[".toolbar .zoom"], ['.toolbar > [aria-label="Search"]', ".toolbar > .rule"], [".toolbar .story"]];
+  const { more, fit: foldUntil, mark } = window.__canvaeFold.create([...window.__canvaeFold.STEPS, [".panel-lock"]]);
   const CORNERS = ".rail-toggle, .panel-toggle, .panel-copy, .panel-lock, .panel-settings";
   const BTN = `:is(.rail-toggle, .panel-toggle, .panel-copy, .panel-lock, .panel-settings > .icon-button, .cvr-more, .toolbar .icon-button, .toolbar .zoom-level)`;
   const TOP = (ROW - 32) / 2 - ROW;
@@ -44,102 +43,48 @@ ${BTN}:not(.shared-tools *):is([aria-pressed="true"], :is(.cvr-more, .panel-sett
 ${BTN}:not(:disabled):active { background: rgb(0 0 0 / .1) !important; }
 ${BTN}:focus-visible { outline: 2px solid var(--cvr-strong) !important; outline-offset: -2px !important; }
 html.cvr-blur ${BTN} { color: rgb(0 0 0 / .36) !important; }
-html body [data-cvr-folded][data-cvr-folded], .cvr-more[hidden], .toolbar > .icon-button[aria-label="Delete"] { display: none !important; }
+.toolbar > .icon-button[aria-label="Delete"] { display: none !important; }
 .toolbar [data-tip]:hover::after { bottom: auto !important; top: calc(100% + 6px) !important; }
 .toolbar .selection-bar { bottom: auto; top: calc(100% + 12px); }
 
 /* The drawing tools' options: the second row under the top one, between the open panels, so nothing moves when it comes. */
 .toolbar > adnotae-options:not([hidden]) { position: fixed; top: 0; bottom: auto; left: var(--rail-w, 0px); right: var(--panel-w, 0px); width: auto; padding: 0; container-type: inline-size; transform: none; border-radius: 0; box-shadow: 0 1px 0 var(--color-line-soft); }
 .page-dock { top: 12px; left: 12px; }
-
-.cvr-menu { position: fixed; z-index: 2147483001; top: ${ROW + 2}px; min-width: 200px; padding: 4px; border: 1px solid rgb(0 0 0 / .07); border-radius: 8px; background: #fff; box-shadow: 0 12px 32px -12px rgb(0 0 0 / .18); font: 13px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-.cvr-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--cvr-strong); text-align: left; font: inherit; cursor: default; outline: 0; }
-.cvr-menu button:is(:hover, :focus) { background: var(--cvr-hover); }
 `;
 
   /** The first element matching a selector's box on the screen, or null. */
   const box = (selector) => { const node = document.querySelector(selector); return node ? node.getBoundingClientRect() : null; };
 
-  /** Folds the first `steps` steps of STEPS, shows "..." when any control is folded, and places Settings and Copy beside it. */
-  function fold(steps, more) {
-    let folded = false;
-    STEPS.forEach((step, i) => step.forEach((selector) => document.querySelectorAll(selector).forEach((node) => {
-      node.toggleAttribute("data-cvr-folded", i < steps);
-      folded = folded || i < steps;
-    })));
-    more.hidden = !folded;
-    document.documentElement.style.setProperty("--cvr-settings", `${CAPTION + 8 + SLOT * (folded ? 2 : 1)}px`);
-  }
-
   /** Lays the row out with the fewest folds that fit: the tools in the middle when they can be, else as near it as the groups at the ends allow. */
-  function fit(more) {
-    for (let steps = 0; steps <= STEPS.length; steps++) {
-      fold(steps, more);
+  function fit() {
+    foldUntil(() => {
+      const page = document.documentElement.style;
+      page.setProperty("--cvr-settings", `${CAPTION + 8 + SLOT * (more.hidden ? 1 : 2)}px`);
       const tools = box(".toolbar");
-      if (!tools) return;
+      if (!tools) return true;
       const lowest = Math.max(...[".rail-toggle", ".panel-copy", ".panel-lock"].map(box).filter((b) => b && b.width).map((b) => b.right)) + GROUP;
       const ends = [".panel-toggle", ".panel-settings", ".cvr-more"].map(box).filter((b) => b && b.width).map((b) => b.left);
       const highest = Math.min(innerWidth - CAPTION, ...ends) - GROUP - tools.width;
-      const left = Math.max(lowest, Math.min(innerWidth / 2 - tools.width / 2, highest));
-      document.documentElement.style.setProperty("--cvr-left", `${Math.round(left)}px`);
-      if (lowest <= highest) return;
-    }
-  }
-
-  /** Opens or closes the "..." menu: each folded control by its name, a click on it clicks the control. */
-  function toggleMenu(more) {
-    const close = () => {
-      document.querySelector(".cvr-menu")?.remove();
-      more.setAttribute("aria-expanded", "false");
-      removeEventListener("pointerdown", outside, true);
-    };
-    const outside = (e) => { if (!e.target.closest?.(".cvr-menu, .cvr-more")) close(); };
-    if (document.querySelector(".cvr-menu")) return close();
-    const menu = document.createElement("div");
-    menu.className = "cvr-menu";
-    menu.setAttribute("role", "menu");
-    for (const node of document.querySelectorAll("[data-cvr-folded]")) {
-      for (const target of node.matches("button") ? [node] : node.querySelectorAll("button")) {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.setAttribute("role", "menuitem");
-        item.textContent = target.getAttribute("aria-label");
-        item.addEventListener("click", () => { close(); target.click(); });
-        menu.append(item);
-      }
-    }
-    menu.style.right = `${innerWidth - more.getBoundingClientRect().right}px`;
-    menu.addEventListener("keydown", (e) => {
-      const items = [...menu.children];
-      const at = items.indexOf(document.activeElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); more.focus(); }
+      page.setProperty("--cvr-left", `${Math.round(Math.max(lowest, Math.min(innerWidth / 2 - tools.width / 2, highest)))}px`);
+      return lowest <= highest;
     });
-    document.documentElement.append(menu);
-    more.setAttribute("aria-expanded", "true");
-    menu.firstElementChild?.focus();
-    addEventListener("pointerdown", outside, true);
   }
 
   /** Dresses a board once React has put it on the page, and fits the row again when its controls or the window change. */
   function dress(app) {
-    const more = document.createElement("button");
-    more.type = "button";
-    more.className = "cvr-more";
-    more.setAttribute("aria-label", "More");
-    more.setAttribute("aria-haspopup", "menu");
-    more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>';
-    more.addEventListener("click", () => toggleMenu(more));
     document.body.append(more);
     let frame = 0;
-    const refit = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => fit(more)); };
+    const refit = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     const sizes = new ResizeObserver(refit);
+    const marks = new MutationObserver(mark);
     let watched = null;
     const watch = () => {
       const tools = app.querySelector(":scope > .toolbar");
       if (tools !== watched) {
         if (watched) sizes.unobserve(watched);
         if (tools) sizes.observe(tools);
+        marks.disconnect();
+        if (tools) marks.observe(tools, { subtree: true, attributeFilter: ["aria-pressed"] });
         watched = tools;
       }
       refit();

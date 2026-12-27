@@ -232,9 +232,15 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for mut client in listener.incoming().flatten() {
+                let (mut asked, end) = read_head(&mut client).unwrap();
+                let head = String::from_utf8_lossy(&asked[..end]).to_string();
+                let length: usize = head.lines().find_map(|line| line.strip_prefix("Content-Length: ")).map_or(0, |n| n.parse().unwrap());
                 let mut chunk = [0u8; 4096];
-                let n = client.read(&mut chunk).unwrap();
-                let _ = client.write_all(&[b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\ndevice ", &chunk[..n]].concat());
+                while asked.len() < end + length {
+                    let n = client.read(&mut chunk).unwrap();
+                    asked.extend_from_slice(&chunk[..n]);
+                }
+                let _ = client.write_all(&[b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\ndevice ", asked.as_slice()].concat());
             }
         });
         port
@@ -266,6 +272,20 @@ mod tests {
         assert!(get(front.port, "/assets/../index.html").contains("device GET"));
         let posted = ask(front.port, "POST /api/boards HTTP/1.1\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\n{}");
         assert!(posted.contains("device POST /api/boards") && posted.contains("Connection: close\r\n\r\n{}") && !posted.contains("keep-alive"));
+    }
+
+    #[test]
+    fn a_request_in_pieces_arrives_whole() {
+        let front = Front::open("pieces", pages()).unwrap();
+        front.set(Some(Behind { port: device(), same_version: true }));
+        let mut stream = TcpStream::connect(("127.0.0.1", front.port)).unwrap();
+        for piece in ["POST /api/bo", "ards HTTP/1.1\r\nContent-Length: 10\r\n\r", "\n", "{\"a\":", " 12}"] {
+            stream.write_all(piece.as_bytes()).unwrap();
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        let mut said = String::new();
+        let _ = stream.read_to_string(&mut said);
+        assert!(said.contains("device POST /api/boards HTTP/1.1") && said.ends_with("\r\n\r\n{\"a\": 12}"), "{said}");
     }
 
     #[test]
