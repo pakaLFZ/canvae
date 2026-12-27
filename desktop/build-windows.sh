@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Windows counterpart of build.sh: stages the canvae server with bun.exe beside it, then builds an NSIS installer.
+# Windows counterpart of build.sh: stages the canvae server with bun.exe beside it, builds the app, and packs both into one
+# portable exe: desktop/canvae-<version>-windows-portable.exe (pack-exe.ts). Nothing to install.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/.."
@@ -16,4 +17,7 @@ cp -R "$root/web/dist" "$here/app/web/dist"
 cp "$(command -v bun)" "$here/app/bun.exe"
 cd "$here"
 bun install
-bunx tauri build "$@"
+# null, not {}: the folder travels inside the exe, so it is not copied beside it as well.
+bunx tauri build --no-bundle --config '{"bundle":{"resources":null}}' "$@"
+version="$(bun -p 'require("./src-tauri/tauri.conf.json").version')"
+bun pack-exe.ts src-tauri/target/release/canvae-desktop.exe app "canvae-$version-windows-portable.exe"
