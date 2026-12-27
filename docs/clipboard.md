@@ -12,6 +12,7 @@ In the HTML each item is one element with a `data-clip` attribute, whose JSON ad
 |---|---|
 | `clip` | `1`, the version of this form |
 | `from` | the program's name |
+| `place` | where the item stands in that program; canvae writes `<board>/<page>/<card>` (optional) |
 | `kind` | `text`, `table`, `picture` or `paper` |
 | `id` | which copy this is (optional) |
 | `title`, `w`, `h` | the item's title, and its size in CSS pixels |

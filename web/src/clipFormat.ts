@@ -11,6 +11,8 @@ export const MATH = /\$\$[^$]+\$\$|\$[^$\n]+\$/;
 export interface ClipNote {
   clip: 1;
   from: string;
+  /** The card it came from, `<board>/<page>/<card>`. */
+  place?: string;
   kind: "text" | "table" | "picture" | "paper";
   title?: string;
   w?: number;
