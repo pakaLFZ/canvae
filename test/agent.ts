@@ -56,6 +56,7 @@ const stop = async () => {
   await until(() => server.exitCode !== null || server.signalCode !== null);
 };
 const watchers: ReturnType<typeof watching>[] = [];
+let asker: ChildProcess | null = null;
 const browser = await chromium.launch();
 try {
   await start();
@@ -144,8 +145,17 @@ try {
   await page.goto(`${base}/?page=main`);
   await page.getByRole("button", { name: "Show comments" }).click();
   await page.locator('.thread[data-status="open"]', { hasText: "larger" }).waitFor({ timeout: 10_000 });
+  const asking = (asker = spawn(process.execPath, [main, "invite", "--page", "main", "--text", "Look", "--wait"], { cwd: boardDir, env, stdio: ["ignore", "pipe", "pipe"] }));
+  const asked = { out: "", err: "", code: null as number | null };
+  asking.stdout.on("data", (chunk: Buffer) => (asked.out += chunk));
+  asking.stderr.on("data", (chunk: Buffer) => (asked.err += chunk));
+  asking.on("close", (code) => (asked.code = code));
+  await until(async () => canvae("invitations", "--pending").includes("Look"));
+  await new Promise((r) => setTimeout(r, 500));
   await stop();
   await until(() => live.code !== null);
+  await until(() => asked.code !== null);
+  check("invite --wait says the server has stopped and exits 2, and gives no answer", asked.code === 2 && asked.out === "" && asked.err === `canvae: the server has stopped; start it again with: canvae serve ${root}\n`, asked);
   check("when the server stops, watch says so in one line and exits 2", live.code === 2 && live.err === `canvae: the server has stopped; start it again with: canvae serve ${root}\n`, [live.code, live.err]);
   const file = join(boardDir, ".canvae", "comments", second.id, "comment.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), status: "answered" }));
@@ -163,6 +173,7 @@ try {
 } finally {
   await browser.close();
   for (const one of watchers) one.child.kill();
+  asker?.kill();
   await stop();
   rmSync(dir, { recursive: true, force: true });
 }

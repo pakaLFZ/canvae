@@ -724,6 +724,11 @@ async function events(board: string, take: (event: Record<string, any>) => boole
 /** The line `watch` prints when the user answers an invitation. */
 const answeredLine = (invitation: Invitation) => ({ invitation: invitation.id, answer: invitation.status, page: invitation.page, card: invitation.card, region: invitation.region, text: invitation.text, from: invitation.from, at: invitation.answeredAt ?? null });
 
+function serverStopped(board: string): never {
+  process.stderr.write(`canvae: the server has stopped; start it again with: canvae serve ${servedRoot(board)}\n`);
+  process.exit(2);
+}
+
 async function invite(board: string, values: Values): Promise<void> {
   if (values.card !== undefined && values.region !== undefined) throw new Refused("an invitation goes to a card or to a region, not both", 'canvae invite --text "<message>" --card <id>');
   let region: (number | undefined)[] | null = null;
@@ -738,15 +743,20 @@ async function invite(board: string, values: Values): Promise<void> {
   const stop = new AbortController();
   let made: Invitation | null = null;
   let answer: string | null = null;
+  let stopped = false;
   const settled = (invitation: Invitation) => invitation.status !== "pending" && (answer = invitation.status) !== null;
   const listening = new Promise<void>((opened, fail) => {
-    events(board, (event) => event.type === "invitation" && !!made && event.invitation?.id === made.id && settled(event.invitation), stop.signal, opened).then(() => stop.abort(), (error) => (stop.signal.aborted ? undefined : fail(error)));
+    events(board, (event) => event.type === "invitation" && !!made && event.invitation?.id === made.id && settled(event.invitation), stop.signal, opened).then((taken) => {
+      stopped = !taken && !stop.signal.aborted;
+      stop.abort();
+    }, (error) => (stop.signal.aborted ? undefined : fail(error)));
   });
   await listening;
   made = (await call(board, "POST", "/api/invitations", body)) as Invitation;
   const timer = timeout !== undefined ? setTimeout(() => stop.abort(), timeout * 1000) : undefined;
   if (!settled((await call(board, "GET", `/api/invitations/${made.id}`)) as Invitation)) await new Promise<void>((done) => stop.signal.addEventListener("abort", () => done(), { once: true }));
   clearTimeout(timer);
+  if (stopped) serverStopped(board);
   stop.abort();
   print({ invitation: made.id, answer: answer ?? "timeout" });
   process.exit(0);
@@ -821,8 +831,8 @@ async function watch(board: string, once: boolean, since?: string): Promise<void
     if (event.message?.author !== USER) return false;
     return printComment(comment, unpictured.delete(comment.id) ? lastAsked(comment) : event.message);
   }, undefined, printWaiting));
-  if (stopped) process.stderr.write(`canvae: the server has stopped; start it again with: canvae serve ${servedRoot(board)}\n`);
-  process.exit(stopped ? 2 : 0);
+  if (stopped) serverStopped(board);
+  process.exit(0);
 }
 
 async function main(argv: string[]): Promise<void> {
