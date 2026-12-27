@@ -335,6 +335,8 @@ button { font: inherit; color: inherit; }
   .side-panel { background: var(--paper); }
 }
 .panel-toggle { right: var(--corner-x); }
+/* An agent's answer waits to be opened: a dot, no number. */
+.panel-toggle .news { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--an-chosen-ink); pointer-events: none; }
 .panel-copy { right: calc(var(--corner-x) + var(--corner-btn) + var(--corner-gap)); }
 .panel-lock { right: calc(var(--corner-x) + 2 * (var(--corner-btn) + var(--corner-gap))); }
 .panel-lock[aria-pressed="true"], .panel-lock[aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }

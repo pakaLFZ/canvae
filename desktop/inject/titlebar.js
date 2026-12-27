@@ -92,21 +92,23 @@ body { position: relative !important; box-sizing: border-box !important; height:
     const sync = async () => {
       if (MAC) {
         const full = await call("is_fullscreen").catch(() => false);
-        document.documentElement.style.setProperty("--cvt-left", `${full ? 8 : LIGHTS}px`);
+        const left = `${full ? 8 : LIGHTS}px`;
+        if (document.documentElement.style.getPropertyValue("--cvt-left") === left) return;
+        document.documentElement.style.setProperty("--cvt-left", left);
+        dispatchEvent(new Event("cvt-lights"));
         return;
       }
       const big = await call("is_maximized").catch(() => false);
       maximise.textContent = big ? GLYPH.restore : GLYPH.maximise;
       maximise.setAttribute("aria-label", big ? "Restore down" : "Maximise");
     };
-    /* The window still says it is full screen while it shrinks, and sends no resize once it is not. */
+    /* A Mac window still says it is full screen while it shrinks, and sends no resize once it is not (as narro found). */
     let settling = [];
     window.addEventListener("resize", () => {
       settling.forEach(clearTimeout);
-      settling = [0, 300, 900, 2000].map((wait) => setTimeout(sync, wait));
+      settling = (MAC ? [0, 300, 900, 2000] : [0]).map((wait) => setTimeout(sync, wait));
     });
-    window.addEventListener("focus", sync);
-    window.addEventListener("focus", () => bar.classList.remove("inactive"));
+    window.addEventListener("focus", () => { bar.classList.remove("inactive"); if (MAC) sync(); });
     window.addEventListener("blur", () => bar.classList.add("inactive"));
     document.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key === "," && window.__canvaeDesktop) { e.preventDefault(); window.__canvaeDesktop.openSettings(); }

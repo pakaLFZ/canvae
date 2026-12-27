@@ -26,6 +26,7 @@ function canvae(...args: string[]): string {
 }
 
 interface Saved {
+  id: string;
   region: [number, number, number, number] | null;
   cards: string[];
   thread: { text: string }[];
@@ -118,6 +119,7 @@ await page.keyboard.press("p");
 check("the pen has its options", await page.locator("adnotae-options").isVisible());
 await drag([500, 300], [620, 310]);
 const first = (await bar.boundingBox())!;
+check("the bar rests beside the pointer that drew the stroke", Math.abs(first.x - 636) < 1.6 && Math.abs(first.y - 324) < 1.6, `${first.x}, ${first.y}`);
 await drag([500, 600], [620, 610]);
 const then = (await bar.boundingBox())!;
 check("one bar for all strokes, where it was", (await bar.count()) === 1 && Math.abs(first.x - then.x) < 1 && Math.abs(first.y - then.y) < 1);
@@ -131,6 +133,27 @@ await page.keyboard.type("Like this");
 check("typing with the pen opens the bar at the pointer", (await words.inputValue()) === "Like this");
 await page.keyboard.press("Escape");
 check("Esc puts the tool down", (await pressed()) === "Select" && (await bar.count()) === 0);
+
+await page.locator(".shared-tools [aria-label=Box]").click();
+await drag([500, 400], [660, 480]);
+const boxed = (await bar.boundingBox())!;
+check("and beside the pointer that drew a box", Math.abs(boxed.x - 676) < 1.6 && Math.abs(boxed.y - 494) < 1.6, `${boxed.x}, ${boxed.y}`);
+await page.keyboard.press("Escape");
+
+const news = page.locator(".panel-toggle .news");
+check("no dot while no agent has answered", (await news.count()) === 0);
+const { id } = saved().find((each) => each.thread[0]!.text === "Shorter here")!;
+canvae("comment", "reply", id, "--text", "Shortened");
+await news.waitFor({ timeout: 8000 });
+check("an agent's answer puts a dot on the panel button, without a number", (await news.textContent()) === "");
+if (!(await page.locator(".side-panel").isVisible())) await page.locator(".panel-toggle").click();
+check("the open panel keeps it until the answer is opened", await news.isVisible());
+await page.locator(".thread", { hasText: "Shorter here" }).locator(".thread-press").click();
+await news.waitFor({ state: "detached", timeout: 3000 });
+await page.reload();
+await page.waitForSelector(".shared-tools");
+await page.waitForTimeout(500);
+check("opened, it goes, and stays away after a reload", (await news.count()) === 0);
 
 if (process.env.CANVAE_SHOTS) {
   await page.keyboard.press("p");

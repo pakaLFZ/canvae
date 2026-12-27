@@ -15,12 +15,12 @@ import { BoardStore, writeAtomic } from "../server/store.js";
 import type { RunsView } from "../server/runs.js";
 import { waitForRuns } from "./runs.js";
 import { openOnDevice } from "./vscode.js";
+import { COMMENTS_GUIDE, MANUAL, SKILL_FIRST, skillText, topicOfRefusal } from "./skill.js";
 import { homedir, hostname } from "node:os";
-import { COMPILED, setting, shipped, stateDir, workspaceFile } from "../core/names.js";
-
-const MANUAL = shipped("skill", "SKILL.md");
+import { COMPILED, setting, stateDir, workspaceFile } from "../core/names.js";
 
 const HELP = `canvae: a canvas of live cards driven by page variables
+${SKILL_FIRST}
 
   canvae                                       the same as canvae home; canvae --help prints this
   canvae home [dir]                            serve the default workspace (\$CANVAE_HOME, else ~/canvae-boards) and open its home page
@@ -196,8 +196,10 @@ const HELP = `canvae: a canvas of live cards driven by page variables
   canvae invite --to <token>/<page>[/<card>] --text <message>   the same, the target written as a link (another board by its token)
   canvae invitations [--pending]               every invitation with its answer, or only those waiting for the user
 
-  canvae manual                                the agent manual (the skill), printed
-  canvae skill install [--claude|--agents|--dir DIR]   the manual as the skill \`canvae\` (default ~/.claude/skills/canvae)
+  canvae skill                                 the start of the agent guide and the list of its topics; read it before anything else
+  canvae skill <topic> | all                   one topic in full, or everything
+  canvae manual                                the whole guide as the skill file holds it
+  canvae skill install [--claude|--agents|--dir DIR]   optional: the same guide as the skill \`canvae\` (default ~/.claude/skills/canvae)
 
 Scripts run several at once: a quarter of the machine's cores, 4 to 12, for all boards of a server together. Set another number (1 to 64)
 with $CANVAE_RUNS_AT_ONCE or "runsAtOnce" in canvae.json; "runsAtOnce" in a board.json lowers it for that board. Read when the server starts.
@@ -827,6 +829,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (!verb) {
+    process.stdout.write(`${SKILL_FIRST}\n`);
     await serve(homeWorkspace(), { ...values, open: true });
     return;
   }
@@ -854,7 +857,10 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   if (verb === "skill") {
-    if (sub !== "install") throw new Refused("skill takes install", "canvae skill install [--claude|--agents|--dir DIR]");
+    if (sub !== "install") {
+      process.stdout.write(skillText(sub));
+      return;
+    }
     const base = values.dir ? resolve(values.dir) : join(homedir(), values.agents ? ".agents" : ".claude", "skills");
     const folder = join(base, "canvae");
     mkdirSync(folder, { recursive: true });
@@ -1206,6 +1212,7 @@ async function main(argv: string[]): Promise<void> {
         if (message.shot) message.shot = picturePath(board, comment, message.shot)!;
         if (message.view) message.view = picturePath(board, comment, message.view)!;
       }
+    if (values.open && comments.length) process.stderr.write(COMMENTS_GUIDE);
     return print(comments);
   }
   if (verb === "comment") {
@@ -1226,7 +1233,8 @@ async function main(argv: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof Refused) {
-    process.stderr.write(`canvae: ${error.message}\nFix: ${error.fix}\n`);
+    const topic = topicOfRefusal(process.argv[2], error);
+    process.stderr.write(`canvae: ${error.message}\nFix: ${error.fix}\n${topic ? `Guide: canvae skill ${topic}\n` : ""}`);
     process.exit(2);
   }
   if (error instanceof TypeError && (error as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) {
