@@ -1,6 +1,6 @@
 /**
  * Card runs: how many go at once, `canvae wait`, `apply --wait`, `refresh --stale` and a rerun asked for during a run,
- * checked against a throwaway workspace. Run with `bun test/runs.ts` (CANVAE_PYTHON names a Python 3); one line per
+ * checked against a throwaway workspace. Run with `bun test/runs.ts` (CANVAE_PYTHON names a Python 3 other than the usual one); one line per
  * check, exit 1 on any failure.
  */
 import { spawnSync } from "node:child_process";
@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultRuns, RunPool, runsAtOnce } from "../src/server/runpool";
+import { PYTHON } from "../src/server/runner";
 
 const main = join(import.meta.dir, "..", "src/cli/main.ts");
 const dir = mkdtempSync(join(tmpdir(), "canvae-runs-"));
@@ -134,6 +135,32 @@ try {
   ok(["card", "run", "f0", "--page", "one"], first);
   canvae(["wait"], first);
   check("a rerun asked for while the card runs is not lost", log().filter((e) => e.what === "start").length === 2, log());
+
+  const third = board("Third");
+  const words = "Größe 你好";
+  writeFileSync(join(dir, "words.py"), `import json, sys\nr = json.load(sys.stdin)\nprint(json.dumps({"table": {"columns": ["${words}"], "rows": [[r["variables"]["name"]]]}}, ensure_ascii=False))\n`);
+  ok(["page", "add", "one", "--title", "One"], third);
+  ok(["var", "add", "name", "--choice", "Zoë,Łódź", "--value", "Łódź", "--no-control"], third);
+  ok(["card", "add", "words", "--script", join(dir, "words.py"), "--depends", "name"], third);
+  const told = canvae(["wait"], third);
+  const shown = ok(["show"], third);
+  check("a script reads and prints words outside ASCII", told.code === 0 && shown.includes(words) && shown.includes("Łódź"), told.out + shown);
+  const thirdFile = join(third, "board.json");
+  const python = (name: string) => writeFileSync(thirdFile, JSON.stringify({ ...JSON.parse(readFileSync(thirdFile, "utf8")), python: name }));
+  python("no-such-python");
+  ok(["page", "add", "two", "--title", "Two"], third);
+  ok(["card", "run", "words", "--page", "one"], third);
+  const other = canvae(["wait"], third);
+  check("a Python named in board.json while the server runs is kept and used", other.code === 1 && other.out.includes("could not start no-such-python") && JSON.parse(readFileSync(thirdFile, "utf8")).python === "no-such-python", other);
+  if (process.platform === "win32") {
+    /* What Windows' own `python` does where none is installed. */
+    writeFileSync(join(dir, "pointer.py"), 'import sys\nsys.stderr.write("Python was not found; run without arguments to install from the Microsoft Store")\nsys.exit(9009)\n');
+    python(PYTHON);
+    ok(["card", "add", "pointer", "--script", join(dir, "pointer.py"), "--page", "two"], third);
+    canvae(["wait"], third);
+    const none = ok(["show"], third);
+    check("without a Python the card says what to do, with Windows' own words below", none.includes("No Python found. Install it from python.org") && none.includes("Python was not found"), none);
+  }
 } catch (error) {
   check("the run finished", false, (error as Error).message);
 } finally {

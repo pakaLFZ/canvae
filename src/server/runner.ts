@@ -18,6 +18,10 @@ import { writeAtomic } from "./store.js";
 import { stateDir } from "../core/names.js";
 
 const STDERR_KEPT = 4000;
+const WINDOWS = process.platform === "win32";
+/** The Python of a card script when neither the board nor $CANVAE_PYTHON names one: Python's Windows installer puts no `python3` on the PATH. */
+export const PYTHON = WINDOWS ? "python" : "python3";
+const NO_PYTHON = 'No Python found. Install it from python.org, or name one in the board\'s settings ("python" in board.json).';
 
 export interface CardState {
   key: string;
@@ -55,7 +59,7 @@ export class Runner {
 
   constructor(
     private readonly store: BoardStore,
-    private readonly python: string,
+    private readonly python: () => string,
     private readonly changed: (page: string, card: string, state: CardState) => void,
     private readonly pool: RunPool,
   ) {}
@@ -196,7 +200,7 @@ export class Runner {
     const started = Date.now();
     const script = join(this.store.cardDir(card.page, card.id), card.script);
     const scriptHash = sha256(readFileSync(script));
-    const result = await runScript(this.python, script, request, card.timeout * 1000);
+    const result = await runScript(this.python(), script, request, card.timeout * 1000);
     const seconds = (Date.now() - started) / 1000;
     let output: CardOutput | null = null;
     let trace: Trace | undefined;
@@ -271,7 +275,7 @@ interface ScriptResult {
 
 function runScript(python: string, script: string, request: object, timeoutMs: number): Promise<ScriptResult> {
   return new Promise((done) => {
-    const child = spawn(python, [script], { cwd: resolve(script, ".."), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(python, [script], { cwd: resolve(script, ".."), stdio: ["pipe", "pipe", "pipe"], windowsHide: true, ...(WINDOWS ? { env: { PYTHONUTF8: "1", ...process.env } } : {}) });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -283,13 +287,16 @@ function runScript(python: string, script: string, request: object, timeoutMs: n
     child.stderr.on("data", (chunk: Buffer) => (stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_KEPT)));
     child.on("error", (problem) => {
       clearTimeout(timer);
-      done({ lastLine: "", stderr, error: `could not start ${python}: ${problem.message}` });
+      const error = `could not start ${python}: ${problem.message}`;
+      done({ lastLine: "", stderr, error: WINDOWS && python === PYTHON ? `${NO_PYTHON}\n${error}` : error });
     });
     child.on("close", (code) => {
       clearTimeout(timer);
       const lines = stdout.trim().split("\n");
       const lastLine = lines[lines.length - 1] ?? "";
-      const error = timedOut ? `stopped after ${timeoutMs / 1000} s (the card's timeout)` : code !== 0 ? `exited with code ${code}` : null;
+      let error = timedOut ? `stopped after ${timeoutMs / 1000} s (the card's timeout)` : code !== 0 ? `exited with code ${code}` : null;
+      /* Without a Python, Windows' own `python` only points to its Store and ends with 9009, which some runtimes cut to its last byte. */
+      if (WINDOWS && !timedOut && (code === 9009 || code === 49) && stderr.includes("Microsoft Store")) error = `${NO_PYTHON}\n${error}`;
       done({ lastLine, stderr, error });
     });
     child.stdin.on("error", (problem: NodeJS.ErrnoException) => {

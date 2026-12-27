@@ -262,7 +262,19 @@ export class BoardStore {
     return [...(this.cards.get(this.page(pageId).id)?.values() ?? [])];
   }
 
+  /** The board's own Python, read from board.json each time: people and agents write it there while the server runs. */
+  python(): string | undefined {
+    try {
+      const { python } = JSON.parse(readFileSync(join(this.root, "board.json"), "utf8")) as { python?: unknown };
+      this.board.python = typeof python === "string" && python ? python : undefined;
+    } catch {
+      /* Half written by an editor: the last one read holds. */
+    }
+    return this.board.python;
+  }
+
   writeBoard(): void {
+    this.python();
     writeAtomic(join(this.root, "board.json"), `${JSON.stringify(this.board, null, 2)}\n`);
   }
 
