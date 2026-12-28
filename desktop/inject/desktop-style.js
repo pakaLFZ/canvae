@@ -6,11 +6,10 @@ window.__canvaeDesktopCss = `
   font: 13px/1.5 "OpenAI Sans", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; letter-spacing: -.01em; color: var(--cvd-ink); }
 .cvd button { font: inherit; letter-spacing: inherit; }
 .cvd svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.cvd-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 9999px; background: transparent; color: var(--cvd-muted); font-size: 12px !important; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 120ms var(--cvd-ease), color 120ms var(--cvd-ease), transform 120ms var(--cvd-ease); }
+.cvd-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--cvd-muted); font-size: 13px !important; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 120ms var(--cvd-ease), color 120ms var(--cvd-ease), transform 120ms var(--cvd-ease); }
 .cvd-pill:hover { background: var(--cvd-whisper); color: var(--cvd-ink); }
 .cvd-pill:active, .cvd-icon:active { transform: scale(.94); }
-.cvd-pill.outline { border: 1px solid var(--cvd-line); background: var(--cvd-paper); color: var(--cvd-ink); }
-.cvd-pill.outline:hover { border-color: var(--cvd-line-strong); }
+.cvd-pill.outline { border: 1px solid var(--cvd-line); color: var(--cvd-ink); }
 .cvd-pill.solid { background: var(--cvd-ink); color: var(--cvd-paper); }
 .cvd-pill.solid:hover { background: #1d1d1f; color: var(--cvd-paper); }
 .cvd-pill svg { width: 14px; height: 14px; display: block; }
@@ -34,7 +33,7 @@ window.__canvaeDesktopCss = `
 .cvd-board .cvd-sub { font-size: 11px; color: var(--cvd-faint); }
 .cvd-board .cvd-acts { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 2px; }
 .cvd-section { margin-top: 20px; }
-.cvd-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9999px; background: transparent; color: var(--cvd-icon); cursor: pointer; transition: background-color 120ms var(--cvd-ease), transform 120ms var(--cvd-ease); }
+.cvd-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--cvd-icon); cursor: pointer; transition: background-color 120ms var(--cvd-ease), transform 120ms var(--cvd-ease); }
 .cvd-icon:hover { background: var(--cvd-whisper); }
 .cvd-icon.small { width: 26px; height: 26px; }
 .cvd-icon.small svg { width: 14px; height: 14px; }

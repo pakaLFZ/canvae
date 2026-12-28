@@ -144,7 +144,7 @@ button { font: inherit; color: inherit; }
 .rule { display: block; background: var(--line); width: 20px; height: 1px; margin: 4px auto; }
 .rule.vertical { width: 1px; height: 18px; margin: 0 4px; }
 
-/* Controls: pills and round icon buttons, cavitas's states. */
+/* Controls: buttons with a word and icon buttons, squared as in folio and narro. */
 .pill, .icon-button, .zoom-level {
   border: 0;
   background: transparent;
@@ -152,8 +152,8 @@ button { font: inherit; color: inherit; }
   color: var(--ink-muted);
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 9999px; white-space: nowrap; font-size: 12px; font-weight: 500; }
-.icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9999px; color: var(--color-icon); }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 6px; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--color-icon); }
 .pill:hover, .icon-button:hover, .zoom-level:hover { background: var(--whisper); color: var(--ink); }
 .pill:active, .icon-button:active, .zoom-level:active { transform: scale(0.94); }
 .pill[aria-current="page"], .pill[aria-pressed="true"], .icon-button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
@@ -568,9 +568,9 @@ button { font: inherit; color: inherit; }
 .home-inner { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
 .home-head h1 { margin: 0; font-size: 13px; font-weight: 600; }
-.home-actions { display: flex; gap: 6px; }
-.pill.outline { border: 1px solid var(--line); background: var(--raised); color: var(--ink); }
-.pill.outline:hover { border-color: var(--line-strong); background: var(--raised); }
+.home-actions { display: flex; gap: 4px; }
+.pill.outline { border: 1px solid var(--line); color: var(--ink); }
+.pill.outline:hover { background: var(--whisper); }
 .home-error { color: var(--danger); background: var(--danger-wash); border-radius: 10px; padding: 8px 12px; }
 .address { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: 12px; }
 .crumb { border: 0; background: transparent; padding: 2px 4px; color: var(--ink-muted); cursor: pointer; font: inherit; }
@@ -578,13 +578,13 @@ button { font: inherit; color: inherit; }
 .crumb.here { color: var(--ink); text-decoration: none; cursor: default; }
 .crumb-sep { color: var(--ink-faint); }
 .home-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.home-tools .search { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--whisper); color: var(--ink-faint); }
+.home-tools .search { flex: 1; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; background: var(--whisper); color: var(--ink-faint); }
 .home-tools .search input { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); -webkit-appearance: none; appearance: none; }
 .home-tools .search input::-webkit-search-decoration { -webkit-appearance: none; }
-.segmented { display: flex; padding: 2px; border-radius: 9999px; background: var(--whisper); }
-.segmented button { border: 0; background: transparent; height: 28px; padding: 0 12px; border-radius: 9999px; cursor: pointer; color: var(--ink-muted); font: inherit; }
+.segmented { display: flex; padding: 2px; border-radius: 6px; background: var(--whisper); }
+.segmented button { border: 0; background: transparent; height: 28px; padding: 0 12px; border-radius: 4px; cursor: pointer; color: var(--ink-muted); font: inherit; }
 .segmented button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(22 22 26 / 0.08); }
-.listing { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); overflow: hidden; }
+.listing { border: 1px solid var(--line); border-radius: 6px; background: var(--paper); overflow: hidden; }
 .listing-head, .listing-row { display: grid; grid-template-columns: 20px 1fr 64px 112px 150px; align-items: center; gap: 12px; padding: 0 12px; }
 .listing-head { min-height: 32px; font-size: 11px; color: var(--ink-faint); border-bottom: 1px solid var(--line-soft); }
 .listing-row { min-height: 44px; width: 100%; border: 0; border-top: 1px solid var(--line-soft); background: transparent; text-decoration: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-sizing: border-box; }
@@ -592,7 +592,7 @@ button { font: inherit; color: inherit; }
 .listing-row:hover, .listing-row:focus-visible { background: var(--whisper); }
 .listing-row.making { cursor: default; grid-template-columns: 20px 1fr; }
 .row-icon { color: var(--ink-muted); }
-.row-icon.folder { color: #b8862b; }
+.row-icon.folder { color: #e9b23a; fill: currentColor; }
 .row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 8px; line-height: 20px; }
 .row-project { font-size: 11px; color: var(--ink-faint); }
 .row-meta { color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -711,8 +711,8 @@ ol.references .csl-bib-body, ol.references .csl-entry { display: inline; }
 /* Steps and the selection bar. */
 .story { display: flex; align-items: center; gap: 2px; }
 .story-count { min-width: 52px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
-.selection-bar { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; white-space: nowrap; border-radius: 9999px; }
-.text-button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
+.selection-bar { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; white-space: nowrap; border-radius: 8px; }
+.text-button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
 .text-button:hover { background: var(--whisper); }
 
 /* The paper look: a card is its content on a white page, its title a caption above it, as in a printed figure. */
