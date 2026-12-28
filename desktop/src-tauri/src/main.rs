@@ -53,11 +53,12 @@ fn show_if_chosen(app: &AppHandle, id: &str) {
     }
     let url = shell.lives.lock().unwrap().get(id).filter(|l| l.state == "connected").and_then(|l| l.front.as_ref()).and_then(|f| Url::parse(&format!("http://127.0.0.1:{}/", f.port)).ok());
     let (Some(url), Some(window)) = (url, app.get_webview_window("main")) else { return };
-    let title = match device(&shell, id) {
+    // On a Mac the title is hidden, and changing it puts the traffic lights back to the system's place, above the top row's centre line.
+    #[cfg(not(target_os = "macos"))]
+    let _ = window.set_title(&match device(&shell, id) {
         Ok(d) if d.kind == "ssh" => format!("canvae — {}", devices::label(&d)),
         _ => "canvae".into(),
-    };
-    let _ = window.set_title(&title);
+    });
     *shell.shown.lock().unwrap() = Some(url.clone());
     let here = window.url().ok();
     let already = here.map(|h| h.host() == url.host() && h.port() == url.port()).unwrap_or(false);
