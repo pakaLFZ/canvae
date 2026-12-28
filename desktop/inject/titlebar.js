@@ -1,17 +1,22 @@
-// The desktop window's own top row: a 40 px matte glass row across the top of every page, the window's drag handle. On the
+// The one top row: a 40 px matte glass row across the top of the page. In a browser tab (web/src/topRow.ts) it has the way home and
+// nothing of the window's. In the desktop app it is on every page and is the window's drag handle. On the
 // Mac the traffic lights stand at its left end, drawn by macOS, and the row keeps their place free. On Windows it has the minimise, maximise (restore) and close buttons drawn as Windows 11 draws its own caption buttons.
 // The window has no frame and a Mica backdrop (src-tauri/src/main.rs), so the row's translucent tint shows the blurred
 // desktop through it. The page is moved below the row by making <body> the containing block of its fixed layers.
 (() => {
-  if (window.top !== window || window.__canvaeTitlebar || !/Windows|Macintosh/.test(navigator.userAgent)) return;
+  const BROWSER = Boolean(window.__canvaeBrowserRow);
+  if (window.top !== window || window.__canvaeBrowserRow === false || window.__canvaeTitlebar || !(BROWSER || /Windows|Macintosh/.test(navigator.userAgent))) return;
   window.__canvaeTitlebar = true;
   const HEIGHT = 40;
-  const MAC = /Macintosh/.test(navigator.userAgent);
+  const MAC = !BROWSER && /Macintosh/.test(navigator.userAgent);
+  const ON_BOARD = /^\/[0-9a-f]{8}\//.test(location.pathname);
+  /** The room Back, Forward and All boards take; a browser has its own Back and Forward. */
+  const NAVS = BROWSER ? (ON_BOARD ? 42 : 0) : 110;
   /** The room the traffic lights take, as in folio, narro and paperbank; none in full screen, where macOS hides them. */
   const LIGHTS = 82;
   const GLYPH = { minimise: "\uE921", maximise: "\uE922", restore: "\uE923", close: "\uE8BB" };
   const CSS = `
-:root { --cvt-left: ${MAC ? LIGHTS : 8}px; }
+:root { --cvt-left: ${MAC ? LIGHTS : 8}px; --cvt-navs: ${NAVS}px; }
 html { background: ${MAC ? "#f6f6f5" : "rgb(0 0 0 / .002)"} !important; height: 100% !important; }
 body { position: relative !important; box-sizing: border-box !important; height: calc(100% - ${HEIGHT}px) !important; margin: ${HEIGHT}px 0 0 0 !important; transform: translateZ(0); overflow: hidden; background: #f6f6f4; }
 .cvt-bar { position: fixed; top: 0; left: 0; right: 0; height: ${HEIGHT}px; z-index: 2147483000; display: flex; align-items: stretch; background: rgb(249 249 248 / .88); -webkit-backdrop-filter: blur(30px) saturate(1.2); backdrop-filter: blur(30px) saturate(1.2); -webkit-user-select: none; user-select: none; font: 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #1d1d1f; }
@@ -26,7 +31,7 @@ body { position: relative !important; box-sizing: border-box !important; height:
 .cvt-navs { display: flex; align-items: center; gap: 2px; padding-left: var(--cvt-left); }
 .cvt-nav { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: rgb(77 77 77); display: grid; place-items: center; cursor: default; transition: background-color 80ms linear, color 80ms linear; }
 .cvt-nav[hidden] { display: none; }
-.cvt-nav.home { margin-left: 10px; }
+.cvt-nav.home:not(.first) { margin-left: 10px; }
 .cvt-nav svg { width: 16px; height: 16px; }
 .cvt-nav:hover:not(:disabled) { background: rgb(0 0 0 / .055); color: rgb(17 17 17); }
 .cvt-nav:active:not(:disabled) { background: rgb(0 0 0 / .04); }
@@ -58,9 +63,14 @@ body { position: relative !important; box-sizing: border-box !important; height:
     home.innerHTML = line('<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
     back.className = forward.className = "cvt-nav";
     home.className = "cvt-nav home";
-    home.hidden = !/^\/[0-9a-f]{8}\//.test(location.pathname);
+    home.hidden = !ON_BOARD;
     const group = document.createElement("div");
     group.className = "cvt-navs";
+    if (BROWSER) {
+      home.classList.add("first");
+      group.append(home);
+      return group;
+    }
     group.append(back, forward, home);
     const nav = window.navigation;
     const sync = () => {
@@ -87,8 +97,9 @@ body { position: relative !important; box-sizing: border-box !important; height:
     title.setAttribute("data-tauri-drag-region", "");
     const maximise = button("maximise", GLYPH.maximise, "Maximise", () => call("toggle_maximize"));
     bar.append(navigation(), title);
-    if (!MAC) bar.append(button("minimise", GLYPH.minimise, "Minimise", () => call("minimize")), maximise, button("close", GLYPH.close, "Close", () => call("close")));
+    if (!MAC && !BROWSER) bar.append(button("minimise", GLYPH.minimise, "Minimise", () => call("minimize")), maximise, button("close", GLYPH.close, "Close", () => call("close")));
     document.documentElement.append(bar);
+    if (BROWSER) return;
     const sync = async () => {
       if (MAC) {
         const full = await call("is_fullscreen").catch(() => false);

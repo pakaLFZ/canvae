@@ -26,7 +26,7 @@ export function useToolsFit() {
   useLayoutEffect(() => {
     const tools = row.current;
     if (!tools || !fold || inTopRow) return;
-    const { more, fit, mark } = fold.create([[fold.tool("Delete")], ...fold.STEPS]);
+    const { more, fit, mark } = fold.create(fold.STEPS);
     more.classList.add("icon-button");
     tools.append(more);
     const refit = () => {

@@ -1,7 +1,7 @@
-// The two side panels in the desktop app, styled as folio's (folio-desktop/inject/look.js): flush with the window's edges,
+// The two side panels under the one top row, in the desktop app and in a browser tab, styled as folio's (folio-desktop/inject/look.js): flush with the window's edges,
 // square, one hairline on the inner edge, no lift; tabs as plain words; soft fills for chosen and hovered rows. CSS only.
 (() => {
-  if (window.top !== window || window.__canvaePanels || !/Windows|Macintosh/.test(navigator.userAgent)) return;
+  if (window.top !== window || window.__canvaeBrowserRow === false || window.__canvaePanels || !(window.__canvaeBrowserRow || /Windows|Macintosh/.test(navigator.userAgent))) return;
   window.__canvaePanels = true;
   const PANES = ":is(.rail, .side-panel)";
   const CSS = `

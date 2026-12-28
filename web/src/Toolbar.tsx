@@ -1,16 +1,16 @@
 /**
- * The tools. The first five are canvae's, folio's and narro's alike: Select (V) picks and drags cards, Region (R, or C)
- * draws a comment box, Pen (P) and Box (B) draw on the board, Text (T) places a text block where you click. After the
- * line, canvae's own: Hand (H) pans, Arrow (A), Highlighter (M), Shapes (S) and Eraser (E). What is drawn can be sent
- * to the agent (MarkBar.tsx). Delete (Delete or Backspace) moves the selected cards to the board's trash, and
- * Cmd/Ctrl+Z brings them back; Cmd/Ctrl+C and Cmd/Ctrl+V copy and paste them (clipboard.ts). Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards have steps, the
- * arrow keys and the step buttons walk through them in order. With cards selected, a bar offers to stack them in a
- * column, arrange them in columns, connect two of them, or copy a card's link.
+ * The tools: Select (V) picks and drags cards, Hand (H) pans, Text (T) places a text block where you click, Region (R, or C)
+ * takes a part of the board with a comment to the agent, Pen (P) draws on the board, freehand or in shapes, and erases
+ * (Draw.tsx). Only Region writes to the agent (MarkBar.tsx).
+ * Delete or Backspace moves the selected cards to the board's trash, and Cmd/Ctrl+Z brings them back; Cmd/Ctrl+C and
+ * Cmd/Ctrl+V copy and paste them (clipboard.ts). Search (Cmd/Ctrl+K) finds a card on any board. On a page whose cards
+ * have steps, the arrow keys and the step buttons walk through them in order. With cards selected, a bar offers to stack them in a
+ * column, arrange them in columns, connect two of them, copy a card's link, or delete them.
  */
-import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eraser, Eye, Group, Hand, Highlighter, Link2, Maximize, Minus, MousePointer2, MoveUpRight, Pencil, Plus, Rows3, Search, Shapes, Square, SquareMousePointer, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Columns3, Eye, Group, Hand, Link2, Maximize, Minus, MousePointer2, Pencil, Plus, Rows3, Search, SquareMousePointer, Trash2, Type, Ungroup, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useValue } from "@tldraw/state-react";
-import { choice, choose as chooseDrawTool, DrawOptions, forgetMarked, type DrawTool } from "./Draw";
+import { choice, choose as chooseDrawTool, DrawOptions, type DrawTool } from "./Draw";
 import { useEditor, type Editor } from "./editor";
 import { nudgeItem } from "./threads";
 import { groupSelected, leaveGroup, selectedCards, selectedGroups, selectionIsOneGroup, ungroupSelected } from "./groups";
@@ -25,35 +25,24 @@ import { redo, undo } from "./undo";
 
 interface Entry {
   tool: Tool;
-  /** The drawing tool it takes in hand. */
-  draw?: DrawTool;
   label: string;
   key: string;
   icon: LucideIcon;
 }
 
-/** The first five, in the order canvae, folio and narro share. */
-const SHARED: Entry[] = [
+/** canvae's five since before the shared look, which changed only how they look (user, 2026-12-28: "unify the theme not to break the features"). */
+const ALL_TOOLS: Entry[] = [
   { tool: "select", label: "Select", key: "v", icon: MousePointer2 },
-  { tool: "comment", label: "Region", key: "r", icon: SquareMousePointer },
-  { tool: "draw", draw: "pen", label: "Pen", key: "p", icon: Pencil },
-  { tool: "draw", draw: "rect", label: "Box", key: "b", icon: Square },
-  { tool: "text", label: "Text", key: "t", icon: Type },
-];
-/** canvae's own, after the line. */
-const OWN: Entry[] = [
   { tool: "hand", label: "Hand", key: "h", icon: Hand },
-  { tool: "draw", draw: "arrow", label: "Arrow", key: "a", icon: MoveUpRight },
-  { tool: "draw", draw: "highlighter", label: "Highlighter", key: "m", icon: Highlighter },
-  { tool: "draw", draw: "ellipse", label: "Shapes", key: "s", icon: Shapes },
-  { tool: "draw", draw: "eraser", label: "Eraser", key: "e", icon: Eraser },
+  { tool: "text", label: "Text", key: "t", icon: Type },
+  { tool: "comment", label: "Region", key: "r", icon: SquareMousePointer },
+  { tool: "draw", label: "Pen", key: "p", icon: Pencil },
 ];
-const LINES = new Set<DrawTool>(["line", "ellipse"]);
+/** Keys that take one part of the drawing row in hand at once; S takes the shape chosen last. */
+const DRAW_KEYS: Record<string, () => DrawTool> = { s: () => choice.get().shape, b: () => "rect", a: () => "arrow", e: () => "eraser" };
 
 /** On the read-only address only the tools that look: Select and Hand. */
-const FIRST = READ_ONLY ? SHARED.slice(0, 1) : SHARED;
-const REST = READ_ONLY ? OWN.slice(0, 1) : OWN;
-const TOOLS = [...FIRST, ...REST];
+const TOOLS = READ_ONLY ? ALL_TOOLS.slice(0, 2) : ALL_TOOLS;
 
 const ZOOM_MS = 160;
 
@@ -79,15 +68,14 @@ export function choose(editor: Editor, next: Tool): void {
   editor.setCurrentTool(next === "hand" ? "hand" : "select");
 }
 
-const inHand = (entry: Entry, now: Tool, drawing: DrawTool) => now === entry.tool && (!entry.draw || drawing === entry.draw || (entry.draw === "ellipse" && LINES.has(drawing)));
-
-/** Takes a tool in hand; a drawing tool that is in hand already is put down. */
-function press(editor: Editor, entry: Entry): void {
-  if (!entry.draw) return choose(editor, entry.tool);
-  if (inHand(entry, tool.get(), choice.get().tool)) return choose(editor, "select");
-  chooseDrawTool({ tool: entry.draw === "ellipse" && LINES.has(choice.get().shape) ? choice.get().shape : entry.draw });
+/** Takes something that draws in hand, or puts it down when it is there already. */
+function draw(editor: Editor, wanted: DrawTool): void {
+  if (tool.get() === "draw" && choice.get().tool === wanted) return choose(editor, "select");
+  chooseDrawTool({ tool: wanted });
   choose(editor, "draw");
 }
+
+const press = (editor: Editor, next: Tool) => (next === "draw" ? draw(editor, "pen") : choose(editor, next));
 
 function removeSelected(editor: Editor): void {
   if (READ_ONLY) return;
@@ -120,8 +108,6 @@ function walk(editor: Editor, by: number): void {
 export function Toolbar({ editor }: { editor: Editor }) {
   const row = useToolsFit();
   const current = useValue(tool);
-  const drawing = useValue("drawing tool", () => choice.get().tool, []);
-  const selected = useValue("selected", () => selectedCards(editor).length, [editor]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (typing() || editor.getEditingShapeId() || document.querySelector("[aria-modal='true']")) return;
@@ -162,28 +148,29 @@ export function Toolbar({ editor }: { editor: Editor }) {
         else editor.selectNone();
         return choose(editor, "select");
       }
-      /* With a tool on that comments, letters are words for the comment (MarkBar.tsx) and Space puts the tool down. */
-      const marking = !READ_ONLY && (tool.get() === "comment" || tool.get() === "draw");
-      if (marking && event.key === " ") return (event.preventDefault(), forgetMarked(), choose(editor, "select"));
-      if (marking && choice.get().tool !== "eraser") return;
+      /* With Region in hand, letters are words for the comment (MarkBar.tsx) and Space puts the tool down. */
+      if (!READ_ONLY && tool.get() === "comment") {
+        if (event.key === " ") (event.preventDefault(), choose(editor, "select"));
+        return;
+      }
       /* C is Region's old key. The letter that takes a tool in hand is not a word for its comment. */
       const wanted = event.key.toLowerCase() === "c" && !READ_ONLY ? "r" : event.key.toLowerCase();
-      for (const entry of TOOLS) if (wanted === entry.key) return (event.preventDefault(), press(editor, entry));
+      for (const entry of TOOLS) if (wanted === entry.key) return (event.preventDefault(), press(editor, entry.tool));
+      const drawn = READ_ONLY ? undefined : DRAW_KEYS[wanted];
+      if (drawn) (event.preventDefault(), draw(editor, drawn()));
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [editor]);
   const button = (entry: Entry) => (
-    <button key={entry.label} className="icon-button" aria-pressed={inHand(entry, current, drawing)} aria-label={entry.label} onClick={(event) => (event.currentTarget.blur(), press(editor, entry))} data-tip={`${entry.label}  ${entry.key.toUpperCase()}`}>
+    <button key={entry.label} className="icon-button" aria-pressed={current === entry.tool} aria-label={entry.label} onClick={(event) => (event.currentTarget.blur(), press(editor, entry.tool))} data-tip={`${entry.label}  ${entry.key.toUpperCase()}`}>
       <entry.icon size={18} strokeWidth={1.6} />
     </button>
   );
   return (
     <div ref={row} className="toolbar pane" role="toolbar" aria-label="Tools">
-      <div className="an-tools shared-tools" role="group" aria-label="Marking tools">
-        {FIRST.map(button)}
-        <span className="rule vertical" />
-        {REST.map(button)}
+      <div className="an-tools shared-tools" role="group" aria-label="Tools of the board">
+        {TOOLS.map(button)}
       </div>
       {READ_ONLY ? null : <DrawOptions />}
       {READ_ONLY ? (
@@ -191,11 +178,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
           <Eye size={15} strokeWidth={1.75} />
           Read only
         </span>
-      ) : (
-        <button className="icon-button danger" disabled={!selected} aria-label="Delete" onClick={() => removeSelected(editor)} data-tip="Delete  ⌫">
-          <Trash2 size={16} strokeWidth={1.75} />
-        </button>
-      )}
+      ) : null}
       <span className="rule vertical" />
       <button className="icon-button" aria-label="Search" data-tip="Search  ⌘K" onClick={() => searching.set(true)}>
         <Search size={16} strokeWidth={1.75} />
@@ -203,7 +186,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
       <Story editor={editor} />
       <span className="rule vertical" />
       <Zoom editor={editor} />
-      {READ_ONLY || current === "draw" ? null : <SelectionBar editor={editor} />}
+      {READ_ONLY || current !== "select" ? null : <SelectionBar editor={editor} />}
     </div>
   );
 }
@@ -277,6 +260,10 @@ function SelectionBar({ editor }: { editor: Editor }) {
           Copy link
         </button>
       ) : null}
+      <button className="text-button danger" aria-label="Delete" data-tip="Delete  ⌫" onClick={() => removeSelected(editor)}>
+        <Trash2 size={15} strokeWidth={1.75} />
+        Delete
+      </button>
     </div>
   );
 }

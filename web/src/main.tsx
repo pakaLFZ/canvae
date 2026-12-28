@@ -1,3 +1,4 @@
+import "./topRow";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { Home } from "./Home";

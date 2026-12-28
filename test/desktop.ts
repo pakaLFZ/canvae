@@ -123,7 +123,7 @@ try {
 
   const page = await open({ width: 1400, height: 900 }, false);
   check("sections are numbered by place at first", (await titles(page)) === "1.1Inner,1.One,2.Two", await titles(page));
-  check("in the browser the tools stay at the foot", (await page.locator(".toolbar").boundingBox())!.y > 700);
+  check("in the browser the tools are in the top row too", (await page.locator(".toolbar").boundingBox())!.y < 10);
 
   const carried = ["one", "inner", "a", "b"];
   const before = await shapes(page, [...carried, "c"]);
@@ -252,8 +252,9 @@ try {
         check(`${kind} at ${width} px a folded tool works from "..." and shows there`, (await hand.getAttribute("aria-pressed")) === "true" && await app.locator(".cvr-more[data-chosen]").isVisible() && !(await app.locator(".cvr-menu").count()));
         await press('.toolbar [aria-label="Select"]');
       }
-      const first = await app.locator(".shared-tools > button").evaluateAll((all) => all.slice(0, 5).map((node) => (node as HTMLElement).offsetWidth > 0));
-      check(`${kind} at ${width} px the first five tools stay`, first.length === 5 && !first.includes(false));
+      const gone: string[] = [];
+      for (const name of ["Select", "Text", "Region", "Pen"]) if (!(await app.locator(`.shared-tools > [aria-label="${name}"]`).isVisible())) gone.push(name);
+      check(`${kind} at ${width} px every tool but Hand stays`, !gone.length, gone.join());
       await press(".panel-toggle");
       await look("both panels open");
       await press(".rail-toggle");

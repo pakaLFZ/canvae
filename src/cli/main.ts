@@ -166,8 +166,8 @@ ${SKILL_FIRST}
   canvae card set <id> --thread T [--after ITEM]            put a card in no group into thread T (a group of one)
   canvae thread add <id> --title T [--after THREAD | --first]   a thread: a column (a topic or subtopic) of groups, laid out top to bottom
   canvae thread set <id> --title T | thread rm <id> | thread move <id> --after THREAD | --first
-  canvae drawing [--page P]                    the strokes the user drew on the page in the browser's drawing mode (pen, highlighter,
-                                               line, arrow, rect, ellipse; page coordinates), kept in the page's drawings.json
+  canvae drawing [--page P]                    the strokes the user drew on the page (pen, line, arrow, rect, ellipse, older ones
+                                               highlighter; page coordinates), kept in the page's drawings.json
   canvae drawing clear [--page P]              take every stroke off the page
   canvae search "<words>"                      cards of every board of the workspace by their words
   canvae refs [--format bibtex|ris]            every citation on the board, as BibTeX or RIS

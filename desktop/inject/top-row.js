@@ -1,18 +1,19 @@
-// A board's controls in the desktop app's top row (inject/titlebar.js draws the row), arranged as folio's: Back, Forward and
+// A board's controls in the one top row of the desktop app and of a browser tab (inject/titlebar.js draws the row), arranged as folio's: Back, Forward and
 // All boards, then the left panel's toggle and Read only; the tools centred when there is room; Copy page reference, Settings,
 // "..." and the right panel's toggle beside the window buttons. When the row is short of room, controls fold into "..." one at
 // a time, by measured width (inject/fold.js), Read only after all the tools. canvae's own elements stay where React put them; only their place and look change.
 (() => {
-  if (window.top !== window || window.__canvaeRow || !window.__canvaeFold || !/Windows|Macintosh/.test(navigator.userAgent)) return;
+  const BROWSER = Boolean(window.__canvaeBrowserRow);
+  if (window.top !== window || window.__canvaeBrowserRow === false || window.__canvaeRow || !window.__canvaeFold || !(BROWSER || /Windows|Macintosh/.test(navigator.userAgent))) return;
   window.__canvaeRow = true;
   const ROW = 40;
   const MAC = /Macintosh/.test(navigator.userAgent);
-  /** The window buttons at the right end: Windows has them there, the Mac at the left. */
-  const CAPTION = MAC ? 0 : 138;
+  /** The window buttons at the right end: Windows has them there, the Mac at the left, a browser tab nowhere. */
+  const CAPTION = MAC || BROWSER ? 0 : 138;
   const GROUP = 10;
   const SLOT = 34;
   /** Where the board's own buttons begin: after Back, Forward and All boards. */
-  const LEFT_EDGE = "(var(--cvt-left, 8px) + 110px)";
+  const LEFT_EDGE = "(var(--cvt-left, 8px) + var(--cvt-navs, 110px))";
   const { more, fit: foldUntil, mark } = window.__canvaeFold.create([...window.__canvaeFold.STEPS, [".panel-lock"]]);
   const CORNERS = ".rail-toggle, .panel-toggle, .panel-copy, .panel-lock, .panel-settings";
   const BTN = `:is(.rail-toggle, .panel-toggle, .panel-copy, .panel-lock, .panel-settings > .icon-button, .cvr-more, .toolbar .icon-button, .toolbar .zoom-level)`;
@@ -43,7 +44,6 @@ ${BTN}:not(.shared-tools *):is([aria-pressed="true"], :is(.cvr-more, .panel-sett
 ${BTN}:not(:disabled):active { background: rgb(0 0 0 / .1) !important; }
 ${BTN}:focus-visible { outline: 2px solid var(--cvr-strong) !important; outline-offset: -2px !important; }
 html.cvr-blur ${BTN} { color: rgb(0 0 0 / .36) !important; }
-.toolbar > .icon-button[aria-label="Delete"] { display: none !important; }
 .toolbar [data-tip]:hover::after { bottom: auto !important; top: calc(100% + 6px) !important; }
 .toolbar .selection-bar { bottom: auto; top: calc(100% + 12px); }
 
@@ -101,8 +101,10 @@ html.cvr-blur ${BTN} { color: rgb(0 0 0 / .36) !important; }
     style.textContent = CSS;
     document.head.append(style);
     const tint = () => document.documentElement.classList.toggle("cvr-blur", !document.hasFocus());
-    addEventListener("focus", tint);
-    addEventListener("blur", tint);
+    if (!BROWSER) {
+      addEventListener("focus", tint);
+      addEventListener("blur", tint);
+    }
     const look = () => document.querySelector(".app");
     if (look()) return dress(look());
     const arrival = new MutationObserver(() => {

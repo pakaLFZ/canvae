@@ -1,7 +1,7 @@
 /**
- * The tools canvae shares with folio and narro, on a fresh board in a temporary folder, in headless Chromium: their order, the
- * bar that stays beside the pointer through a region's drag and rests there, one bar for all strokes, typing without a drag,
- * Space that puts a tool down, and a comment sent without words. Run with `bun test/marks.ts`; exits 1 on any failure.
+ * canvae's tools on a fresh board in a temporary folder, in headless Chromium: one top row at every width, the
+ * bar that stays beside the pointer through a region's drag and rests there, typing without a drag, Space that puts a tool
+ * down, and the pen, the shapes and their eraser, which draw on the board and write nothing to the agent. Run with `bun test/marks.ts`; exits 1 on any failure.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
@@ -60,6 +60,7 @@ for (let i = 0; i < 100; i++) {
 }
 canvae("page", "add", "main", "--title", "Main");
 writeFileSync(join(board, "note.html"), "<body>A note to point at</body>");
+canvae("text", "add", "words", "--text", "A block to select", "--x", "0", "--y", "240", "--w", "300", "--h", "60");
 canvae("card", "add", "note", "--html", join(board, "note.html"), "--x", "0", "--y", "0", "--w", "300", "--h", "120");
 
 process.on("exit", () => server.kill());
@@ -81,7 +82,27 @@ const drag = async (from: [number, number], to: [number, number]) => {
 };
 
 const names = await page.locator(".shared-tools button").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
-check("the first five tools, then canvae's own", names.join(" ") === "Select Region Pen Box Text Hand Arrow Highlighter Shapes Eraser", names.join(" "));
+check("the tools, each there once", names.join(" ") === "Select Hand Text Region Pen", names.join(" "));
+/** Every button of the top row that shows: its name, left, right and top. */
+const rowNow = () =>
+  page.evaluate(() => {
+    const found: [string, number, number, number][] = [];
+    for (const each of document.querySelectorAll(".cvt-nav, .rail-toggle, .panel-copy, .panel-lock, .shared-tools button, .toolbar > button, .zoom button, .cvr-more, .panel-settings > button, .panel-toggle")) {
+      const box = each.getBoundingClientRect();
+      if (box.width) found.push([each.getAttribute("aria-label")!, box.left, box.right, box.top]);
+    }
+    return found.sort((a, b) => a[1] - b[1]);
+  });
+for (const width of [1440, 1000, 820, 720, 640]) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.waitForTimeout(250);
+  const row = await rowNow();
+  const apartEach = row.every((each, i) => !i || each[1] >= row[i - 1]![2] - 0.5);
+  const kept = ["All boards", "Copy page reference", "Select", "Text", "Region", "Pen"].every((name) => row.filter((each) => each[0] === name).length === 1);
+  check(`every button is in one top row at ${width} px, none touches another, none is there twice`, new Set(row.map((each) => each[3])).size === 1 && row[0]![3] < 10 && apartEach && kept && new Set(row.map((each) => each[0])).size === row.length, JSON.stringify(row));
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.waitForTimeout(250);
 check("Select is in hand from the start", (await pressed()) === "Select" && (await bar.count()) === 0);
 
 await page.mouse.move(500, 500);
@@ -115,29 +136,55 @@ check("typing without a drag takes the card under the pointer", typed.thread[0]!
 check("the tool stays in hand", (await pressed()) === "Region");
 await page.keyboard.press("Space");
 
+const options = page.locator("adnotae-options");
+const strokes = () => page.locator(".drawing-layer [data-stroke]").count();
+const option = (name: string) => options.locator(`[aria-label="${name}"]`);
 await page.keyboard.press("p");
-check("the pen has its options", await page.locator("adnotae-options").isVisible());
+check("the pen has its options, and nothing there writes to the agent", (await options.isVisible()) && (await options.locator(".an-send").count()) === 0);
 await drag([500, 300], [620, 310]);
-const first = (await bar.boundingBox())!;
-check("the bar rests beside the pointer that drew the stroke", Math.abs(first.x - 636) < 1.6 && Math.abs(first.y - 324) < 1.6, `${first.x}, ${first.y}`);
 await drag([500, 600], [620, 610]);
-const then = (await bar.boundingBox())!;
-check("one bar for all strokes, where it was", (await bar.count()) === 1 && Math.abs(first.x - then.x) < 1 && Math.abs(first.y - then.y) < 1);
-await page.locator("adnotae-options .an-send").click();
-const drawn = await until(() => saved()[1]);
-check("two strokes go as one comment without words", drawn.thread[0]!.text === "" && drawn.region![3] > 250, JSON.stringify(drawn.region));
-check("they stay on the board", (await page.locator(".drawing-layer [data-stroke]").count()) === 2);
-check("the bar is gone, the pen stays", (await bar.count()) === 0 && (await pressed()) === "Pen");
-await page.mouse.move(800, 500);
-await page.keyboard.type("Like this");
-check("typing with the pen opens the bar at the pointer", (await words.inputValue()) === "Like this");
+check("what the pen draws opens no comment", (await strokes()) === 2 && (await bar.count()) === 0 && saved().length === 1);
+const inHand = async (name: string) => (await pressed()) === "Pen" && (await option(name).getAttribute("aria-pressed")) === "true";
+check("the row opens with freehand", await inHand("Freehand"));
+for (const name of ["Box", "Ellipse", "Line", "Arrow"]) {
+  await option(name).click();
+  await drag([700, 500], [820, 560]);
+}
+check("box, ellipse, line and arrow are in the pen's row, and open no comment", (await strokes()) === 6 && (await inHand("Arrow")) && (await bar.count()) === 0);
 await page.keyboard.press("Escape");
-check("Esc puts the tool down", (await pressed()) === "Select" && (await bar.count()) === 0);
+check("Esc puts the tool down", (await pressed()) === "Select" && !(await options.isVisible()));
+await page.keyboard.press("p");
+check("Pen opens with freehand again", await inHand("Freehand"));
+await page.keyboard.press("s");
+check("S takes the last shape", await inHand("Arrow"));
+await page.keyboard.press("b");
+check("B takes the box", await inHand("Box"));
+await option("Eraser").click();
+check("the eraser is there too, without colours", (await inHand("Eraser")) && (await option("Ink").count()) === 0);
+await drag([560, 250], [560, 350]);
+await page.waitForTimeout(300);
+check("it takes a stroke off", (await strokes()) === 5, `${await strokes()} left`);
+await page.locator(".shared-tools [aria-label=Pen]").click();
+check("Pen takes freehand back from the eraser", await inHand("Freehand"));
+await page.locator(".shared-tools [aria-label=Pen]").click();
+check("pressed again it is put down", (await pressed()) === "Select");
+await page.keyboard.press("m");
+check("there is no highlighter", (await pressed()) === "Select" && !(await options.isVisible()));
+await page.evaluate(() => localStorage.setItem("canvae.draw", JSON.stringify({ tool: "highlighter", shape: "rect" })));
+await page.reload();
+await page.waitForSelector(".shared-tools");
+await page.waitForTimeout(500);
+await page.keyboard.press("p");
+check("a browser that had it in hand has the pen", (await pressed()) === "Pen" && (await options.isVisible()));
+await page.keyboard.press("Escape");
 
-await page.locator(".shared-tools [aria-label=Box]").click();
-await drag([500, 400], [660, 480]);
-const boxed = (await bar.boundingBox())!;
-check("and beside the pointer that drew a box", Math.abs(boxed.x - 676) < 1.6 && Math.abs(boxed.y - 494) < 1.6, `${boxed.x}, ${boxed.y}`);
+await page.locator('[data-shape-id="shape:main__words"]').click({ position: { x: 20, y: 10 } });
+await page.waitForTimeout(300);
+const chosen = page.locator(".selection-bar");
+check("Delete stands with the selected card", await chosen.locator("[aria-label=Delete]").isVisible());
+await page.keyboard.press("r");
+check("and not while another tool is in hand", (await chosen.count()) === 0);
+await page.keyboard.press("Space");
 await page.keyboard.press("Escape");
 
 const news = page.locator(".panel-toggle .news");
@@ -155,8 +202,16 @@ await page.waitForSelector(".shared-tools");
 await page.waitForTimeout(500);
 check("opened, it goes, and stays away after a reload", (await news.count()) === 0);
 
+const phone = await browser.newPage({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+phone.on("pageerror", (error) => check("no error on a phone", false, error.message));
+await phone.goto(`http://localhost:${port}/${token}/`);
+await phone.waitForSelector(".shared-tools");
+await phone.waitForTimeout(500);
+check("on a phone the tools stay at the foot, with no top row", (await page.locator(".cvt-bar").count()) === 1 && (await phone.locator(".cvt-bar").count()) === 0 && (await phone.locator(".toolbar").boundingBox())!.y > 600);
+await phone.close();
+
 if (process.env.CANVAE_SHOTS) {
-  await page.keyboard.press("p");
+  await page.keyboard.press("r");
   await drag([520, 420], [680, 436]);
   await page.keyboard.type("Say this with a verb");
   if (!(await page.locator(".side-panel").isVisible())) await page.locator(".panel-toggle").click();

@@ -101,7 +101,7 @@ export const pageFile = z
   .strict();
 export type PageFile = z.infer<typeof pageFile>;
 
-/** The tools of the browser's drawing mode: freehand pen and highlighter strokes run through their points; a line, arrow, rectangle or ellipse runs from its first point to its last. */
+/** What a stroke was drawn with: a freehand pen stroke runs through its points; a line, arrow, rectangle or ellipse runs from its first point to its last. The highlighter drew until 0.2.0, and its strokes are still shown. */
 export const STROKE_TOOLS = ["pen", "highlighter", "line", "arrow", "rect", "ellipse"] as const;
 
 /** A stroke drawn on a page in the browser's drawing mode, in page coordinates, kept in the page's drawings.json. Its id begins with the time it was drawn (base 36), so strokes sort in the order they were drawn. Points are [x, y, pressure]; `pen` marks a stylus's real pressure, else the pressure is simulated from speed. */

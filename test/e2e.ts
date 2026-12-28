@@ -925,7 +925,7 @@ try {
   await dp.goto(`${base}/?page=main`);
   await dp.locator(".toolbar").waitFor();
   const pen = dp.locator('.shared-tools button[aria-label="Pen"]');
-  const highlighter = dp.locator('.shared-tools button[aria-label="Highlighter"]');
+  const box = dp.locator('.toolbar adnotae-options [aria-label="Box"]');
   const options = dp.locator(".toolbar adnotae-options");
   const pencilPressed = async () => (await pen.getAttribute("aria-pressed")) === "true";
   await pen.click();
@@ -938,8 +938,8 @@ try {
   for (let i = 1; i <= 20; i++) await dp.mouse.move(700 + i * 8, 380 + Math.sin(i / 3) * 30, { steps: 2 });
   await dp.mouse.up();
   check("a freehand stroke is drawn over the cards and kept in the page's drawings.json", await until(() => strokesSaved().length === 1 && strokesSaved()[0]!.tool === "pen"), JSON.stringify(strokesSaved().map((s) => s.tool)));
-  await highlighter.click();
-  check("another drawing tool takes the pen's place and the second row stays", !(await pencilPressed()) && (await highlighter.getAttribute("aria-pressed")) === "true" && (await options.isVisible()));
+  await box.click();
+  check("a shape is chosen in the pen's row, which stays", (await pencilPressed()) && (await box.getAttribute("aria-pressed")) === "true" && (await options.isVisible()));
   await pen.click();
   check("the pen comes back from another drawing tool", (await pencilPressed()) && (await options.isVisible()));
   await pen.click();

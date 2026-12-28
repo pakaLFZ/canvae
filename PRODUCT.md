@@ -30,7 +30,7 @@ Boards are folders on disk (`board.json`, one folder per page and per card); one
 
 ## Capabilities and Constraints
 
-Cards: chart, table, image, HTML (live viewers such as cavitas), Markdown text with citations (DOI, arXiv, PubMed, paperbank), code, PDF, video, paper, button, link, section, arrow. Controls: slider, segmented control, select. Page grid of 12 columns. Drawing mode (pen, highlighter, shapes). Search across boards. Trash and undo. Licence: Apache 2.0. Source remote: github.com/pakaLFZ/canvae (visibility not confirmed; do not link it publicly until the owner says so). Install today is from a checkout with bun.
+Cards: chart, table, image, HTML (live viewers such as cavitas), Markdown text with citations (DOI, arXiv, PubMed, paperbank), code, PDF, video, paper, button, link, section, arrow. Controls: slider, segmented control, select. Page grid of 12 columns. Drawings (pen, shapes). Search across boards. Trash and undo. Licence: Apache 2.0. Source remote: github.com/pakaLFZ/canvae (visibility not confirmed; do not link it publicly until the owner says so). Install today is from a checkout with bun.
 
 ## Brand Commitments
 

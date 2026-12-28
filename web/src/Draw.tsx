@@ -1,11 +1,13 @@
 /**
- * Drawing mode: the pencil on the tool bar (P) is the pen. It opens drawing mode with the pen in hand and extends the bar, in place, with the other drawing tools (highlighter, the shapes line, arrow, rectangle and ellipse, eraser, colour, stroke width, undo and redo), and a press on the board draws instead of selecting. With another drawing tool in hand the pencil takes the pen back; with the pen in hand the pencil, or Escape, leaves the mode and folds the tools away.
+ * Drawing: Pen (P) on the tool bar opens a second row with everything that draws: the pen, the shapes box, ellipse, line and
+ * arrow, the eraser, colour, thickness, undo and redo; a press on the board then draws instead of selecting. What is drawn is
+ * a drawing on the board and nothing more: it opens no comment and tells no agent anything; Region does that (MarkBar.tsx).
  *
  * - Strokes are drawn on the page in page coordinates, over the cards, so they pan and zoom with the board; each page
  *   keeps its own in pages/<page>/drawings.json through the server, and other tabs follow by the event stream.
  * - Freehand strokes are drawn by perfect-freehand (https://github.com/steveruizok/perfect-freehand, MIT): the outline
  *   of a pressure-sensitive line round the points, filled. A stylus (Apple Pencil) gives its pressure; a mouse or a
- *   finger has its pressure simulated from speed. The highlighter is the same line at one width, translucent.
+ *   finger has its pressure simulated from speed. Strokes of the highlighter there was until 0.2.0 are still shown: the same line at one width, translucent.
  * - The eraser takes off every stroke it touches, whole, once the press ends; the strokes it will take fade meanwhile.
  * - Mouse, touch and pencil arrive as pointer events. A second finger cancels the stroke under way and leaves the two
  *   fingers to the camera's pan and pinch (camera.ts); once a pencil has drawn, a single finger pans instead of drawing,
@@ -22,7 +24,6 @@ import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import type { Stroke } from "../../src/core/board";
 import { editor } from "./editor";
 import { drawings, READ_ONLY, sendStrokeRemoval, sendStrokes, setPageStrokes, tool, viewOnly } from "./model";
-import { markBar } from "./MarkBar";
 import type { AdnotaeOption } from "./shared-window/adnotae-ui";
 import "./shared-window/elements";
 import { pushUndo, redo, undo, undoDepth } from "./undo";
@@ -41,7 +42,7 @@ export const PALETTE: { color: string; name: string }[] = [
   { color: "#8e4ec6", name: "Purple" },
 ];
 export const WIDTHS = [2, 4, 8, 16];
-const SHAPES = new Set<Stroke["tool"]>(["line", "arrow", "rect", "ellipse"]);
+const SHAPES = new Set<DrawTool>(["rect", "ellipse", "line", "arrow"]);
 /** How near (screen px) the eraser must come to a stroke's line to take it. */
 const ERASER_REACH = 6;
 /** A shape dragged less than this (screen px) is a click, and draws nothing. */
@@ -50,6 +51,7 @@ const SHAPE_MIN = 3;
 const STORE_KEY = "canvae.draw";
 interface Choice {
   tool: DrawTool;
+  /** The shape chosen last, which S takes in hand. */
   shape: ShapeTool;
   color: string;
   width: number;
@@ -57,15 +59,17 @@ interface Choice {
 function storedChoice(): Choice {
   const fallback: Choice = { tool: "pen", shape: "rect", color: PALETTE[0]!.color, width: 4 };
   try {
-    return { ...fallback, ...(JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}") as Partial<Choice>) };
+    const stored = { ...fallback, ...(JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}") as Partial<Choice>) };
+    return { ...stored, tool: "pen", shape: SHAPES.has(stored.shape) ? stored.shape : "rect" };
   } catch {
     return fallback;
   }
 }
-/** The drawing tool, the last shape chosen (shown on the shapes button), the colour and the width, remembered per browser. */
+/** The drawing tool, the last shape chosen, the colour and the width, remembered per browser. */
 export const choice = atom<Choice>("draw choice", storedChoice());
 export function choose(patch: Partial<Choice>): void {
   const next = { ...choice.get(), ...patch };
+  if (SHAPES.has(next.tool)) next.shape = next.tool as ShapeTool;
   choice.set(next);
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(next));
@@ -220,7 +224,6 @@ function drawGestures(surface: SVGSVGElement): () => void {
     if (SHAPES.has(stroke.tool) && Math.hypot(last[0] - first[0], last[1] - first[1]) * editor.getZoomLevel() < SHAPE_MIN) return;
     const page = pageNow();
     addStrokes(page, [stroke]);
-    markStroke(page, stroke.id);
     pushUndo({ undo: () => removeStrokes(page, [stroke.id]), redo: () => addStrokes(page, [stroke]) });
   };
   const finishErasing = () => {
@@ -345,68 +348,25 @@ export function DrawingLayer() {
   );
 }
 
-// the marks a comment takes
-
-/** The strokes drawn on a page since the last comment on them was sent: what Send to agent sends. */
-const marked = atom<{ page: string; ids: string[] }>("strokes not sent", { page: "", ids: [] });
-
-export function markedStrokes(page: string): Stroke[] {
-  const { page: on, ids } = marked.get();
-  if (on !== page) return NONE;
-  const wanted = new Set(ids);
-  const found: Stroke[] = [];
-  for (const stroke of drawings.get()[page] ?? []) if (wanted.has(stroke.id)) found.push(stroke);
-  return found.length ? found : NONE;
-}
-const NONE: Stroke[] = [];
-
-export function forgetMarked(): void {
-  if (marked.get().ids.length) marked.set({ page: "", ids: [] });
-}
-
-function markStroke(page: string, id: string): void {
-  const { page: on, ids } = marked.get();
-  marked.set({ page, ids: on === page ? [...ids, id] : [id] });
-}
-
-/** The box round some strokes, their thickness included, in page coordinates. */
-export function boundsOf(strokes: Stroke[]): [number, number, number, number] {
-  let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const stroke of strokes) {
-    const half = sizeOf(stroke) / 2;
-    for (const [x, y] of polylineOf(stroke)) {
-      left = Math.min(left, x - half);
-      top = Math.min(top, y - half);
-      right = Math.max(right, x + half);
-      bottom = Math.max(bottom, y + half);
-    }
-  }
-  return [left, top, right - left, bottom - top];
-}
-
 // the second row
 
 const REDO = '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.500 5.500 0 0 0 4 14.500 5.500 5.500 0 0 0 9.500 20H13"/>';
 
-/**
- * Colour, thickness, undo, redo, Send to agent and ×, in the row canvae shares with folio and narro. In a browser it
- * stands over the tool bar; in the desktop app it is the second row under the top one.
- */
+/** What draws, its colour and thickness, undo, redo and ×. They stand right under the top row; on a phone, over the tools at the foot. */
 export function DrawOptions() {
   const { tool: current, color, width } = useValue(choice);
   const on = useValue("drawing", () => tool.get() === "draw", []);
   const steps = useValue(undoDepth);
-  const page = useValue("page", () => editor.getCurrentPageId(), []);
-  const ready = useValue("ready", () => markedStrokes(page.slice("page:".length)).length > 0, [page]);
   const other = useRef<HTMLInputElement>(null);
   const colours = PALETTE.map((entry) => ({ value: entry.color, label: entry.name, colour: entry.color }));
   if (!PALETTE.some((entry) => entry.color === color.toLowerCase())) colours.push({ value: color, label: "Any colour", colour: color });
-  const items: AdnotaeOption[] = current === "eraser" ? [] : [
-    { kind: "choice", name: "color", label: "Colour", value: color, choices: colours },
-    { kind: "button", name: "other-colour", label: "Any colour", icon: "plus" },
-    { kind: "choice", name: "width", label: "Thickness", value: width, choices: WIDTHS.map((w) => ({ value: w, label: `Stroke width ${w}`, thick: Math.min(12, w) })) },
-  ];
-  if (LINES.has(current)) items.unshift({ kind: "choice", name: "tool", label: "Shape", value: current, choices: [{ value: "line", label: "Line", icon: "line" }, { value: "ellipse", label: "Ellipse", icon: "ellipse" }] });
+  const items: AdnotaeOption[] = [{ kind: "choice", name: "tool", label: "What draws", value: current, choices: DRAWS }];
+  if (current !== "eraser")
+    items.push(
+      { kind: "choice", name: "color", label: "Colour", value: color, choices: colours },
+      { kind: "button", name: "other-colour", label: "Any colour", icon: "plus" },
+      { kind: "choice", name: "width", label: "Thickness", value: width, choices: WIDTHS.map((w) => ({ value: w, label: `Stroke width ${w}`, thick: Math.min(12, w) })) },
+    );
   if (steps.undo) items.push({ kind: "button", name: "undo", label: "Undo", icon: "undo" });
   if (steps.redo) items.push({ kind: "button", name: "redo", label: "Redo", icon: REDO });
   const press = ({ detail }: CustomEvent<{ name: string }>) => {
@@ -417,14 +377,20 @@ export function DrawOptions() {
   return (
     <>
       <adnotae-options
-        shown={on ? { label: "Drawing options", items, send: ready } : null}
-        onadnotae-option={({ detail }) => choose(detail.name === "tool" ? { tool: detail.value as DrawTool, shape: detail.value as ShapeTool } : { [detail.name]: detail.value })}
+        shown={on ? { label: "Drawing options", items, send: null } : null}
+        onadnotae-option={({ detail }) => choose({ [detail.name]: detail.value })}
         onadnotae-press={press}
-        onadnotae-send-now={() => markBar.send()}
-        onadnotae-finish={() => (forgetMarked(), tool.set("select"))}
+        onadnotae-finish={() => tool.set("select")}
       />
       <input ref={other} type="color" hidden aria-label="Any colour" value={color} onChange={(event) => choose({ color: event.target.value })} />
     </>
   );
 }
-const LINES = new Set<DrawTool>(["line", "ellipse"]);
+const DRAWS = [
+  { value: "pen", label: "Freehand", icon: "pen" },
+  { value: "rect", label: "Box", icon: "box" },
+  { value: "ellipse", label: "Ellipse", icon: "ellipse" },
+  { value: "line", label: "Line", icon: "line" },
+  { value: "arrow", label: "Arrow", icon: "arrow" },
+  { value: "eraser", label: "Eraser", icon: "eraser" },
+];

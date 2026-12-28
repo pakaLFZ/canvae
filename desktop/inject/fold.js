@@ -1,16 +1,12 @@
 // The "..." that takes the tools a narrow window has no room for: the least used go first, one at a time, and each works from
-// the menu as it does in the row. The first five tools never go. One mechanism for the desktop app's top row (top-row.js) and
+// the menu as it does in the row. Select, Text, Region and Pen never go. One mechanism for the desktop app's top row (top-row.js) and
 // the tools at the foot of the browser window (web/src/toolsFit.ts), which bundles this file.
 (() => {
   if (window.top !== window || window.__canvaeFold) return;
   const tool = (label) => `:is(.shared-tools, .toolbar) > [aria-label="${label}"]`;
   /** What goes, in its order: each step is what leaves the row together. */
   const STEPS = [
-    [tool("Eraser")],
-    [tool("Shapes")],
-    [tool("Highlighter")],
-    [tool("Arrow")],
-    [tool("Hand"), ".shared-tools > .rule"],
+    [tool("Hand")],
     [".toolbar .zoom", ".toolbar > .rule:has(+ .zoom)"],
     [tool("Search"), ".toolbar > .rule"],
     [".toolbar .story"],
