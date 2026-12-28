@@ -10,7 +10,7 @@ export interface SharedOptions {
   label: string;
   items: AdnotaeOption[];
   /** Whether there is something to send. */
-  send: boolean;
+  send: boolean | null;
 }
 
 interface OptionsProps extends DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> {

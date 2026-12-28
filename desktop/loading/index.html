@@ -19,8 +19,6 @@ main{width:min(380px,calc(100vw - 48px));display:grid;gap:6px;justify-items:cent
 <div id="key" class="cvd"></div>
 <div class="row cvd" id="actions" hidden>
   <button class="cvd-pill solid" id="retry">Reconnect</button>
-  <button class="cvd-pill solid" id="setup">Set up</button>
-  <button class="cvd-pill outline" id="later">Not now</button>
   <button class="cvd-pill outline" id="change">Change device</button>
 </div>
 </main>
@@ -28,10 +26,6 @@ main{width:min(380px,calc(100vw - 48px));display:grid;gap:6px;justify-items:cent
 const $ = (id) => document.getElementById(id);
 const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
 const shell = window.__canvaeDesktop;
-const words = {
-  setup: { title: (name) => `Set up canvae on ${name}?`, text: "It goes into your home folder there, no admin rights needed.", yes: "Set up" },
-  update: { title: (name) => `Update canvae on ${name}?`, text: "The one there is older than this app. The new one goes into your home folder there, no admin rights needed.", yes: "Update" },
-};
 let chosen = null;
 let moving = false;
 /** Goes on to the board: this address again when a device's page was asked for here, else the device's first page. Asked again while this screen still stands: WebKit drops a load without a word when the process it chose for it has ended. */
@@ -42,29 +36,23 @@ function go() {
   if (location.hostname === "127.0.0.1") location.reload();
   else invoke("device_open", { id: chosen.id }).catch(() => {});
 }
-/** Draws the chosen device's state: what is being done while it connects, the question about canvae there, or that it can't be reached and the ways on. */
+/** Draws the chosen device's state: what is being done while it connects, installs or updates canvae there, or that it can't be reached and the ways on. */
 function draw(states) {
   chosen = states.devices.find((d) => d.id === states.chosen);
   if (!chosen) return;
   if (chosen.state === "connected") return go();
   const failed = chosen.state === "failed";
-  const asks = chosen.state === "asks" ? words[chosen.question.what] : null;
-  $("mark").hidden = failed || !!asks;
-  $("title").textContent = asks ? asks.title(chosen.name) : failed ? `Can't reach ${chosen.name}` : chosen.step || `Connecting to ${chosen.name}`;
-  $("place").textContent = asks ? asks.text : failed && chosen.advice ? chosen.advice : failed && chosen.again ? "canvae goes on trying by itself." : chosen.place;
+  $("mark").hidden = failed;
+  $("title").textContent = failed ? `Can't reach ${chosen.name}` : chosen.step || `Connecting to ${chosen.name}`;
+  $("place").textContent = failed && chosen.advice ? chosen.advice : failed && chosen.again ? "canvae goes on trying by itself." : chosen.place;
   $("error").hidden = !failed;
   $("error").textContent = chosen.error;
   $("actions").hidden = false;
-  $("setup").hidden = !asks;
-  $("setup").textContent = asks ? asks.yes : "";
-  $("later").hidden = !asks || chosen.question.what !== "update";
   const key = failed ? shell.hostKey(chosen) : null;
   $("key").replaceChildren(...(key ? [key] : []));
   $("retry").hidden = !failed || !!(key && key.querySelector("button"));
 }
 $("retry").onclick = () => shell.reconnect(chosen.id);
-$("setup").onclick = () => shell.answer(chosen.id, true);
-$("later").onclick = () => shell.answer(chosen.id, false);
 $("change").onclick = () => shell.changeDevice();
 shell.follow(draw);
 </script>

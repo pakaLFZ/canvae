@@ -136,8 +136,10 @@ function openPopover(anchor: HTMLElement, cited: Cited[], found: Record<string, 
     pane.append(entry);
   }
   const box = anchor.getBoundingClientRect();
-  pane.style.left = `${Math.min(box.left, innerWidth - 440)}px`;
-  pane.style.top = `${box.bottom + 6}px`;
+  /* Under the top row the body holds its fixed layers and begins below the row (as in dragPlace.ts). */
+  const body = document.body.getBoundingClientRect();
+  pane.style.left = `${Math.min(box.left, innerWidth - 440) - body.left}px`;
+  pane.style.top = `${box.bottom + 6 - body.top}px`;
   document.body.append(pane);
   const close = (event: Event) => {
     if (event instanceof KeyboardEvent && event.key !== "Escape") return;

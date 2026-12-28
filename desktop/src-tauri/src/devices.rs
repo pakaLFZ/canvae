@@ -45,22 +45,12 @@ pub struct Config {
     pub chosen: String,
 }
 
-/// What the app asks before it puts canvae on a host.
-#[derive(Clone, Serialize)]
-pub struct Question {
-    /// "setup" or "update".
-    pub what: String,
-    #[serde(skip)]
-    pub system: String,
-}
-
 #[derive(Default)]
 pub struct Live {
-    /// "", "connecting", "connected", "asks" or "failed".
+    /// "", "connecting", "connected" or "failed".
     pub state: String,
     pub error: String,
     pub step: String,
-    pub question: Option<Question>,
     pub front: Option<Front>,
     pub link: Option<Link>,
     /// The local server this app started; None when it found one running, which is someone else's to stop.
@@ -105,19 +95,13 @@ impl Drop for OwnServer {
     }
 }
 
-/// What connecting a device came to.
-pub enum Outcome {
-    Connected { behind: Behind, link: Option<Link>, own: Option<OwnServer> },
-    Asks { question: Question, link: Link },
-}
-
-/// What the user has said about canvae on a host.
-#[derive(Clone, Default)]
-pub enum Wish {
-    #[default]
-    Look,
-    SetUp(String),
-    AsItIs,
+/// A device that is connected.
+pub struct Connected {
+    pub behind: Behind,
+    pub link: Option<Link>,
+    pub own: Option<OwnServer>,
+    /// The workspace's folder on a host, to open again next time.
+    pub root: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -129,7 +113,6 @@ pub struct Shown {
     pub state: String,
     pub error: String,
     pub step: String,
-    pub question: Option<Question>,
     pub again: bool,
     pub advice: Option<&'static str>,
 }
@@ -253,19 +236,15 @@ pub fn label(device: &Device) -> String {
 }
 
 pub fn place(device: &Device) -> String {
-    if !device.alias.is_empty() {
-        return format!("{}:{}", device.alias, remote_root(device));
+    if device.kind != "ssh" {
+        return device.root.clone();
     }
-    if device.kind == "ssh" {
-        return format!("{}@{}:{}", device.user, device.host, remote_root(device));
-    }
-    device.root.clone()
+    let host = if device.alias.is_empty() { format!("{}@{}", device.user, device.host) } else { device.alias.clone() };
+    let root = remote_root(device);
+    if root.is_empty() { host } else { format!("{host}:{root}") }
 }
 
 fn remote_root(device: &Device) -> String {
-    if device.root.trim().is_empty() {
-        return "~/canvae-boards".into();
-    }
     device.root.trim().to_string()
 }
 
@@ -337,21 +316,21 @@ fn starting_pid(said: &str) -> Option<u32> {
     line.rsplit_once("(pid ")?.1.trim_end_matches(')').parse().ok()
 }
 
-fn start_local(app: &Path, device: &Device, under_way: &UnderWay) -> Result<Outcome, String> {
+fn start_local(app: &Path, device: &Device, under_way: &UnderWay) -> Result<Connected, String> {
     let root = expand(device.root.trim());
     let root_text = root.to_string_lossy().to_string();
     let run = |command: &mut Command| under_way.status(command);
     if !root.join("canvae.json").exists() && !root.join("tabula.json").exists() {
         canvae(app, &["init", &root_text, "--title", "canvae"], run)?;
     }
-    let stdout = canvae(app, &["serve", &root_text], run).inspect_err(|said| {
+    let stdout = canvae(app, &["serve", "--take-over", &root_text], run).inspect_err(|said| {
         if let Some(pid) = starting_pid(said) {
             under_way::end(pid, false);
         }
     })?;
     let own = started_pid(&stdout).map(|pid| OwnServer { app: app.to_path_buf(), root: root_text, pid });
     let port = served_port(&stdout).ok_or_else(|| format!("canvae serve printed no address:\n{stdout}"))?;
-    Ok(Outcome::Connected { behind: behind(port)?, link: None, own })
+    Ok(Connected { behind: behind(port)?, link: None, own, root: None })
 }
 
 pub fn free_port() -> Result<u16, String> {
@@ -364,8 +343,8 @@ fn behind(port: u16) -> Result<Behind, String> {
     Ok(Behind { port, same_version: version == VERSION })
 }
 
-/// Connects a device. A host without canvae, or with an old copy of it, is asked about first; the connection made for that is handed back and used for the rest.
-pub fn connect(app: &Path, device: &Device, wish: &Wish, link: Option<Link>, under_way: &Arc<UnderWay>, step: &dyn Fn(&str)) -> Result<Outcome, String> {
+/// Connects a device. On a host the app installs and updates its own copy by itself, asking nothing (user, 2026-12-28); where that fails and the host has an older canvae, that one serves.
+pub fn connect(app: &Path, device: &Device, link: Option<Link>, under_way: &Arc<UnderWay>, step: &dyn Fn(&str)) -> Result<Connected, String> {
     if device.kind != "ssh" {
         return start_local(app, device, under_way);
     }
@@ -373,20 +352,21 @@ pub fn connect(app: &Path, device: &Device, wish: &Wish, link: Option<Link>, und
         Some(link) => link,
         None => Link::open(ssh::route(device)?, under_way)?,
     };
-    if let Wish::SetUp(system) = wish {
-        ssh::set_up(&link, app, VERSION, system, step)?;
-        step("Starting canvae");
+    let root = remote_root(device);
+    let mut started = ssh::start(&link, VERSION, &root, false)?;
+    if let Started::Wanting { older, system } = &started {
+        let put = ssh::set_up(&link, app, VERSION, system, step);
+        step("Opening your boards");
+        started = match put {
+            Ok(()) => ssh::start(&link, VERSION, &root, false)?,
+            Err(_) if *older => ssh::start(&link, VERSION, &root, true)?,
+            Err(message) => return Err(message),
+        };
     }
-    let (what, system) = match ssh::start(&link, VERSION, &remote_root(device), matches!(wish, Wish::AsItIs))? {
-        Started::Served(remote) => {
-            let port = free_port()?;
-            link.forward(port, remote)?;
-            return Ok(Outcome::Connected { behind: behind(port)?, link: Some(link), own: None });
-        }
-        Started::Missing(system) => ("setup", system),
-        Started::Old(_, system) => ("update", system),
-    };
-    Ok(Outcome::Asks { question: Question { what: what.into(), system }, link })
+    let Started::Served(remote, root) = started else { return Err(format!("canvae does not start on {}", device.name)) };
+    let port = free_port()?;
+    link.forward(port, remote)?;
+    Ok(Connected { behind: behind(port)?, link: Some(link), own: None, root })
 }
 
 /// Ends what the app keeps for a device: its connection, and its server here if the app started it and it is still that one. The address the window loads stays, so a page asked for meanwhile is the app's screen.
@@ -395,7 +375,6 @@ pub fn stop(live: &mut Live) {
         front.set(None);
     }
     live.link = None;
-    live.question = None;
     live.own = None;
 }
 
@@ -439,7 +418,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn start_and_close(app: &Path, after: Duration) -> (Result<Outcome, String>, Duration) {
+    fn start_and_close(app: &Path, after: Duration) -> (Result<Connected, String>, Duration) {
         let mut device = default_config().devices.remove(0);
         device.root = app.to_string_lossy().to_string();
         let under_way = Arc::new(UnderWay::default());
@@ -522,12 +501,31 @@ mod tests {
         device
     }
 
+    /// On a host of the tester's own: CANVAE_TEST_APP is a bundled app folder, CANVAE_TEST_SSH a program that calls ssh with settings that name the host `lab`. Prints what the user would see.
+    #[test]
+    #[ignore]
+    fn on_a_host() {
+        let app = PathBuf::from(std::env::var("CANVAE_TEST_APP").unwrap());
+        let mut device = ssh_device("lab", "", "");
+        device.ssh = std::env::var("CANVAE_TEST_SSH").unwrap();
+        device.root = std::env::var("CANVAE_TEST_ROOT").unwrap_or_default();
+        let started = Instant::now();
+        let step = |text: &str| println!("{:5.1} s  {text}", started.elapsed().as_secs_f32());
+        match connect(&app, &device, None, &Arc::new(UnderWay::default()), &step) {
+            Ok(connected) => {
+                println!("{:5.1} s  connected, {}", started.elapsed().as_secs_f32(), connected.root.unwrap_or_default());
+                println!("canvae {} answers, the app draws its own pages: {}", front::version_at(connected.behind.port).unwrap(), connected.behind.same_version);
+            }
+            Err(message) => println!("{:5.1} s  failed: {message}", started.elapsed().as_secs_f32()),
+        }
+    }
+
     #[test]
     fn a_host_of_the_ssh_settings_needs_its_name_alone() {
         let local = default_config().devices.remove(0);
         let found = ssh_device("lab", "", "");
         assert!(check(&[local.clone(), found.clone()]).is_ok());
-        assert_eq!((label(&found), place(&found)), ("lab".into(), "lab:~/canvae-boards".into()));
+        assert_eq!((label(&found), place(&found)), ("lab".into(), "lab".into()));
         assert!(check(&[local.clone(), ssh_device("-oProxyCommand=x", "", "")]).is_err());
         assert!(check(&[local, ssh_device("", "lab.example.org", "")]).is_err());
     }

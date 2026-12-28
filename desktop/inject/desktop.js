@@ -2,7 +2,7 @@
 (() => {
   if (window.top !== window || window.__canvaeDesktop) return;
   const invoke = (cmd, args) => (window.__TAURI__ && window.__TAURI__.core ? window.__TAURI__.core.invoke(cmd, args) : window.__TAURI_INTERNALS__.invoke(cmd, args));
-  const WORDS = { connected: "Connected", connecting: "Connecting…", asks: "Not set up", failed: "Not connected", idle: "Not connected yet" };
+  const WORDS = { connected: "Connected", connecting: "Connecting…", failed: "Not connected", idle: "Not connected yet" };
   const ICONS = {
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
@@ -82,7 +82,6 @@
   const open = (id) => { menuOpen = false; act(invoke("device_open", { id })); };
   const openHost = (alias) => { menuOpen = false; act(invoke("host_open", { alias })); };
   const reconnect = (id) => act(invoke("device_retry", { id }));
-  const answer = (id, yes) => act(invoke("device_setup", { id, yes }));
 
   function deviceIcon(device) {
     return h("span", { html: icon(device.kind === "ssh" ? "server" : "laptop") });
@@ -188,7 +187,7 @@
     const toast = h("div", { id: "cvd-toast", class: "cvd cvd-toast", role: "status", "data-key": key },
       h("span", { class: `cvd-dot ${current.state}` }),
       h("span", null, trying ? `Reconnecting to ${current.name}…` : `Can't reach ${current.name}`),
-      trying ? null : h("button", { class: "cvd-pill solid", onclick: () => (current.state === "asks" ? location.reload() : reconnect(current.id)) }, "Reconnect"),
+      trying ? null : h("button", { class: "cvd-pill solid", onclick: () => reconnect(current.id) }, "Reconnect"),
       h("button", { class: "cvd-pill outline", onclick: changeDevice }, "Change device"));
     if (old) old.replaceWith(toast);
     else document.body.append(toast);
@@ -387,7 +386,7 @@
 
   /** The app's own screen: `draw` gets the states at once and at every change. */
   const follow = (draw) => { follower = draw; refresh(true); };
-  window.__canvaeDesktop = { openSettings, refresh, reconnect, open, answer, changeDevice, follow, hostKey: (device) => (device.kind === "ssh" ? hostKeyPanel(device, device.error) : null) };
+  window.__canvaeDesktop = { openSettings, refresh, reconnect, open, changeDevice, follow, hostKey: (device) => (device.kind === "ssh" ? hostKeyPanel(device, device.error) : null) };
   function start() {
     const style = h("style", { id: "cvd-style" });
     style.textContent = CSS;

@@ -175,7 +175,7 @@ try {
   const scrolledBefore = await page.locator("[data-card=long] .card-table-wrap").evaluate((el) => el.scrollTop);
   check("a two-finger scroll over a card moves the canvas, not the card", camAfter.y !== camBefore.y && scrolledBefore === 0, `camera y ${camBefore.y} -> ${camAfter.y}, scrollTop ${scrolledBefore}`);
   const longNow = (await page.locator("[data-card=long] .card-table-wrap").boundingBox())!;
-  await page.mouse.click(longNow.x + longNow.width / 2, longNow.y + 40);
+  await page.mouse.click(longNow.x + longNow.width / 2, Math.max(longNow.y + 40, 120));
   await page.mouse.wheel(0, 200);
   await page.waitForTimeout(400);
   const scrolled = await page.locator("[data-card=long] .card-table-wrap").evaluate((el) => el.scrollTop);
@@ -386,7 +386,7 @@ try {
   check("Copy page reference puts a short line with the board id and page id on the clipboard", clipped.startsWith(`canvae page ${token}/main: "Main"`) && clipped.includes(`canvae outline --board ${token} --page main`) && clipped.length < 160, clipped);
 
   // The home button goes to the workspace home, and the board is reached again after.
-  await page.getByRole("button", { name: "Back to the workspace home" }).click();
+  await page.getByRole("button", { name: "All boards" }).click();
   await page.locator(".home").waitFor({ timeout: 10_000 });
   check("the home button goes to the workspace home", new URL(page.url()).pathname === "/", page.url());
   await page.goto(`${base}/`);
@@ -925,7 +925,7 @@ try {
   await dp.goto(`${base}/?page=main`);
   await dp.locator(".toolbar").waitFor();
   const pen = dp.locator('.shared-tools button[aria-label="Pen"]');
-  const box = dp.locator('.toolbar adnotae-options [aria-label="Box"]');
+  const boxShape = dp.locator('.toolbar adnotae-options [aria-label="Box"]');
   const options = dp.locator(".toolbar adnotae-options");
   const pencilPressed = async () => (await pen.getAttribute("aria-pressed")) === "true";
   await pen.click();
@@ -938,8 +938,8 @@ try {
   for (let i = 1; i <= 20; i++) await dp.mouse.move(700 + i * 8, 380 + Math.sin(i / 3) * 30, { steps: 2 });
   await dp.mouse.up();
   check("a freehand stroke is drawn over the cards and kept in the page's drawings.json", await until(() => strokesSaved().length === 1 && strokesSaved()[0]!.tool === "pen"), JSON.stringify(strokesSaved().map((s) => s.tool)));
-  await box.click();
-  check("a shape is chosen in the pen's row, which stays", (await pencilPressed()) && (await box.getAttribute("aria-pressed")) === "true" && (await options.isVisible()));
+  await boxShape.click();
+  check("a shape is chosen in the pen's row, which stays", (await pencilPressed()) && (await boxShape.getAttribute("aria-pressed")) === "true" && (await options.isVisible()));
   await pen.click();
   check("the pen comes back from another drawing tool", (await pencilPressed()) && (await options.isVisible()));
   await pen.click();

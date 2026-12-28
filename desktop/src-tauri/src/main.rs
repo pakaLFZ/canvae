@@ -11,7 +11,7 @@ mod devices;
 #[cfg(windows)]
 mod portable;
 
-use devices::{Config, Device, Live, Outcome, Shown, Wish};
+use devices::{Config, Connected, Device, Live, Shown};
 use front::Front;
 use ssh::HostKey;
 use under_way::UnderWay;
@@ -66,8 +66,16 @@ fn show_if_chosen(app: &AppHandle, id: &str) {
     }
 }
 
+/// Keeps the folder of the workspace that was found on a host, so the next start opens it at once.
+fn remember_root(shell: &Shell, id: &str, root: &str) {
+    let mut config = shell.config.lock().unwrap();
+    let Some(device) = config.devices.iter_mut().find(|d| d.id == id && d.root != root) else { return };
+    device.root = root.into();
+    let _ = devices::save(&shell.file, &config);
+}
+
 /// Connects a device in the background; a device already connecting is left to finish.
-fn start(app: &AppHandle, id: &str, wish: Wish) {
+fn start(app: &AppHandle, id: &str) {
     let shell = app.state::<Shell>();
     let Ok(chosen) = device(&shell, id) else { return };
     let link = {
@@ -102,13 +110,16 @@ fn start(app: &AppHandle, id: &str, wish: Wish) {
                 live.step = text.into();
             }
         };
-        let result = devices::connect(&shell.bundled, &chosen, &wish, link, &shell.under_way, &step);
+        let result = devices::connect(&shell.bundled, &chosen, link, &shell.under_way, &step);
+        if let Ok(Connected { root: Some(root), .. }) = &result {
+            remember_root(&shell, &id, root);
+        }
         {
             let mut lives = shell.lives.lock().unwrap();
             let live = lives.entry(id.clone()).or_default();
             live.step.clear();
             match result {
-                Ok(Outcome::Connected { behind, link, own }) => {
+                Ok(Connected { behind, link, own, .. }) => {
                     live.state = "connected".into();
                     live.error.clear();
                     live.since = Some(Instant::now());
@@ -117,12 +128,6 @@ fn start(app: &AppHandle, id: &str, wish: Wish) {
                     if let Some(front) = &live.front {
                         front.set(Some(behind));
                     }
-                }
-                Ok(Outcome::Asks { question, link }) => {
-                    live.state = "asks".into();
-                    live.error.clear();
-                    live.question = Some(question);
-                    live.link = Some(link);
                 }
                 Err(message) => {
                     let away = ssh::passes(&message);
@@ -147,7 +152,7 @@ fn watch(app: AppHandle) {
             lives.get(&chosen).is_some_and(|live| live.state == "failed" && live.again.is_some_and(|at| at <= Instant::now()))
         };
         if due {
-            start(&app, &chosen, Wish::Look);
+            start(&app, &chosen);
         }
     });
 }
@@ -180,7 +185,6 @@ fn device_states(shell: State<Shell>) -> States {
             state: live.map(|l| l.state.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "idle".into()),
             error: live.map(|l| l.error.clone()).unwrap_or_default(),
             step: live.map(|l| l.step.clone()).unwrap_or_default(),
-            question: live.and_then(|l| l.question.clone()),
             again: live.is_some_and(|l| l.again.is_some()),
             advice: live.and_then(|l| ssh::advice(&l.error)),
         });
@@ -252,7 +256,7 @@ fn device_open(app: AppHandle, id: String) -> Result<(), String> {
             let _ = window.navigate(loading_url());
         }
     }
-    start(&app, &id, Wish::Look);
+    start(&app, &id);
     Ok(())
 }
 
@@ -270,16 +274,7 @@ fn device_retry(app: AppHandle, id: String) -> Result<(), String> {
             }
         }
     }
-    start(&app, &id, Wish::Look);
-    Ok(())
-}
-
-/// The user's answer to the question about canvae on a host: put it there, or go on with the older one it has.
-#[tauri::command]
-fn device_setup(app: AppHandle, id: String, yes: bool) -> Result<(), String> {
-    let shell = app.state::<Shell>();
-    let question = shell.lives.lock().unwrap().get(&id).and_then(|live| live.question.clone()).ok_or("nothing was asked")?;
-    start(&app, &id, if yes { Wish::SetUp(question.system) } else { Wish::AsItIs });
+    start(&app, &id);
     Ok(())
 }
 
@@ -362,7 +357,7 @@ fn main() {
     let shown: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, device_setup, hosts_found, host_open, settings_open, host_key_scan, host_key_trust, agent_line]);
+        .invoke_handler(tauri::generate_handler![device_states, devices_get, devices_set, device_open, device_retry, hosts_found, host_open, settings_open, host_key_scan, host_key_trust, agent_line]);
     // macOS keeps its menu bar with Settings (Cmd+,); Windows has no menu row, and the page's title bar takes Ctrl+, instead.
     #[cfg(target_os = "macos")]
     let builder = builder.menu(menu).on_menu_event(|app, event| {
@@ -434,7 +429,7 @@ fn main() {
             window.build()?;
             #[cfg(target_os = "macos")]
             agent_menu::add(app.handle(), "canvae", 3)?;
-            start(app.handle(), &chosen, Wish::Look);
+            start(app.handle(), &chosen);
             watch(app.handle().clone());
             Ok(())
         })

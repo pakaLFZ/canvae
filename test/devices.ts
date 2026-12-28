@@ -36,7 +36,7 @@ const end = async (child: ChildProcess) => {
   await until(async () => !(await answers()));
 };
 
-const local = { id: "local", name: "This computer", kind: "local", place: "~/canvae-boards", state: "idle", error: "", step: "", question: null, again: false, advice: null as string | null };
+const local = { id: "local", name: "This computer", kind: "local", place: "~/canvae-boards", state: "idle", error: "", step: "", again: false, advice: null as string | null };
 const lab = { ...local, id: "lab", name: "lab", kind: "ssh", place: "lab:~/canvae-boards" };
 const SCREEN = Bun.serve({ port: 0, hostname: "localhost", fetch: () => new Response(Bun.file(join(root, "desktop/loading/index.html"))) });
 const browser = await (process.env.BROWSER === "webkit" ? webkit : chromium).launch();
@@ -94,18 +94,10 @@ check("an unknown host shows its fingerprint before it is trusted", await until(
 await shot(screen, "host-key");
 await button(screen, "Trust this host").click();
 check("trusting is the user's click", await until(async () => (await asked(screen)).includes("host_key_trust")));
-await turn(screen, { state: "asks", question: { what: "setup" }, error: "" });
-check("setting up is one question", await until(() => screen.getByText("Set up canvae on lab?").isVisible()) && await screen.getByText("no admin rights needed").isVisible());
+await turn(screen, { state: "connecting", step: "Copying canvae to lab", error: "" });
+check("canvae is put on a host without a question, and the steps are shown", await until(() => screen.getByText("Copying canvae to lab").isVisible()) && !(await screen.getByText("Set up").count()) && !(await button(screen, "Reconnect").isVisible()));
 await shot(screen, "set-up");
-await button(screen, "Set up").click();
-check("yes sets it up", (await asked(screen)).includes('device_setup {"id":"lab","yes":true}'));
-await turn(screen, { state: "connecting", question: null, step: "Copying canvae to lab" });
-check("the steps are shown", await until(() => screen.getByText("Copying canvae to lab").isVisible()));
-await turn(screen, { state: "asks", step: "", question: { what: "update" } });
-await until(() => screen.getByText("Update canvae on lab?").isVisible());
-await button(screen, "Not now").click();
-check("an older canvae can go on", (await asked(screen)).includes('device_setup {"id":"lab","yes":false}'));
-await turn(screen, { state: "connected", question: null });
+await turn(screen, { state: "connected", step: "" });
 check("once connected it goes to the board", await until(async () => (await asked(screen)).includes('device_open {"id":"lab"}')));
 
 canvae("new", boardDir, "--title", "Away check");

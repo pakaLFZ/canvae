@@ -14,6 +14,7 @@ import { useValue } from "@tldraw/state-react";
 import type { Editor } from "./editor";
 import { paneInset } from "./paneInset";
 import { addFolder, addPage, board, copyText, deleteFolder, deletePage, moveFolder, movePage, READ_ONLY, renameBoard, renameFolder, renamePage, say, TOKEN, copyPageReference, pageDots, viewOnly, type Folder } from "./model";
+import { atPointer } from "./dragPlace";
 
 const SLIDE = { duration: 200, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
 
@@ -474,7 +475,7 @@ export function Rail({ editor }: { editor: Editor }) {
             <SortableContext items={rows.map((r) => r.id)} strategy={drag?.kind === "page" && drag.over && tree.folders[drag.over] ? () => null : verticalListSortingStrategy}>
               {rows.map(rowFor)}
             </SortableContext>
-            {createPortal(<DragOverlay dropAnimation={{ duration: 200, easing: SLIDE.easing }}>
+            {createPortal(<DragOverlay modifiers={atPointer} dropAnimation={{ duration: 200, easing: SLIDE.easing }}>
               {lifted !== undefined ? (
                 <div className="rail-row-wrap lifted">
                   <span className={drag?.kind === "folder" ? "rail-row rail-folder" : "rail-row"}>

@@ -1,6 +1,6 @@
 {
   "name": "canvae",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "Apache-2.0",
   "repository": "github:pakaLFZ/canvae",
   "private": true,
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build:web": "cd web && bunx vite build",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p . && cd web && tsc --noEmit -p ."
   },
   "dependencies": {
     "@citation-js/core": "^0.9.0",

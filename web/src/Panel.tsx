@@ -23,6 +23,7 @@ import { placeCamera } from "./pages";
 import { seeNow } from "./commentView";
 import { hasNews, useReading } from "./news";
 import { addComment, BASE, board, comments, moveComment, openComment, rankOf, READ_ONLY, replyComment, resolveComment, type BoardComment, type CommentStatus, copyPageReference, setViewOnly, viewOnly } from "./model";
+import { atPointer } from "./dragPlace";
 
 const OPEN_KEY = "canvae.panel";
 const WIDTH_KEY = "canvae.panel.width";
@@ -247,7 +248,7 @@ function BoardTab({ editor, onOpen }: { editor: Editor; onOpen: () => void }) {
           <Column key={column.status} {...column} cards={columnCards(all, column.status)} pageTitles={pageTitles} onOpen={open} />
         ))}
       </div>
-      <DragOverlay dropAnimation={{ duration: 160 }}>{lifted ? <TaskCard comment={lifted} pageTitle={pageTitles[lifted.page] ?? lifted.page} lifted /> : null}</DragOverlay>
+      <DragOverlay modifiers={atPointer} dropAnimation={{ duration: 160 }}>{lifted ? <TaskCard comment={lifted} pageTitle={pageTitles[lifted.page] ?? lifted.page} lifted /> : null}</DragOverlay>
     </DndContext>
   );
 }

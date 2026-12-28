@@ -3,7 +3,7 @@
  * sees the change at once and two writers never race on the files.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,8 @@ import { BoardStore, writeAtomic } from "../server/store.js";
 import type { RunsView } from "../server/runs.js";
 import { waitForRuns } from "./runs.js";
 import { openOnDevice } from "./vscode.js";
+import { findWorkspace, older, startedWith } from "./workspaces.js";
+import canvae from "../../package.json" with { type: "json" };
 import { COMMENTS_GUIDE, MANUAL, SKILL_FIRST, skillText, topicOfRefusal } from "./skill.js";
 import { homedir, hostname } from "node:os";
 import { COMPILED, setting, stateDir, workspaceFile } from "../core/names.js";
@@ -28,6 +30,8 @@ ${SKILL_FIRST}
   canvae new --title <title> [--into PROJECT]  a new board in the workspace (its server running), on the page grid
   canvae new <dir> --title <title>             a new board in a folder of your choosing
   canvae serve [dir] [--port N] [--open]       start the server (port 4321 when free) of the workspace (or the lone board) holding dir
+  canvae serve [dir] --find --take-over        what the desktop app runs: serve the workspace that has boards (dir if it has some, else the one
+                                               found in the home folder), in the place of an older canvae that serves it
   canvae open [dir] [--read-only]              open a board, or the workspace's home page, on your device through VS Code or your ssh session;
                                                --read-only opens the board's read-only address instead
   canvae link [dir]                            the board's read-only address: it shows the board and changes nothing,
@@ -216,6 +220,8 @@ const OPTIONS = {
   open: { type: "boolean" },
   "read-only": { type: "boolean" },
   foreground: { type: "boolean" },
+  find: { type: "boolean" },
+  "take-over": { type: "boolean" },
   pid: { type: "string" },
   page: { type: "string" },
   number: { type: "string" },
@@ -610,7 +616,7 @@ function print(value: unknown): void {
 /** The port a server takes when none is given, so an ssh config can forward it (`LocalForward 4321 127.0.0.1:4321`); a random one when taken. */
 const DEFAULT_PORT = 4321;
 
-async function serve(root: string, values: Values, path = ""): Promise<string> {
+async function serve(root: string, values: Values & { quiet?: boolean }, path = ""): Promise<string> {
   if (values.foreground) {
     const server = new WorkspaceServer(root);
     const asked = numberOf(values.port, "port");
@@ -624,8 +630,9 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
     return `http://127.0.0.1:${port}`;
   }
   let found = await runningBase(root);
-  if (found) process.stdout.write(`already serving ${root} on ${found}/\n`);
-  else {
+  if (found && values["take-over"]) found = await takeOver(root, found, values);
+  else if (found) process.stdout.write(`already serving ${root} on ${found}/\n`);
+  if (!found) {
     new WorkspaceServer(root);
     mkdirSync(stateDir(root), { recursive: true });
     const log = openSync(join(stateDir(root), "server.log"), "a");
@@ -643,10 +650,54 @@ async function serve(root: string, values: Values, path = ""): Promise<string> {
     if ((JSON.parse(readFileSync(serverFile(root), "utf8")) as { pid: number }).pid !== child.pid) {
       if (alive(child.pid!)) process.kill(child.pid!, "SIGTERM");
       process.stdout.write(`already serving ${root} on ${found}/\n`);
-    } else process.stdout.write(`canvae serving ${root} on ${found}/ (pid ${child.pid}, log ${join(stateDir(root), "server.log")})\n`);
+    } else if (!values.quiet) process.stdout.write(`canvae serving ${root} on ${found}/ (pid ${child.pid}, log ${join(stateDir(root), "server.log")})\n`);
   }
   if (values.open) await openOnDevice(found, path);
   return found;
+}
+
+/** Tells the agents that wait on a server that another takes its place. */
+const movingFile = (root: string) => join(stateDir(root), "moving");
+
+/** Starts this canvae in the place of an older one that serves `root`, on the same port; when it does not start, the older one is started again. Returns the address. */
+async function takeOver(root: string, found: string, values: Values): Promise<string> {
+  const { version } = (await (await fetch(`${found}/api/workspace`)).json()) as { version?: string };
+  if (!older(version ?? "", canvae.version)) {
+    process.stdout.write(`already serving ${root} on ${found}/\n`);
+    return found;
+  }
+  const { pid, port } = JSON.parse(readFileSync(serverFile(root), "utf8")) as { pid: number; port: number };
+  const before = startedWith(pid);
+  writeAtomic(movingFile(root), `${process.pid}\n`);
+  try {
+    await stop(root);
+    try {
+      const now = await serve(root, { ...values, port: String(port), "take-over": undefined, open: undefined, quiet: true });
+      process.stdout.write(`${root} moved from canvae ${version || "without a version"} to ${canvae.version} on ${now}/\n`);
+      return now;
+    } catch (error) {
+      if (!before) throw error;
+      spawn(before[0]!, before.slice(1), { detached: true, stdio: "ignore", cwd: homedir() }).unref();
+      for (let i = 0; i < 100; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        const again = await runningBase(root);
+        if (!again) continue;
+        process.stderr.write(`canvae ${canvae.version} did not start, so the older one goes on: ${(error as Error).message}\n`);
+        process.stdout.write(`already serving ${root} on ${again}/\n`);
+        return again;
+      }
+      throw error;
+    }
+  } finally {
+    rmSync(movingFile(root), { force: true });
+  }
+}
+
+/** After an event stream has ended: whether another server takes the old one's place, once it answers. */
+async function movedOn(board: string): Promise<boolean> {
+  const root = servedRoot(board);
+  for (let i = 0; i < 200 && existsSync(movingFile(root)); i++) await new Promise((r) => setTimeout(r, 200));
+  return (await runningBase(root)) !== null;
 }
 
 async function stop(root: string, only?: number): Promise<void> {
@@ -760,7 +811,15 @@ async function invite(board: string, values: Values): Promise<void> {
   let stopped = false;
   const settled = (invitation: Invitation) => invitation.status !== "pending" && (answer = invitation.status) !== null;
   const listening = new Promise<void>((opened, fail) => {
-    events(board, (event) => event.type === "invitation" && !!made && event.invitation?.id === made.id && settled(event.invitation), stop.signal, opened).then((taken) => {
+    const answered = async (): Promise<boolean> => {
+      do {
+        const taken = await events(board, (event) => event.type === "invitation" && !!made && event.invitation?.id === made.id && settled(event.invitation), stop.signal, opened);
+        if (taken || stop.signal.aborted) return true;
+        if (!(await movedOn(board))) return false;
+      } while (!made || !settled((await call(board, "GET", `/api/invitations/${made.id}`)) as Invitation));
+      return true;
+    };
+    answered().then((taken) => {
       stopped = !taken && !stop.signal.aborted;
       stop.abort();
     }, (error) => (stop.signal.aborted ? undefined : fail(error)));
@@ -779,7 +838,15 @@ async function invite(board: string, values: Values): Promise<void> {
 /** Wait for the board's runs (or one page's) and leave their exit code. */
 async function wait(board: string, values: Values): Promise<void> {
   const url = `${await base(servedRoot(board))}/${await tokenOf(board)}/api/runs${values.page ? `/${encodeURIComponent(values.page)}` : ""}`;
-  process.exitCode = await waitForRuns(async () => (await request(url, "GET")) as RunsView, { timeout: numberOf(values.timeout, "timeout"), json: values.json });
+  const ask = async () => {
+    try {
+      return (await request(url, "GET")) as RunsView;
+    } catch (error) {
+      if (error instanceof Refused || !(await movedOn(board))) throw error;
+      return (await request(url, "GET")) as RunsView;
+    }
+  };
+  process.exitCode = await waitForRuns(ask, { timeout: numberOf(values.timeout, "timeout"), json: values.json });
 }
 
 const picturePath = (board: string, comment: BoardComment, name?: string) => (name ? join(stateDir(board), "comments", comment.id, name) : null);
@@ -834,7 +901,7 @@ async function watch(board: string, once: boolean, since?: string): Promise<void
     }
     return done;
   };
-  const stopped = !(await events(board, (event) => {
+  const followed = () => events(board, (event) => {
     if (event.type === "invitation" && event.invitation && event.invitation.status !== "pending") {
       printLine(answeredLine(event.invitation));
       return once;
@@ -844,8 +911,8 @@ async function watch(board: string, once: boolean, since?: string): Promise<void
     if (event.moved && ["open", "held"].includes(comment.status)) return printComment(comment, lastAsked(comment));
     if (event.message?.author !== USER) return false;
     return printComment(comment, unpictured.delete(comment.id) ? lastAsked(comment) : event.message);
-  }, undefined, printWaiting));
-  if (stopped) serverStopped(board);
+  }, undefined, printWaiting);
+  while (!(await followed())) if (!(await movedOn(board))) serverStopped(board);
   process.exit(0);
 }
 
@@ -898,6 +965,11 @@ async function main(argv: string[]): Promise<void> {
   if (verb === "home") {
     const root = homeWorkspace(sub);
     await serve(root, { ...values, open: true });
+    return;
+  }
+  if (verb === "serve" && values.find) {
+    const root = findWorkspace(sub) ?? homeWorkspace(sub);
+    await serve(root, values);
     return;
   }
   if (verb === "serve") {

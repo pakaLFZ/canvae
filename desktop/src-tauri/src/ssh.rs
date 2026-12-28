@@ -312,47 +312,48 @@ fn remote_path(path: &str) -> String {
 /// What the start on a host came to.
 #[derive(Debug, PartialEq)]
 pub enum Started {
-    Served(u16),
-    /// No canvae there; what kind of system it is (`uname -s -m`, and `musl` where that is its C library).
-    Missing(String),
-    /// Only a copy this app put there, of an older version.
-    Old(String, String),
+    /// The port there, and the folder of the workspace.
+    Served(u16, Option<String>),
+    /// No copy of the app's there as new as the app; whether the host has an older canvae, and what kind of system it is (`uname -s -m`, and `musl` where that is its C library).
+    Wanting { older: bool, system: String },
 }
 
-/// Finds canvae on the host and starts it, or finds it running. The app's own copies (~/.canvae/app/<version>) come first, the newest of them, then the user's own `canvae`. An older server is stopped only when it runs from one of the app's copies: any other is the user's or somebody else's and is used as it is.
-fn start_script(want: &str, root: &str, old_is_fine: bool) -> String {
+/// Starts the app's own copy on the host (~/.canvae/app/<version>, the newest, never older than the app): it opens the workspace that has boards and takes the place of an older server (`canvae serve --find --take-over`). With `older_too`, for a host where the app could not put its copy, whatever canvae is there serves as it is.
+fn start_script(want: &str, root: &str, older_too: bool) -> String {
     let script = r#"
-want=@WANT@; root=@ROOT@; app=~/.canvae/app
+want=@WANT@; app=~/.canvae/app; set -- @ROOT@
 newer() { [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
 system="$(uname -s) $(uname -m)"; ls /lib/ld-musl-* >/dev/null 2>&1 && system="$system musl"
 have=$(ls "$app" 2>/dev/null | sort -V | tail -n 1)
-if [ -n "$have" ] && ! newer "$have" "$want" && [ @OLD@ = no ]; then echo "canvae-old $have $system"; exit 0; fi
+if [ -n "$have" ] && newer "$have" "$want"; then exec "$app/$have/canvae" serve --find --take-over "$@"; fi
 if [ -n "$have" ]; then canvae="$app/$have/canvae"; else canvae=$(command -v canvae); fi
-[ -n "$canvae" ] || { echo "canvae-missing $system"; exit 0; }
-state="$root/.canvae"; [ -d "$state" ] || state="$root/.tabula"
-pid=$(sed -n 's/.*"pid": *\([0-9]*\).*/\1/p' "$state/server.json" 2>/dev/null)
-runs=$([ -n "$pid" ] && ps -p "$pid" -o args= 2>/dev/null | sed -n 's|.*/\.canvae/app/\([^/]*\)/.*|\1|p')
-[ -n "$have" ] && [ -n "$runs" ] && [ "$runs" != "$have" ] && newer "$have" "$runs" && "$canvae" stop "$root"
+if [ @OLDER@ = no ] || [ -z "$canvae" ]; then echo "canvae-wanting $([ -n "$canvae" ] && echo older || echo none) $system"; exit 0; fi
+root="${1:-$HOME/canvae-boards}"
 [ -e "$root/canvae.json" ] || [ -e "$root/tabula.json" ] || [ -e "$root/board.json" ] || "$canvae" init "$root" --title canvae
 exec "$canvae" serve "$root"
 "#;
-    script.replace("@WANT@", &quote(want)).replace("@ROOT@", &remote_path(root)).replace("@OLD@", if old_is_fine { "yes" } else { "no" })
+    script.replace("@WANT@", &quote(want)).replace("@ROOT@", &if root.is_empty() { String::new() } else { remote_path(root) }).replace("@OLDER@", if older_too { "yes" } else { "no" })
 }
 
 fn read_start(said: &str) -> Option<Started> {
     for line in said.lines() {
-        if let Some(system) = line.strip_prefix("canvae-missing ") {
-            return Some(Started::Missing(system.trim().into()));
-        }
-        if let Some((version, system)) = line.strip_prefix("canvae-old ").and_then(|rest| rest.split_once(' ')) {
-            return Some(Started::Old(version.into(), system.trim().into()));
+        if let Some((which, system)) = line.strip_prefix("canvae-wanting ").and_then(|rest| rest.split_once(' ')) {
+            return Some(Started::Wanting { older: which == "older", system: system.trim().into() });
         }
     }
-    crate::devices::served_port(said).map(Started::Served)
+    crate::devices::served_port(said).map(|port| Started::Served(port, served_root(said)))
 }
 
-pub fn start(link: &Link, want: &str, root: &str, old_is_fine: bool) -> Result<Started, String> {
-    let said = link.run(&start_script(want, root, old_is_fine), None)?;
+/// The folder in the line that names the server's address: "canvae serving <folder> on http…", "already serving …" or "<folder> moved from canvae …".
+fn served_root(said: &str) -> Option<String> {
+    let line = said.lines().find(|line| line.contains(" on http://"))?;
+    let named = line.strip_prefix("canvae serving ").or(line.strip_prefix("already serving "));
+    let folder = named.and_then(|rest| rest.split(" on http://").next()).or(line.split(" moved from canvae ").next())?;
+    folder.starts_with('/').then(|| folder.to_string())
+}
+
+pub fn start(link: &Link, want: &str, root: &str, older_too: bool) -> Result<Started, String> {
+    let said = link.run(&start_script(want, root, older_too), None)?;
     read_start(&said).ok_or_else(|| format!("canvae on {} printed no address:\n{said}", link.route.host.alias))
 }
 
@@ -393,7 +394,7 @@ mkdir -p ~/.local/bin; mine=$(readlink ~/.local/bin/canvae || true)
 if [ ! -e ~/.local/bin/canvae ] || [ "${mine#*/.canvae/app/}" != "$mine" ]; then ln -sfn "$app/"@WANT@/canvae ~/.local/bin/canvae; fi
 "#;
 
-/// Puts this app's canvae into ~/.canvae/app/<version> on the host: its files go over the connection, bun and the packages come from the npm registry, fetched on the host, or here when the host has no internet.
+/// Puts this app's canvae into ~/.canvae/app/<version> on the host, beside what is there, which stays as it is: its files go over the connection, bun and the packages come from the npm registry, fetched on the host, or here when the host has no internet.
 pub fn set_up(link: &Link, app: &Path, want: &str, system: &str, step: &dyn Fn(&str)) -> Result<(), String> {
     let host = &link.route.host.alias;
     let (package, names) = bun_for(system).ok_or_else(|| format!("canvae has no version for {host} ({system})"))?;
@@ -511,15 +512,16 @@ mod tests {
 
     #[test]
     fn the_answer_of_the_start_is_read_past_the_login_shell() {
-        assert_eq!(read_start("Welcome\ncanvae-missing Linux x86_64\n"), Some(Started::Missing("Linux x86_64".into())));
-        assert_eq!(read_start("canvae-old 0.1.9 Linux x86_64 musl\n"), Some(Started::Old("0.1.9".into(), "Linux x86_64 musl".into())));
-        assert_eq!(read_start("already serving /b on http://127.0.0.1:4321/\n"), Some(Started::Served(4321)));
+        assert_eq!(read_start("Welcome\ncanvae-wanting none Linux x86_64\n"), Some(Started::Wanting { older: false, system: "Linux x86_64".into() }));
+        assert_eq!(read_start("canvae-wanting older Linux x86_64 musl\n"), Some(Started::Wanting { older: true, system: "Linux x86_64 musl".into() }));
+        assert_eq!(read_start("already serving /b on http://127.0.0.1:4321/\n"), Some(Started::Served(4321, Some("/b".into()))));
+        assert_eq!(read_start("stopped the server (pid 7)\n/my boards moved from canvae 0.1.0 to 0.2.1 on http://127.0.0.1:4321/\n"), Some(Started::Served(4321, Some("/my boards".into()))));
         assert_eq!(read_start("motd\n"), None);
     }
 
     /// Runs the start script here, in a home of its own holding the given files, with stand-ins for canvae.
     #[cfg(unix)]
-    fn started(name: &str, copies: &[&str], old_is_fine: bool) -> String {
+    fn started(name: &str, copies: &[&str], older_too: bool) -> String {
         use std::os::unix::fs::PermissionsExt;
         let home = std::env::temp_dir().join(format!("canvae-start-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
@@ -527,21 +529,24 @@ mod tests {
         for version in copies {
             let dir = home.join(".canvae/app").join(version);
             std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("canvae"), format!("#!/bin/bash\necho \"{version} $1\"\n")).unwrap();
+            std::fs::write(dir.join("canvae"), format!("#!/bin/bash\necho \"{version} $*\"\n")).unwrap();
             std::fs::set_permissions(dir.join("canvae"), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let done = Command::new("bash").arg("-c").arg(start_script("0.10.0", "~/boards", old_is_fine)).env("HOME", &home).env("PATH", "/usr/bin:/bin").output().unwrap();
+        let done = Command::new("bash").arg("-c").arg(start_script("0.10.0", "~/boards", older_too)).env("HOME", &home).env("PATH", "/usr/bin:/bin").output().unwrap();
         let _ = std::fs::remove_dir_all(&home);
         String::from_utf8_lossy(&done.stdout).to_string()
     }
 
     #[cfg(unix)]
     #[test]
-    fn the_newest_copy_the_app_put_there_is_started() {
-        assert!(started("none", &[], false).starts_with("canvae-missing "));
-        assert!(started("old", &["0.9.0"], false).starts_with("canvae-old 0.9.0 "));
-        assert_eq!(started("fine", &["0.9.0"], true), "0.9.0 init\n0.9.0 serve\n");
-        assert_eq!(started("same", &["0.9.0", "0.10.0"], false), "0.10.0 init\n0.10.0 serve\n");
-        assert_eq!(started("newer", &["0.11.0"], false), "0.11.0 init\n0.11.0 serve\n");
+    fn a_copy_as_new_as_the_app_is_started_and_an_older_one_is_not() {
+        assert!(started("none", &[], false).starts_with("canvae-wanting none "));
+        assert!(started("old", &["0.9.0"], false).starts_with("canvae-wanting older "));
+        assert!(started("nothing", &[], true).starts_with("canvae-wanting none "));
+        let served = |name: &str, copies: &[&str]| started(name, copies, false).split(" /").next().unwrap().to_string();
+        assert_eq!(served("same", &["0.9.0", "0.10.0"]), "0.10.0 serve --find --take-over");
+        assert_eq!(served("newer", &["0.11.0"]), "0.11.0 serve --find --take-over");
+        let older = started("older", &["0.9.0"], true);
+        assert!(older.starts_with("0.9.0 init ") && older.contains("\n0.9.0 serve "), "{older}");
     }
 }
